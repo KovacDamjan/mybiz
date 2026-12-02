@@ -1,0 +1,63 @@
+package si.mybiz.catalog;
+import java.math.BigDecimal;
+import java.security.Principal;
+import java.util.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
+import si.mybiz.identity.OrganizationAccess;
+
+@RestController
+@RequestMapping("/api/v1/organizations/{org}")
+public class CatalogController {
+ private final JdbcTemplate db;
+ private final OrganizationAccess access;
+ public CatalogController(JdbcTemplate db,OrganizationAccess access){this.db=db;this.access=access;}
+ record Company(String legalName,String address,String postalCode,String city,String taxNumber,String registrationNumber,String iban){}
+ record Category(String name,boolean active){}
+ record Unit(String name,String symbol,boolean active){}
+ record Product(String code,String name,String description,UUID categoryId,UUID unitId,BigDecimal price,BigDecimal discount,boolean active){}
+ private String value(String s,int max,boolean required){
+  if(s==null)s="";s=s.trim();
+  if(s.length()>max || (required&&s.isBlank()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid field");
+  return s;
+ }
+ private void found(int count){if(count!=1)throw new ResponseStatusException(HttpStatus.NOT_FOUND);}
+ @GetMapping public Map<String,Object> company(Principal p,@PathVariable UUID org){
+  access.require(p,org,false);return db.queryForMap("select id,legal_name,address,postal_code,city,tax_number,registration_number,iban from organizations where id=?",org);
+ }
+ @PutMapping public void company(Principal p,@PathVariable UUID org,@RequestBody Company c){
+  access.require(p,org,true);
+  found(db.update("update organizations set legal_name=?,address=?,postal_code=?,city=?,tax_number=?,registration_number=?,iban=? where id=?",value(c.legalName(),255,true),value(c.address(),255,false),value(c.postalCode(),20,false),value(c.city(),100,false),value(c.taxNumber(),30,false),value(c.registrationNumber(),30,false),value(c.iban(),34,false),org));
+ }
+ @GetMapping("/categories") public List<Map<String,Object>> categories(Principal p,@PathVariable UUID org){
+  access.require(p,org,false);return db.queryForList("select id,name,active from service_categories where organization_id=? order by name",org);
+ }
+ @PutMapping("/categories/{id}") public void category(Principal p,@PathVariable UUID org,@PathVariable UUID id,@RequestBody Category c){
+  access.require(p,org,true);found(db.update("insert into service_categories(id,organization_id,name,active) values(?,?,?,?) on conflict(id) do update set name=excluded.name,active=excluded.active where service_categories.organization_id=excluded.organization_id",id,org,value(c.name(),120,true),c.active()));
+ }
+ @GetMapping("/units") public List<Map<String,Object>> units(Principal p,@PathVariable UUID org){
+  access.require(p,org,false);return db.queryForList("select id,name,symbol,active from units where organization_id=? order by name",org);
+ }
+ @PutMapping("/units/{id}") public void unit(Principal p,@PathVariable UUID org,@PathVariable UUID id,@RequestBody Unit u){
+  access.require(p,org,true);found(db.update("insert into units(id,organization_id,name,symbol,active) values(?,?,?,?,?) on conflict(id) do update set name=excluded.name,symbol=excluded.symbol,active=excluded.active where units.organization_id=excluded.organization_id",id,org,value(u.name(),80,true),value(u.symbol(),20,true),u.active()));
+ }
+ @GetMapping("/products") public List<Map<String,Object>> products(Principal p,@PathVariable UUID org){
+  access.require(p,org,false);return db.queryForList("select id,code,name,description,category_id,unit_id,price,discount,active from products where organization_id=? order by code",org);
+ }
+ @PutMapping("/products/{id}") @Transactional public void product(Principal p,@PathVariable UUID org,@PathVariable UUID id,@RequestBody Product s){
+  access.require(p,org,true);
+  if(s.unitId()==null||s.price()==null||s.discount()==null||s.price().signum()<0||s.price().scale()>4||s.price().precision()-s.price().scale()>12||s.discount().signum()<0||s.discount().compareTo(BigDecimal.valueOf(100))>0||s.discount().scale()>2)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid price or discount");
+  db.queryForObject("select id from organizations where id=? for update",UUID.class,org);
+  var old=db.queryForList("select price from products where id=? and organization_id=?",BigDecimal.class,id,org);
+  found(db.update("insert into products(id,organization_id,code,name,description,category_id,unit_id,price,discount,active) values(?,?,?,?,?,?,?,?,?,?) on conflict(id) do update set code=excluded.code,name=excluded.name,description=excluded.description,category_id=excluded.category_id,unit_id=excluded.unit_id,price=excluded.price,discount=excluded.discount,active=excluded.active where products.organization_id=excluded.organization_id",id,org,value(s.code(),40,true),value(s.name(),200,true),value(s.description(),10000,false),s.categoryId(),s.unitId(),s.price(),s.discount(),s.active()));
+  if(old.isEmpty()||old.getFirst().compareTo(s.price())!=0)db.update("insert into price_history(id,organization_id,product_id,price) values(?,?,?,?)",UUID.randomUUID(),org,id,s.price());
+ }
+ @GetMapping("/products/{id}/prices") public List<Map<String,Object>> prices(Principal p,@PathVariable UUID org,@PathVariable UUID id){
+  access.require(p,org,false);return db.queryForList("select price,changed_at from price_history where organization_id=? and product_id=? order by changed_at desc",org,id);
+ }
+ @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+ @ResponseStatus(HttpStatus.CONFLICT) public Map<String,String> conflict(){return Map.of("code","CATALOG_CONSTRAINT");}
+}
