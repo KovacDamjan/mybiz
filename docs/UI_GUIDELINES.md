@@ -1,0 +1,3 @@
+# UI
+
+Slovenian default locale; English source identifiers and translation keys. Responsive desktop/tablet/mobile, accessible keyboard navigation, labels and contrast, dark/light themes. Configurable product name/logo. Navigation: overview, sales, partners, catalog, finances, assets, FURS, calendar, documents, reports, settings, admin. Dashboard separates revenue, cash, receivables and estimates. Draft invoice editor supports editable rows, reorder, catalog picker, manual lines, discounts and live totals; server is authoritative. Preview before issue with explicit confirmation. Display status and validation errors; never silently overwrite historical documents.

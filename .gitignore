@@ -1,0 +1,17 @@
+# Secrets and runtime data
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
+.idea/
+*.iml
+.DS_Store
+**/target/
+**/node_modules/
+**/dist/
+**/coverage/
+data/
+backups/
+logs/

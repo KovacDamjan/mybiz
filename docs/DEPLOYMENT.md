@@ -1,0 +1,3 @@
+# Deployment plan
+
+Target Synology DS425+ / Docker Compose / Portainer, directory /volume1/docker/mybiz. Development on macOS and CI. Same-origin HTTPS reverse proxy; no external DB port. Prefer private network/Tailscale initially. Persistent database and document volumes; environment-specific secrets outside Git. Backup daily with consistent database and document snapshot, encrypted offsite copy; proposed 30 daily, 12 monthly, 10 annual backups subject to retention review. Test restore before use. Health checks, bounded logs, documented migration and rollback procedure. No live deployment yet. Verify available NAS resources and compatible image architectures.
