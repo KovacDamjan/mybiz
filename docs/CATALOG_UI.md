@@ -1,0 +1,2 @@
+# Catalog UI preview
+Slovenian and English organization profile, organization selector, editable categories, units, products, prices, discounts, active status and search. Owner writes only; server authorizes all requests. Create units before services. Browser sends decimal strings to the server. Price-history endpoint exists; dedicated history view, CSV import/export, partner management, customer price lists, audit and browser/integration tests remain pending. Initial UI uses EUR only. No production use until verification.
