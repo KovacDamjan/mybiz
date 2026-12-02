@@ -1,13 +1,21 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useState,type FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 import {messages,initialLocale,saveLocale,type Locale} from './i18n';
+import {identity,authenticate,logout,type Identity} from './auth';
 import './style.css';
 function App(){
  const [locale,setLocale]=useState<Locale>(initialLocale);
- const [status,setStatus]=useState<'checking'|'ready'|'error'>('checking');
+ const [user,setUser]=useState<Identity|null>(null);
+ const [loading,setLoading]=useState(true);
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState(false);
+ const [username,setUsername]=useState('');
+ const [password,setPassword]=useState('');
  const t=messages[locale];
  useEffect(()=>{document.documentElement.lang=locale;saveLocale(locale)},[locale]);
- useEffect(()=>{const c=new AbortController(); fetch('/api/v1/status',{signal:c.signal}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(v=>setStatus(v.application==='MyBiz'?'ready':'error')).catch(()=>{if(!c.signal.aborted)setStatus('error')});return()=>c.abort()},[]);
- return <div className="layout"><aside><strong>MyBiz</strong><div style={{marginTop:16}}><label htmlFor="locale">{t.language} </label><select id="locale" value={locale} onChange={e=>setLocale(e.target.value==='en'?'en':'sl')}><option value="sl" lang="sl">Slovenščina</option><option value="en" lang="en">English</option></select></div><nav>{t.nav.map((n,i)=><div key={i} aria-current={i===0?'page':undefined}>{n}{i!==0?' · '+t.pending:''}</div>)}</nav></aside><main><h1>{t.title}</h1><section><p>{t.intro}</p><p role="status">{t[status]}</p></section></main></div>;
+ useEffect(()=>{let active=true;identity().then(v=>{if(active)setUser(v)}).catch(()=>{if(active)setError(true)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
+ async function signIn(e:FormEvent){e.preventDefault();setBusy(true);setError(false);try{setUser(await authenticate(username,password))}catch{setError(true)}finally{setPassword('');setBusy(false)}}
+ async function signOut(){setBusy(true);setError(false);try{await logout();setUser(null)}catch{setError(true)}finally{setBusy(false)}}
+ return <div className="layout"><aside><strong>MyBiz</strong><div style={{marginTop:16}}><label htmlFor="locale">{t.language} </label><select id="locale" value={locale} onChange={e=>setLocale(e.target.value==='en'?'en':'sl')}><option value="sl">Slovenščina</option><option value="en">English</option></select></div>{user&&<nav>{t.nav.map((n,i)=><div key={i} aria-current={i===0?'page':undefined}>{n}{i!==0?' · '+t.pending:''}</div>)}</nav>}</aside><main>{error&&<p role="alert">{t.authError}</p>}{loading?<p role="status">{t.checking}</p>:user?<><h1>{t.title}</h1><section><p>{user.username}</p><button disabled={busy} onClick={signOut}>{t.logout}</button><h2>{t.organizations}</h2>{user.organizations.length?<ul>{user.organizations.map(o=><li key={o.id}>{o.legal_name} ({o.role})</li>)}</ul>:<p>{t.noOrganizations}</p>}<p>{t.intro}</p></section></>:<><h1>{t.login}</h1><section><form onSubmit={signIn} className="login-form"><label htmlFor="username">{t.username}</label><input id="username" autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)}/><label htmlFor="password">{t.password}</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/><button disabled={busy}>{t.login}</button></form></section></>}</main></div>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

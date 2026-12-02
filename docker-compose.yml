@@ -17,6 +17,10 @@ services:
     environment:
       DB_URL: jdbc:postgresql://db:5432/mybiz
       DB_USER: mybiz
+      MYBIZ_OWNER_USERNAME: ${MYBIZ_OWNER_USERNAME:-}
+      MYBIZ_OWNER_PASSWORD: ${MYBIZ_OWNER_PASSWORD:-}
+      MYBIZ_ORGANIZATION_NAME: ${MYBIZ_ORGANIZATION_NAME:-}
+      MYBIZ_SECURE_COOKIE: ${MYBIZ_SECURE_COOKIE:-true}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
     depends_on:
       db:
