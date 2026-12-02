@@ -1,0 +1,3 @@
+# Localization
+
+Slovenian (sl) is the default; English (en) is a first-class UI language. The development preview has a selector, local browser preference persistence, and translated connection states. All future UI strings must use translation keys in both languages; avoid translating user-entered data. Use Intl for display formatting, but keep EUR and Slovenian tax jurisdiction independent of UI language. Future user profiles should persist preferred locale server-side. Invoice document language is separately selectable per draft, with mandatory legal content verified before issuance. Test both languages, mobile layout and fallback behavior. Backend validation should use stable error codes mapped to localized messages. Tax schemas remain in their official format.
