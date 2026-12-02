@@ -1,0 +1,31 @@
+name: Foundation CI
+on:
+  pull_request:
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start
+        run: docker compose up -d --build
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+      - name: Smoke test
+        run: |
+          curl --fail --retry 30 --retry-all-errors --retry-delay 3 http://127.0.0.1:8088/health
+          curl --fail http://127.0.0.1:8088/api/v1/status | grep MyBiz
+          curl --fail http://127.0.0.1:8088/ | grep MyBiz
+      - name: Logs
+        if: failure()
+        run: docker compose logs
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+      - name: Cleanup
+        if: always()
+        run: docker compose down -v
+        env:
+          DB_PASSWORD: ci-ephemeral-only
