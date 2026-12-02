@@ -1,0 +1,2 @@
+# Business partners preview
+Editable customers, suppliers and both, with billing address, ISO country, tax and registration IDs, email, contact, terms, default discount, notes and archive status. Slovenian/English UI; owner writes, members read; API scoped to organization. No hard delete. Invoice snapshots, partner invoice history, registry lookup, validation of tax identifiers, audit and integration tests remain pending. Foreign partner entry does not imply support for foreign tax treatment.
