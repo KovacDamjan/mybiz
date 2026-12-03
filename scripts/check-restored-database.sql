@@ -9,6 +9,10 @@ BEGIN
        OR EXISTS (SELECT 1 FROM flyway_schema_history WHERE NOT success) THEN
         RAISE EXCEPTION 'Missing or unsuccessful MyBiz database migration';
     END IF;
+    IF EXISTS (SELECT 1 FROM flyway_schema_history WHERE success AND version='22')
+       AND to_regclass('price_history_by_product') IS NULL THEN
+        RAISE EXCEPTION 'Missing catalog price history index';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.role='OWNER' AND u.enabled) THEN
         RAISE EXCEPTION 'Expected at least one enabled MyBiz owner';
     END IF;
@@ -58,3 +62,7 @@ SELECT 'tax_files=' || count(*) || ':' ||
 SELECT 'recovery_codes=' || count(*) || ':' ||
     encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY user_id,digest), ''), 'UTF8')), 'hex')
     FROM user_mfa_recovery_codes row_data;
+
+SELECT 'catalog_price_history=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,product_id,changed_at,id), ''), 'UTF8')), 'hex')
+    FROM price_history row_data;

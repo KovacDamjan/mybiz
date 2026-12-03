@@ -48,3 +48,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - Annual FURS review can now record explicit no-income evidence or individually sourced A/B/C rows for the local Annex 16 working review, with exact subtotals and earlier revisions unchanged. No tax calculation or filing export is enabled.
 
 - The service catalog now has [CSV import and export](CATALOG_CSV.md) with a checked preview, bounded exact data, and all-or-none inserts. Existing service codes are never overwritten.
+
+- Catalog actions now [duplicate to an unsaved copy and show exact price history](CATALOG_HISTORY.md), with improved search and archive filtering. Catalog edits and copies do not change previously saved invoice lines.

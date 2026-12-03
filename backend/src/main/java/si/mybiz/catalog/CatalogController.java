@@ -1,9 +1,12 @@
 package si.mybiz.catalog;
 import java.math.BigDecimal;
 import java.security.Principal;
+import java.time.OffsetDateTime;
 import java.util.*;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
@@ -57,6 +60,31 @@ public class CatalogController {
  }
  @GetMapping("/products/{id}/prices") public List<Map<String,Object>> prices(Principal p,@PathVariable UUID org,@PathVariable UUID id){
   access.require(p,org,false);return db.queryForList("select price,changed_at from price_history where organization_id=? and product_id=? order by changed_at desc",org,id);
+ }
+ record PriceChange(UUID id,String price,String changedAt){}
+ record PricePage(List<PriceChange> rows,UUID nextBefore){}
+ @GetMapping("/products/{id}/price-history")
+ @Transactional(readOnly=true)
+ public ResponseEntity<PricePage> priceHistory(Principal p,@PathVariable UUID org,@PathVariable UUID id,
+       @RequestParam(required=false) UUID before){
+  access.require(p,org,false);
+  found(db.queryForObject("select count(*)::int from products where organization_id=? and id=?",Integer.class,org,id));
+  OffsetDateTime cutoff=null;
+  if(before!=null){
+   var match=db.queryForList("select changed_at from price_history where organization_id=? and product_id=? and id=?",
+       OffsetDateTime.class,org,id,before);
+   if(match.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+   cutoff=match.getFirst();
+  }
+  var rows=db.query("""
+      select id,price::text,changed_at from price_history where organization_id=? and product_id=?
+      and (?::uuid is null or (changed_at,id)<(?::timestamptz,?::uuid))
+      order by changed_at desc,id desc limit 21
+      """,(r,n)->new PriceChange(r.getObject(1,UUID.class),r.getString(2),
+          r.getObject(3,OffsetDateTime.class).toString()),org,id,before,cutoff,before);
+  var visible=rows.subList(0,Math.min(rows.size(),20));
+  return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
+      new PricePage(visible,rows.size()>20?visible.getLast().id():null));
  }
  @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
  @ResponseStatus(HttpStatus.CONFLICT) public Map<String,String> conflict(){return Map.of("code","CATALOG_CONSTRAINT");}

@@ -106,6 +106,32 @@ req("/api/v1/organizations/" + other_org + "/invoice-drafts/" + draft_id, 403)
 assert req(path)["version"] == 2
 print("Invoice draft smoke passed: CSRF, create, preview totals, catalog independence, reorder, stale write, tenant access")
 
+# Verify exact, ordered price history, independent of immutable draft lines and across pages.
+history_path=api+"/products/"+product_id+"/price-history"
+initial_prices=req(history_path)
+assert [row["price"] for row in initial_prices["rows"]]==["20.0000","0.9156"]
+assert initial_prices["nextBefore"] is None
+req(history_path+"?before="+str(uuid.uuid4()),404)
+req(f"/api/v1/organizations/{other_org}/products/{product_id}/price-history",403)
+req(api+"/products/"+str(uuid.uuid4())+"/price-history",404)
+history_id=str(uuid.uuid4())
+history_product={**product,"code":"PRICE-HISTORY-"+history_id[:8],"name":"Synthetic price history","active":False}
+for digit in range(22):
+    req(api+"/products/"+history_id,200,"PUT",
+        {**history_product,"price":f"999999999999.{digit:04d}","discount":"1.23"},csrf=True)
+history_url=api+"/products/"+history_id+"/price-history"
+history_first=req(history_url)
+assert len(history_first["rows"])==20 and history_first["nextBefore"]==history_first["rows"][-1]["id"]
+history_second=req(history_url+"?before="+history_first["nextBefore"])
+assert [row["price"] for row in history_second["rows"]]==["999999999999.0001","999999999999.0000"]
+req(history_url+"?before="+initial_prices["rows"][0]["id"],404)
+req(api+"/products/"+history_id,200,"PUT",{**history_product,"price":"999999999999.0021","discount":"9.99"},csrf=True)
+assert req(history_url)==history_first
+assert req(path)["version"]==2
+assert req(path)["lines"][1]["price"]=="0.9156"
+print("Catalog price history passed: exact values, scope, stable cursor, no price entry for discount-only edits and frozen invoice lines")
+
+
 # Quotes remain separate from invoices until the caller explicitly converts a current saved version.
 quote_date = datetime.now(ZoneInfo("Europe/Ljubljana")).date()
 quotes = api + "/quotes"
