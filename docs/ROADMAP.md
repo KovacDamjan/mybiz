@@ -26,3 +26,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - Linked credit-note drafts use the original invoice’s locked amounts and quantities. TEST and official sources stay separate. No credits are issued or posted.
 
 - Recurring contracts now generate versioned, linked invoice drafts only. Continue finance and document workflows, wider UX checks and the single-install release gates.
+
+- Finance now records incoming EUR transfers, partial/multi-invoice allocations, overdue and open balances, and reversible corrections to receipt entries. Continue supplier expenses, attachments and reporting.

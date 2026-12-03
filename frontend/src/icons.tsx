@@ -1,6 +1,7 @@
 const paths={
  overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  quote:'M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h4',
+ finance:'M4 6h16v13H4z M4 8l13-4 3 2 M15 12h5v4h-5a2 2 0 0 1 0-4z',
  contract:'M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h3',
  credit:'M6 3h9l4 4v14H6z M14 3v5h5 M9 13h7 M9 17h4',
  invoice:'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7',

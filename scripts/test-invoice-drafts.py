@@ -353,10 +353,74 @@ else:
     req(credits + "/sources?mode=TEST",404)
     req(credits + "?mode=TEST",404)
     print("TEST credit mode is disabled")
+finance = api + "/finance"
+assert req(finance + "/capabilities")["testSources"] == cfg["testIssuance"]
+assert req(finance + "/receivables") == [] and req(finance + "/receipts") == []
+finance_browser_source = None
+if cfg["testIssuance"]:
+    assert credit_test_source
+    aux = str(uuid.uuid4())
+    late_date = (today-timedelta(days=1)).isoformat()
+    req(drafts+"/"+aux,200,"PUT",{**pre,"invoiceDate":late_date,"dueDate":late_date},csrf=True)
+    req(drafts+"/"+aux+"/issue-test",200,"POST",{"version":1},csrf=True)
+    finance_browser_source = credit_test_source
+    received = finance+"/receipts/"
+    test_balance = lambda invoice: next(row for row in req(finance+"/receivables?mode=TEST") if row["invoice_id"] == invoice)
+    assert test_balance(aux)["overdue"]
+    receipt_id = str(uuid.uuid4())
+    record = {"mode":"TEST","partnerId":partner_id,"paidOn":today.isoformat(),"currency":"EUR","amount":"2.00",
+              "note":"Vzorčno nakazilo","allocations":[{"invoiceId":credit_test_source,"amount":"0.50"}]}
+    req(received+receipt_id,403,"PUT",record)
+    req(f"/api/v1/organizations/{other_org}/finance/receipts/{receipt_id}",403,"PUT",record,csrf=True)
+    for invalid in [{"paidOn":(today+timedelta(days=1)).isoformat()},{"paidOn":late_date},{"currency":"USD"},
+                    {"amount":"2.0001"},{"partnerId":str(uuid.uuid4())},
+                    {"allocations":[{"invoiceId":pre_path.rsplit("/",1)[-1],"amount":"0.50"}]},
+                    {"mode":"OFFICIAL"}]:
+        req(received+receipt_id,400,"PUT",{**record,**invalid},csrf=True)
+    req(received+receipt_id,409,"PUT",{**record,"amount":"0.25"},csrf=True)
+    saved_receipt=req(received+receipt_id,200,"PUT",record,csrf=True)
+    assert saved_receipt["unallocated_total"] == "1.50" and saved_receipt["allocated_total"] == "0.50"
+    assert req(received+receipt_id,200,"PUT",record,csrf=True) == saved_receipt
+    assert test_balance(credit_test_source)["open_total"] == "1.05"
+    assert test_balance(credit_test_source)["payment_status"] == "PARTIAL"
+    assert req(finance+"/receipts") == []
+    req(received+receipt_id,409,"PUT",{**record,"note":"Different"},csrf=True)
+    batch_path=received+receipt_id+"/allocations/"+str(uuid.uuid4())
+    batch={"allocations":[{"invoiceId":credit_test_source,"amount":"0.60"},{"invoiceId":aux,"amount":"0.90"}]}
+    match_result=req(batch_path,200,"PUT",batch,csrf=True)
+    assert match_result["unallocated_total"] == "0.00"
+    assert req(batch_path,200,"PUT",batch,csrf=True) == match_result
+    req(batch_path,409,"PUT",{"allocations":[{"invoiceId":aux,"amount":"0.90"}]},csrf=True)
+    assert test_balance(credit_test_source)["open_total"] == "0.45"
+    assert test_balance(aux)["open_total"] == "0.65"
+    def race_payment(_):
+        path=received+str(uuid.uuid4())
+        body={**record,"amount":"0.65","allocations":[{"invoiceId":aux,"amount":"0.65"}]}
+        try:
+            return req(path,200,"PUT",body,csrf=True)["id"]
+        except AssertionError as e:
+            assert e.args[0][2] == 409, e
+            return None
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        races=list(pool.map(race_payment,range(5)))
+    assert sum(x is not None for x in races) == 1
+    assert test_balance(aux)["payment_status"] == "PAID" and not test_balance(aux)["overdue"]
+    voided_receipt=req(received+receipt_id+"/void",200,"PUT",{"reason":"Vzorčna razveljavitev"},csrf=True)
+    assert voided_receipt["voided_at"] and len(voided_receipt["allocations"]) == 3
+    assert req(received+receipt_id+"/void",200,"PUT",{"reason":"Vzorčna razveljavitev"},csrf=True) == voided_receipt
+    assert test_balance(credit_test_source)["open_total"] == "1.55"
+    assert test_balance(aux)["open_total"] == "0.90"
+    assert req(drafts+"/"+credit_test_source+"/test-issuance") == original_credit_snapshot
+    req(f"/api/v1/organizations/{other_org}/finance/receipts/{receipt_id}",403)
+    print("Finance passed: exact partial and multi-invoice allocation, concurrent overpayment guard, void audit, overdue and TEST isolation")
+else:
+    req(finance + "/receivables?mode=TEST",404)
+    req(finance + "/receipts?mode=TEST",404)
+    print("TEST finance mode is disabled")
 if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
     from invoice_browser_smoke import verify_final_review
     verify_final_review(base, os.environ["MYBIZ_OWNER_USERNAME"], os.environ["MYBIZ_OWNER_PASSWORD"],
-                        peek["buyer"]["name"], pre_path.rsplit("/", 1)[-1], cfg["testIssuance"], credit_test_source)
+                        peek["buyer"]["name"], pre_path.rsplit("/", 1)[-1], cfg["testIssuance"], credit_test_source, finance_browser_source)
 assert req(preview_path) == peek and req(pre_path)["version"] == 2 and not req(pre_path)["test_issuance"]
 req(pre_path + "/official-preview?version=1", 409)
 req(pre_path + "/official-preview?version=0", 400)

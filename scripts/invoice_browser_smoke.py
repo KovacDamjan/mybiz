@@ -21,7 +21,7 @@ def eventually(check):
     raise AssertionError("Browser did not reach expected state: " + check.__name__)
 
 
-def verify_final_review(base, username, password, buyer, draft_id, rehearsal, credit_source):
+def verify_final_review(base, username, password, buyer, draft_id, rehearsal, credit_source, finance_source):
     driver = shutil.which("chromedriver") or os.path.join(os.environ["CHROMEWEBDRIVER"], "chromedriver")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -194,6 +194,26 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelector('nav [aria-current=page]').getAttribute('href') === '#invoice-drafts';")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser contract passed: create, activate, generate and open the invoice draft on mobile")
+
+            click("nav a[href='#finance']")
+            eventually(lambda: js("return document.querySelector('#finance').closest('[hidden]')===null;"))
+            if finance_source:
+                click("//section[@id='finance']//button[normalize-space(.)='Test invoices']", "xpath")
+                click("//section[@id='finance']/header/button[normalize-space(.)='Record a receipt']", "xpath")
+                click(f"//section[@id='finance']//form//select[@required]/option[normalize-space(.)='{buyer}']", "xpath")
+                type_text("#finance .finance-fields input[inputmode=decimal]", "0.20")
+                click("//section[@id='finance']//button[normalize-space(.)='Add allocation']", "xpath")
+                click(f"#finance .finance-allocation select option[value='{finance_source}']")
+                type_text("#finance .finance-allocation input", "0.20")
+                click("#finance .finance-form button[type=submit]")
+                eventually(lambda: js("return [...document.querySelectorAll('#finance [role=status]')].some(e=>e.textContent==='Receipt recorded.');"))
+                assert js("return document.querySelector('#finance .finance-selected').textContent.includes('€0.20');")
+                print("Browser finance passed: recorded a TEST receipt and allocated part of an invoice")
+            else:
+                eventually(lambda: js("return document.querySelector('#finance').textContent.includes('No receivables to show.');"))
+                assert js("return !document.querySelector('#finance .credit-modes');")
+                print("Browser finance passed: TEST receipts are unavailable by default")
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
         finally:
             try:
                 if session:

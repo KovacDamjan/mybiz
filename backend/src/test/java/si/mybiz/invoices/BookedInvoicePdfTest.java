@@ -138,6 +138,19 @@ class BookedInvoicePdfTest {
             var number=db.queryForObject("select sequence_number from book_official_invoice(?,?,1,?,?)",
                 Long.class,org,draft,ownerId,review);
             assertEquals(1L,number);
+            var payments=new PaymentReceiptsController(db,access,new TestInvoiceIssuance(db,false));
+            var receiptId=UUID.randomUUID();
+            var receipt=new PaymentReceiptsController.OpenReceipt(PaymentReceiptsController.Mode.OFFICIAL,buyer,today,
+                "EUR",new java.math.BigDecimal("7.50"),"Synthetic booked receipt",
+                java.util.List.of(new PaymentReceiptsController.Allocation(draft,new java.math.BigDecimal("5.00"))));
+            assertEquals("2.50",payments.record(owner,org,receiptId,receipt).get("unallocated_total"));
+            assertEquals("5.00",payments.receivables(owner,org,PaymentReceiptsController.Mode.OFFICIAL,0,null,false).getFirst().get("open_total"));
+            assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->payments.get(owner,other,receiptId)).getStatusCode());
+            assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,
+                ()->payments.record(viewer,org,receiptId,receipt)).getStatusCode());
+            payments.voided(owner,org,receiptId,new PaymentReceiptsController.VoidReceipt("Synthetic void"));
+            assertEquals("10.00",payments.receivables(owner,org,PaymentReceiptsController.Mode.OFFICIAL,0,null,false).getFirst().get("open_total"));
             var credits=new CreditNoteDraftController(db,access,new TestInvoiceIssuance(db,false),json);
             var creditId=UUID.randomUUID();
             assertEquals(draft,credits.sources(owner,org,CreditNoteDraftController.Mode.OFFICIAL,0).getFirst().id());
@@ -180,6 +193,7 @@ class BookedInvoicePdfTest {
         assertEquals(0L,db.queryForObject("select count(*) from official_invoices where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from official_invoice_sequences where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from credit_note_drafts where organization_id=?",Long.class,org));
+        assertEquals(0L,db.queryForObject("select count(*) from payment_receipts where organization_id=?",Long.class,org));
     }
 
     private static String text(InvoicePdfRenderer.Document result) throws IOException {
