@@ -174,7 +174,8 @@ def browser():
             type_text("#mfa-enroll-password",PASSWORD)
             click("#mfa-start button[type=submit]")
             seed=wait(lambda: js("return document.querySelector('#mfa-secret')?.value"))
-            type_text("#mfa-confirm-code",otp(seed,-1))
+            # Use the current step for this UI smoke; the API tests exercise adjacent steps.
+            type_text("#mfa-confirm-code",otp(seed,0))
             click("#mfa-enable button[type=submit]")
             codes=wait(lambda: js("return document.querySelectorAll('.mfa-codes code').length===10 && [...document.querySelectorAll('.mfa-codes code')].map(e=>e.textContent)"))
             click("#account-security .mfa-card > button")

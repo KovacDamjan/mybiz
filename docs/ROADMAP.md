@@ -56,3 +56,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - TEST invoices support an [append-only manual delivery record](INVOICE_DELIVERY.md), including acknowledged receipt and a reasoned correction. Booked rehearsal is separately gated; no messages are sent.
 
 - The [SMTP rehearsal](SMTP_REHEARSAL.md) verifies the authenticated TEST PDF as an exact bilingual attachment in an in-memory loopback sink. Rejection and ambiguous timeout do not trigger retries. No mail client or send path is enabled in the application.
+
+- [Company branding](DOCUMENT_BRANDING.md) adds an optional normalized PNG/JPEG logo to saved quote, TEST invoice and booked sample PDFs. Old documents retain their captured logo after replacement or removal. [Branding checks](../scripts/branding_smoke.py) cover scoped upload, bilingual browser use, PDF rendering and restore evidence. Next: linked credit-note confirmation and a rollback-only posting rehearsal; no live invoice or credit-note issuance.

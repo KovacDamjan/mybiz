@@ -414,6 +414,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser annual tax review passed: choose separate year, save partial and reviewed inputs, inspect protected history, and switch language on mobile")
             click("nav a[href='#catalog']")
+            eventually(lambda: js("""const button=document.querySelector('#catalog-csv-open');
+                return !!button && button.getClientRects().length>0 && !button.disabled;"""))
             click("#catalog-csv-open")
             assert js("return document.querySelector('#catalog-csv-heading').textContent==='Prenos šifranta storitev';")
             available_units = call("POST", root+"/execute/async", {"script": """
