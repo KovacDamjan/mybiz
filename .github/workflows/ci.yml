@@ -20,6 +20,7 @@ jobs:
           echo "::add-mask::$key"
           echo "MYBIZ_TOTP_KEY=$key" >> "$GITHUB_ENV"
       - name: Build and start
+        id: build
         run: docker compose up -d --build
         env:
           DB_PASSWORD: ci-ephemeral-only
@@ -137,7 +138,8 @@ jobs:
           source_db="$(docker compose ps -q db)"
           MYBIZ_BACKUP_RELEASE="$GITHUB_SHA" sh scripts/test-backup-restore.sh "$source_db"
       - name: Package exact images and rehearse the single Portainer stack
-        if: matrix.test_issuance == 'true'
+        id: nas_package
+        if: ${{ !cancelled() && matrix.test_issuance == 'true' && steps.build.outcome == 'success' }}
         env:
           DB_PASSWORD: ci-ephemeral-only
         run: |
@@ -149,7 +151,7 @@ jobs:
           sh scripts/package-portainer.sh "$GITHUB_SHA" "$RUNNER_TEMP/mybiz-portainer" "${images[@]}"
           sh scripts/rehearse-portainer-package.sh "$RUNNER_TEMP/mybiz-portainer"
       - name: Retain the private rehearsal artifact
-        if: matrix.test_issuance == 'true'
+        if: ${{ !cancelled() && steps.nas_package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: mybiz-portainer-rehearsal-${{ github.sha }}
