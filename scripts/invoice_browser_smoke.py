@@ -21,7 +21,7 @@ def eventually(check):
     raise AssertionError("Browser did not reach expected state: " + check.__name__)
 
 
-def verify_final_review(base, username, password, buyer, draft_id, rehearsal):
+def verify_final_review(base, username, password, buyer, draft_id, rehearsal, credit_source):
     driver = shutil.which("chromedriver") or os.path.join(os.environ["CHROMEWEBDRIVER"], "chromedriver")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -154,6 +154,25 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal):
             eventually(lambda: js("return document.querySelector('nav [aria-current=page]').getAttribute('href') === '#invoice-drafts';"))
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser quote passed: manual and catalog lines, save, convert and open editable invoice draft on mobile")
+
+            click("nav a[href='#credits']")
+            eventually(lambda: js("return document.querySelector('#credits').closest('[hidden]')===null;"))
+            if credit_source:
+                click("//section[@id='credits']//button[normalize-space(.)='Test invoices']", "xpath")
+                credit_option = f"#credits .credit-source-picker option[value='{credit_source}']"
+                click(credit_option)
+                type_text("#credit-editor textarea", "Sample credit for service not provided")
+                click("//section[@id='credits']//button[normalize-space(.)='Use all quantities']", "xpath")
+                assert js("return document.querySelector('#credits .summary-money').textContent==='€1.55';")
+                click("#credits button[form=credit-editor]")
+                eventually(lambda: js("return [...document.querySelectorAll('#credits [role=status]')].some(e=>e.textContent==='Credit note draft saved.');"))
+                assert js("return document.querySelector('#credits .credit-test-note').textContent.includes('Not a valid document');")
+                print("Browser credit passed: linked TEST source, full quantity selection and saving a draft")
+            else:
+                eventually(lambda: js("return document.querySelector('#credits .credit-source-picker')?.textContent.includes('No booked invoices');"))
+                assert js("return !document.querySelector('#credits .credit-modes');")
+                print("Browser credit passed: no TEST mode when disabled")
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
         finally:
             try:
                 if session:

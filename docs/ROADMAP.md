@@ -22,3 +22,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - Next: continue linked corrections and delivery tracking without enabling live invoice issuance. Quote drafts and conversion to invoice drafts are separate from issuing. Keep the final NAS installation single-owner and validate separately with synthetic data.
 
 - Sales UI: dedicated navigation, compact editable line cards, a live summary, clearer actions, and a matching quote PDF layout. Development screenshots use fictional data only.
+
+- Linked credit-note drafts use the original invoice’s locked amounts and quantities. TEST and official sources stay separate. No credits are issued or posted.

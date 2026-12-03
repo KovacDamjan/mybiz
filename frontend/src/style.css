@@ -188,3 +188,22 @@ button.icon-button:disabled{opacity:.42}
  .sidebar nav a{flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:3px;padding:4px 2px;font-size:.64rem;line-height:1.1;min-height:43px}
  .sidebar nav a svg{width:16px;height:16px}.document-actions .convert-action{grid-column:1/-1}
 }
+
+.credit-modes{display:flex;gap:8px;margin-bottom:12px}
+.credit-modes button[aria-pressed=true]{background:var(--deep);color:#eaf8e9;border-color:transparent}
+.credit-test-note{display:inline-flex;font-size:.81rem;border-radius:8px;background:#fff0d4;color:#6b431d;padding:.43rem .62rem;margin-bottom:12px}
+.credit-source-picker{display:grid;gap:9px;max-width:720px}
+.credit-source-picker h2{font-size:1.04rem;letter-spacing:-.02em}
+.credit-source-picker p,.credit-line p{color:var(--muted);font-size:.77rem}
+.credit-original label{margin-top:11px}
+.credit-original a{display:inline-block;font-size:.79rem;margin-top:3px}
+.credit-line{grid-template-columns:minmax(0,1fr) minmax(110px,22%) auto;align-items:center;gap:9px}
+.credit-line>div{min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}
+.credit-line-amount{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:.86rem}
+@media(max-width:620px){
+ .sidebar nav{grid-template-columns:repeat(6,minmax(0,1fr))}
+ .sidebar nav a{white-space:normal;font-size:.61rem}
+ .credit-line{grid-template-columns:minmax(0,1fr) auto}
+ .credit-line>div{grid-column:1/-1}
+ .credit-line-amount{align-self:end;margin-bottom:7px}
+}

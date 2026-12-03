@@ -138,6 +138,23 @@ class BookedInvoicePdfTest {
             var number=db.queryForObject("select sequence_number from book_official_invoice(?,?,1,?,?)",
                 Long.class,org,draft,ownerId,review);
             assertEquals(1L,number);
+            var credits=new CreditNoteDraftController(db,access,new TestInvoiceIssuance(db,false),json);
+            var creditId=UUID.randomUUID();
+            assertEquals(draft,credits.sources(owner,org,CreditNoteDraftController.Mode.OFFICIAL,0).getFirst().id());
+            assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->credits.source(owner,other,draft,CreditNoteDraftController.Mode.OFFICIAL)).getStatusCode());
+            assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->credits.source(owner,org,draft,CreditNoteDraftController.Mode.TEST)).getStatusCode());
+            var credited=credits.save(owner,org,creditId,new CreditNoteDraftController.Save(0L,
+                CreditNoteDraftController.Mode.OFFICIAL,draft,"Vzorec delnega dobropisa",
+                java.util.List.of(new CreditNoteDraftController.Selection(0,new java.math.BigDecimal("0.5")))));
+            assertEquals("5.00",credited.creditTotal());
+            assertEquals(CreditNoteDraftController.Mode.OFFICIAL,credited.source().mode());
+            assertEquals(draft,credited.source().invoice().id());
+            assertEquals("Zaklenjeni kupec Šumnik",credited.source().invoice().buyer());
+            assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,
+                ()->credits.save(viewer,org,creditId,new CreditNoteDraftController.Save(1L,
+                    CreditNoteDraftController.Mode.OFFICIAL,draft,"Denied",java.util.List.of()))).getStatusCode());
             assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
                 ()->disabled.renderSample(owner,org,draft,true)).getStatusCode());
             assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
@@ -149,6 +166,8 @@ class BookedInvoicePdfTest {
                 db.update("update business_partners set name='Novo ime kupca',address='Novi naslov' where id=?",buyer);
                 db.update("update organizations set legal_name='Novo ime izdajatelja' where id=?",org);
                 var after=enabled.renderSample(owner,org,draft,true);
+                assertEquals(credited,credits.get(owner,org,creditId));
+                assertEquals(1L,db.queryForObject("select last_number from official_invoice_sequences where organization_id=?",Long.class,org));
                 assertEquals("SAMPLE-"+today.getYear()+"-1-sl.pdf",after.filename());
                 var content=text(after);
                 assertEquals(text(before),content);
@@ -160,6 +179,7 @@ class BookedInvoicePdfTest {
         });
         assertEquals(0L,db.queryForObject("select count(*) from official_invoices where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from official_invoice_sequences where organization_id=?",Long.class,org));
+        assertEquals(0L,db.queryForObject("select count(*) from credit_note_drafts where organization_id=?",Long.class,org));
     }
 
     private static String text(InvoicePdfRenderer.Document result) throws IOException {

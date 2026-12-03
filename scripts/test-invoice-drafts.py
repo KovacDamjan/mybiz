@@ -249,10 +249,56 @@ if cfg["testIssuance"]:
 else:
     req(rehearsal_path, 404, "POST", confirmation, csrf=True)
     print("Confirmation rehearsal is disabled")
+credits = api + "/credit-note-drafts"
+assert req(credits + "/capabilities")["testSources"] == cfg["testIssuance"]
+assert req(credits + "/sources") == [] and req(credits) == []
+req(credits + "/sources/" + pre_path.rsplit("/", 1)[-1], 404)
+credit_test_source = None
+if cfg["testIssuance"]:
+    credit_test_source = str(uuid.uuid4())
+    credit_test_draft = drafts + "/" + credit_test_source
+    req(credit_test_draft, 200, "PUT", pre, csrf=True)
+    req(credit_test_draft + "/issue-test", 200, "POST", {"version": 1}, csrf=True)
+    original_credit_snapshot = req(credit_test_draft + "/test-issuance")
+    source = req(credits + "/sources/" + credit_test_source + "?mode=TEST")
+    assert source["invoice"]["reference"] == original_credit_snapshot["number"]
+    assert source["invoice"]["buyer"] == "Test Customer"
+    assert [l["maximum"] for l in source["lines"]] == ["1.55", "0.00"]
+    assert any(item["id"] == credit_test_source for item in req(credits + "/sources?mode=TEST"))
+    req(credits + "/sources/" + credit_test_source, 404)  # No TEST to official promotion.
+    correction_id = str(uuid.uuid4())
+    correction_path = credits + "/" + correction_id
+    note = {"version":0,"mode":"TEST","sourceId":credit_test_source,"reason":"Del storitve odpovedan",
+            "lines":[{"position":0,"quantity":"1.2500"}]}
+    req(correction_path, 403, "PUT", note)
+    req(f"/api/v1/organizations/{other_org}/credit-note-drafts/{correction_id}", 403, "PUT", note, csrf=True)
+    req(correction_path, 404, "PUT", {**note,"mode":"OFFICIAL"}, csrf=True)
+    for invalid in [
+        {"reason":" "}, {"lines":[{"position":0,"quantity":"2.5001"}]},
+        {"lines":[{"position":0,"quantity":"0"}]}, {"lines":[{"position":1,"quantity":"1"}]},
+        {"lines":[{"position":0,"quantity":"1"},{"position":0,"quantity":"0.5"}]},
+        {"lines":[{"position":1000,"quantity":"1"}]},
+    ]:
+        req(correction_path, 400, "PUT", {**note,**invalid}, csrf=True)
+    partial = req(correction_path,200,"PUT",note,csrf=True)
+    assert partial["creditTotal"] == "0.78" and partial["version"] == 1
+    full = {**note,"version":1,"lines":[{"position":0,"quantity":"2.5"},{"position":1,"quantity":"1"}]}
+    saved_credit = req(correction_path,200,"PUT",full,csrf=True)
+    assert saved_credit["creditTotal"] == "1.55" and saved_credit["version"] == 2
+    req(correction_path,409,"PUT",full,csrf=True)
+    req(correction_path,409,"PUT",{**full,"version":2,"sourceId":str(uuid.uuid4())},csrf=True)
+    assert req(correction_path) == saved_credit
+    assert req(credits + "?mode=TEST")[0]["id"] == correction_id and req(credits) == []
+    assert req(credit_test_draft + "/test-issuance") == original_credit_snapshot
+    print("Credit draft passed: linked TEST snapshot, partial/full amounts, immutable source, versions, CSRF and tenant scope")
+else:
+    req(credits + "/sources?mode=TEST",404)
+    req(credits + "?mode=TEST",404)
+    print("TEST credit mode is disabled")
 if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
     from invoice_browser_smoke import verify_final_review
     verify_final_review(base, os.environ["MYBIZ_OWNER_USERNAME"], os.environ["MYBIZ_OWNER_PASSWORD"],
-                        peek["buyer"]["name"], pre_path.rsplit("/", 1)[-1], cfg["testIssuance"])
+                        peek["buyer"]["name"], pre_path.rsplit("/", 1)[-1], cfg["testIssuance"], credit_test_source)
 assert req(preview_path) == peek and req(pre_path)["version"] == 2 and not req(pre_path)["test_issuance"]
 req(pre_path + "/official-preview?version=1", 409)
 req(pre_path + "/official-preview?version=0", 400)
