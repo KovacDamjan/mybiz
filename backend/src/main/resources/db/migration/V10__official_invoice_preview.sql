@@ -67,9 +67,9 @@ $$;
 
 -- This fingerprint detects stale reviews; it is not authorization or proof of consent.
 CREATE FUNCTION official_invoice_review_fingerprint(p_org uuid, p_draft uuid, p_version bigint, payload jsonb)
-RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $
+RETURNS text LANGUAGE sql IMMUTABLE STRICT AS $$
     SELECT encode(sha256(convert_to(jsonb_build_array(p_org,p_draft,p_version,payload)::text,'UTF8')),'hex');
-$;
+$$;
 
 DROP FUNCTION book_official_invoice(uuid,uuid,bigint,uuid);
 CREATE FUNCTION book_official_invoice(p_org uuid, p_draft uuid, p_version bigint, p_actor uuid, p_review text)
