@@ -10,12 +10,12 @@ import {Brand,Icon} from './icons';
 import './style.css';
 
 const nav={
- sl:{overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Prodaja na enem mestu',intro:'Od prve ponudbe do osnutka računa. Izberi, s čim želiš nadaljevati.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino'},
- en:{overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Sales in one place',intro:'From the first quote to an invoice draft. Choose where to pick up.',sales:'Sales',directory:'Business',skip:'Skip to content'}
+ sl:{overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Prodaja na enem mestu',intro:'Od prve ponudbe do osnutka računa. Izberi, s čim želiš nadaljevati.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino'},
+ en:{overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',contracts:'Contracts',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Sales in one place',intro:'From the first quote to an invoice draft. Choose where to pick up.',sales:'Sales',directory:'Business',skip:'Skip to content'}
 };
-const routes=['overview','quotes','invoice-drafts','credits','partners','catalog'] as const;
+const routes=['overview','quotes','invoice-drafts','credits','contracts','partners','catalog'] as const;
 type Route=typeof routes[number];
-const routeIcon={overview:'overview',quotes:'quote','invoice-drafts':'invoice',credits:'credit',partners:'people',catalog:'catalog'} as const;
+const routeIcon={overview:'overview',quotes:'quote','invoice-drafts':'invoice',credits:'credit',contracts:'contract',partners:'people',catalog:'catalog'} as const;
 function readRoute():Route{
  const hash=window.location.hash.slice(1).split('/')[0];
  return routes.find(x=>x===hash)??'overview';
@@ -52,18 +52,19 @@ function App(){
    <div className="sidebar-footer"><span className="environment-tag"><span/>{n.demo}</span><button className="logout" type="button" aria-label={t.logout} disabled={busy} onClick={signOut}><Icon name="exit" size={17}/><span>{t.logout}</span></button></div>
   </aside>}
   <main id="main-content" className={user?'main-shell':'auth-main'} tabIndex={-1}>
-   {user?<header className="workspace-top"><div className="breadcrumbs"><span>{route==='quotes'||route==='invoice-drafts'||route==='credits'?n.sales:n.directory}</span><span aria-hidden="true">/</span><strong>{n[route]}</strong></div><div className="workspace-tools">{language}<span className="avatar" title={user.username} aria-label={user.username}>{user.username.slice(0,2).toUpperCase()}</span></div></header>:<header className="auth-top"><Brand/>{language}</header>}
+   {user?<header className="workspace-top"><div className="breadcrumbs"><span>{route==='quotes'||route==='invoice-drafts'||route==='credits'||route==='contracts'?n.sales:n.directory}</span><span aria-hidden="true">/</span><strong>{n[route]}</strong></div><div className="workspace-tools">{language}<span className="avatar" title={user.username} aria-label={user.username}>{user.username.slice(0,2).toUpperCase()}</span></div></header>:<header className="auth-top"><Brand/>{language}</header>}
    {error&&<p className="feedback error" role="alert">{t.authError}</p>}
    {loading?<p className="loading" role="status">{t.checking}</p>:user?<div className="workspace-body">
     <div hidden={route!=='overview'}>
      <div className="welcome-panel"><span className="eyebrow">{n.overview}</span><h1>{n.welcome}</h1><p>{n.intro}</p></div>
-     {org?<><div className="start-grid">{(['quotes','invoice-drafts','credits','partners','catalog'] as const).map(item=><a href={'#'+item} key={item}><span className="start-icon"><Icon name={routeIcon[item]} size={23}/></span><strong>{n[item]}</strong><Icon name="arrow"/></a>)}</div>
+     {org?<><div className="start-grid">{(['quotes','invoice-drafts','credits','contracts','partners','catalog'] as const).map(item=><a href={'#'+item} key={item}><span className="start-icon"><Icon name={routeIcon[item]} size={23}/></span><strong>{n[item]}</strong><Icon name="arrow"/></a>)}</div>
       {user.organizations.length>1&&<label className="org-switcher">{t.organizations}<select value={org.id} onChange={e=>setSelectedOrg(e.target.value)}>{user.organizations.map(o=><option key={o.id} value={o.id}>{o.legal_name}</option>)}</select></label>}</>:<p>{t.noOrganizations}</p>}
     </div>
     {org&&<>
      <div hidden={route!=='catalog'}><Catalog key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='partners'}><Partners key={'partners-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='quotes'}><Invoices key={'quotes-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} quote/></div>
+     <div hidden={route!=='contracts'}><Invoices key={'contracts-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} recurring/></div>
      <div hidden={route!=='credits'}><Credits key={'credits-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='invoice-drafts'}><Invoices key={'invoices-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
     </>}

@@ -1,6 +1,7 @@
 """Authenticated invoice smoke test. Use only a disposable database."""
 from concurrent.futures import ThreadPoolExecutor
 import http.cookiejar
+from calendar import monthrange
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import json
@@ -175,6 +176,63 @@ req(quote_invoice_path, 200, "PUT", {**quote_changed, "version": 1, "invoiceDate
     "lines": [{**quote_changed["lines"][0], "description": "Changed line"}, quote_changed["lines"][1]]}, csrf=True)
 assert req(quote_path)["lines"] == changed_quote["lines"]
 print("Quote smoke passed: exact totals, versions, tenant scope, valid dates, concurrent idempotent conversion and independence")
+
+# Monthly contract: one editable invoice draft for each elapsed period, without issuance.
+contracts = api + "/recurring-contracts"
+contract_id = str(uuid.uuid4())
+contract_path = contracts + "/" + contract_id
+prior_month_end = quote_date.replace(day=1) - timedelta(days=1)
+rec_start = prior_month_end.replace(day=min(quote_date.day, prior_month_end.day))
+period_two = quote_date.replace(day=min(quote_date.day, rec_start.day))
+contract = {**draft, "version":0, "title":"Vzorec vzdrževanja", "invoiceDate":rec_start.isoformat(),
+            "dueDate":quote_date.isoformat(), "intervalMonths":1, "active":False}
+req(contract_path,403,"PUT",contract)
+req(contract_path,400,"PUT",{**contract,"intervalMonths":2},csrf=True)
+req(contract_path,400,"PUT",{**contract,"dueDate":(rec_start-timedelta(days=1)).isoformat()},csrf=True)
+req(contract_path,400,"PUT",{**contract,"documentDiscount":"100"},csrf=True)
+first_contract = req(contract_path,200,"PUT",contract,csrf=True)
+assert first_contract["next_due_on"] == rec_start.isoformat() and first_contract["total"] == "1.55"
+assert req(contract_path+"/generate",200,"POST",{"version":1},csrf=True)["outcome"] == "PAUSED"
+activated = {**contract,"version":1,"active":True}
+assert req(contract_path,200,"PUT",activated,csrf=True)["version"] == 2
+assert any(row["id"] == contract_id for row in req(contracts))
+req(contract_path+"/generate",409,"POST",{"version":1},csrf=True)
+req(contract_path+"/generate",403,"POST",{"version":2})
+req(f"/api/v1/organizations/{other_org}/recurring-contracts/{contract_id}/generate",403,"POST",{"version":2},csrf=True)
+def generate_recurring(_):
+    return req(contract_path+"/generate",200,"POST",{"version":2},csrf=True)
+with ThreadPoolExecutor(max_workers=5) as pool:
+    outputs=list(pool.map(generate_recurring,range(8)))
+created=[run for result in outputs for run in result["created"]]
+assert sorted(run["periodOn"] for run in created) == [rec_start.isoformat(),period_two.isoformat()]
+assert len({run["draftId"] for run in created}) == 2 and all(r["templateVersion"] == 2 for r in created)
+history=req(contract_path+"/runs")
+assert sorted(row["draftId"] for row in history) == sorted(row["draftId"] for row in created)
+assert req(contract_path+"/generate",200,"POST",{"version":2},csrf=True)["outcome"] == "ENDED"
+for run in history:
+    generated=req(drafts+"/"+run["draftId"])
+    assert generated["invoice_date"] == quote_date.isoformat() and not generated["service_date"]
+    assert generated["due_date"] == (quote_date+timedelta(days=10)).isoformat()
+    assert generated["total"] == first_contract["total"] and generated["lines"] == first_contract["lines"]
+    assert not generated["test_issuance"]
+req(contract_path,409,"PUT",{**activated,"version":2,"intervalMonths":3},csrf=True)
+req(contract_path,409,"PUT",{**activated,"version":2,"invoiceDate":(rec_start-timedelta(days=1)).isoformat()},csrf=True)
+req(contract_path,409,"PUT",activated,csrf=True)
+assert req(contract_path,200,"PUT",{**activated,"version":2,"notes":"Nova predloga","lines":list(reversed(draft["lines"]))},csrf=True)["version"] == 3
+assert req(drafts+"/"+history[0]["draftId"])["lines"] == first_contract["lines"]
+future_contract_path=contracts+"/"+str(uuid.uuid4())
+future=(quote_date+timedelta(days=1)).isoformat()
+req(future_contract_path,200,"PUT",{**contract,"invoiceDate":future,"dueDate":None,"active":True},csrf=True)
+assert req(future_contract_path+"/generate",200,"POST",{"version":1},csrf=True)["outcome"] == "NOT_DUE"
+catchup_path=contracts+"/"+str(uuid.uuid4())
+old_start=quote_date.replace(year=quote_date.year-1,day=min(quote_date.day,monthrange(quote_date.year-1,quote_date.month)[1]))
+req(catchup_path,200,"PUT",{**contract,"invoiceDate":old_start.isoformat(),"active":True},csrf=True)
+initial_catchup=req(catchup_path+"/generate",200,"POST",{"version":1},csrf=True)
+assert len(initial_catchup["created"]) == 12 and initial_catchup["remainingDue"]
+resumed=req(catchup_path+"/generate",200,"POST",{"version":1},csrf=True)
+assert len(resumed["created"]) == 1 and not resumed["remainingDue"]
+assert len({r["periodOn"] for r in req(catchup_path+"/runs")}) == 13
+print("Recurring contract passed: pause, inclusive end, version guards, concurrent idempotency, resumable catch-up and draft-only output")
 
 vat_path = api + "/invoice-settings/vat-status"
 vat = req(vat_path)

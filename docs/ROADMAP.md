@@ -24,3 +24,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - Sales UI: dedicated navigation, compact editable line cards, a live summary, clearer actions, and a matching quote PDF layout. Development screenshots use fictional data only.
 
 - Linked credit-note drafts use the original invoice’s locked amounts and quantities. TEST and official sources stay separate. No credits are issued or posted.
+
+- Recurring contracts now generate versioned, linked invoice drafts only. Continue finance and document workflows, wider UX checks and the single-install release gates.

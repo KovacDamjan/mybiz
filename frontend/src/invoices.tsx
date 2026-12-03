@@ -7,15 +7,17 @@ import {InvoiceVatSettings} from './invoice-vat';
 
 type Line={key:string;productId:string|null;description:string;unit:string;quantity:string;price:string;discount:string};
 type TestIssuance={test_number?:string;issued_on?:string};
-type Draft={id:string;testIssuance?:TestIssuance;convertedDraftId?:string|null;savedBuyerName?:string|null;partnerId:string;invoiceDate:string;dueDate:string;serviceDate:string;notes:string;documentDiscount:string;version:number;lines:Line[]};
+type RecurringRun={periodOn:string;draftId:string;templateVersion:number};
+type RunResult={outcome:'GENERATED'|'PAUSED'|'NOT_DUE'|'ENDED'|'CUSTOMER_INELIGIBLE'|'NO_OWNER';created:RecurringRun[];nextDueOn:string|null;remainingDue:boolean};
+type Draft={id:string;title?:string;active?:boolean;intervalMonths?:number;nextDueOn?:string|null;runs?:RecurringRun[];testIssuance?:TestIssuance;convertedDraftId?:string|null;savedBuyerName?:string|null;partnerId:string;invoiceDate:string;dueDate:string;serviceDate:string;notes:string;documentDiscount:string;version:number;lines:Line[]};
 type Snapshot={buyer:{name:string};seller:{name:string};number:string;issuedOn:string;draftDate:string;
  dueDate:string;serviceDate?:string|null;notes:string;documentDiscount:string;total:string;
  lines:{description:string;unit:string;quantity:string;price:string;discount:string}[]};
-type ListRow={id:string;partner_name:string;invoice_date:string;total:string;test_number?:string;converted_draft_id?:string|null};
+type ListRow={id:string;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;due_date?:string|null;partner_name:string;invoice_date:string;total:string;test_number?:string;converted_draft_id?:string|null};
 type Partner={id:string;name:string;active:boolean;country:string;kind:string;payment_days:number};
 type Product={id:string;code:string;name:string;description:string;unit_id:string;price_text:string;discount_text:string;active:boolean};
 type Unit={id:string;symbol:string};
-type Saved={id:string;test_issuance?:TestIssuance;converted_draft_id?:string|null;buyer_name?:string|null;partner_id:string;invoice_date:string;due_date:string;service_date?:string|null;notes:string;document_discount:string;version:number;total:string;lines:{product_id:string|null;description:string;unit:string;quantity:string;price:string;discount:string}[]};
+type Saved={id:string;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;runs?:RecurringRun[];test_issuance?:TestIssuance;converted_draft_id?:string|null;buyer_name?:string|null;partner_id:string;invoice_date:string;due_date:string|null;service_date?:string|null;notes:string;document_discount:string;version:number;total:string;lines:{product_id:string|null;description:string;unit:string;quantity:string;price:string;discount:string}[]};
 const label = {
  sl:{title:'Osnutki računov',loading:'Nalagam osnutke …',new:'Nov osnutek',date:'Datum računa',due:'Rok plačila',partner:'Kupec',choose:'Izberi kupca',catalog:'Dodaj iz šifranta',manual:'Dodaj ročno postavko',description:'Opis',unit:'Enota',quantity:'Količina',price:'Cena na enoto (EUR)',discount:'Popust (%)',grandDiscount:'Popust na račun (%)',notes:'Opombe',save:'Shrani osnutek',preview:'Predogled',total:'Skupaj (EUR)',remove:'Odstrani',up:'Premakni gor',down:'Premakni dol',noRows:'Ni shranjenih osnutkov.',previous:'Prejšnja stran',next:'Naslednja stran',error:'Osnutka ni bilo mogoče naložiti ali shraniti. Preveri podatke in poskusi znova.',conflict:'Shranjevanje ni uspelo. Osnutek je bil morda spremenjen drugje; odpri ga znova, preden ponoviš spremembe.',notice:'Osnutek brez uradne številke. Produkcijska izdaja, DDV in pošiljanje še niso omogočeni.',saved:'Osnutek je shranjen.',unsaved:'Spremembe niso shranjene. Jih želiš zavreči?',issue:'Izdaj testni račun',issued:'Testni dokument, ni veljaven račun',issueConfirm:'Testna izdaja dodeli testno številko in zaklene osnutek. Želiš nadaljevati?',issuer:'Izdajatelj',downloadPdf:'Prenesi testni PDF',serviceDate:'Datum opravljene storitve',check:'Preveri podatke za izdajo',checkReady:'Podatki osnutka so popolni za preverjani primer.',checkIssues:'Pred izdajo preveri naslednje podatke:',checkGate:'Prava izdaja še ni omogočena.',checkVat:'Status DDV izdajatelja ni potrjen.',checkVatOther:'Ta status DDV še ni podprt.',checkVatDates:'Datum izdaje in datum storitve morata biti v obdobju potrditve.'},
  en:{title:'Invoice drafts',loading:'Loading drafts…',new:'New draft',date:'Invoice date',due:'Due date',partner:'Customer',choose:'Select a customer',catalog:'Add from catalog',manual:'Add manual line',description:'Description',unit:'Unit',quantity:'Quantity',price:'Unit price (EUR)',discount:'Discount (%)',grandDiscount:'Invoice discount (%)',notes:'Notes',save:'Save draft',preview:'Preview',total:'Total (EUR)',remove:'Remove',up:'Move up',down:'Move down',noRows:'No saved drafts.',previous:'Previous page',next:'Next page',error:'Could not load or save the draft. Check the details and try again.',conflict:'Could not save. The draft may have changed elsewhere; reopen it before reapplying your edits.',notice:'Draft without an official number. Production issuance, VAT and sending are not enabled.',saved:'Draft saved.',unsaved:'There are unsaved changes. Discard them?',issue:'Issue a test invoice',issued:'Test document, not a valid invoice',issueConfirm:'Test issuance assigns a test number and locks the draft. Continue?',issuer:'Seller',downloadPdf:'Download test PDF',serviceDate:'Service date',check:'Check invoice readiness',checkReady:'Draft data is complete for the supported case.',checkIssues:'Check these details before issuing:',checkGate:'Live issuance is not enabled.',checkVat:'The seller’s VAT status has not been confirmed.',checkVatOther:'This VAT status is not supported yet.',checkVatDates:'The issue and service dates must be within the attested period.'}
@@ -23,6 +25,10 @@ const label = {
 const quoteLabels={
  sl:{title:'Ponudbe',loading:'Nalagam ponudbe …',new:'Nova ponudba',date:'Datum ponudbe',due:'Velja do',save:'Shrani ponudbo',saved:'Ponudba je shranjena.',noRows:'Ni shranjenih ponudb.',notice:'Ponudbo lahko pretvoriš v osnutek računa. Nič se ne izda ali pošlje samodejno.',error:'Ponudbe ni bilo mogoče naložiti ali shraniti.',conflict:'Ponudba je bila spremenjena ali pretvorjena. Odpri jo znova.',convert:'Ustvari osnutek računa',converted:'Osnutek računa je ustvarjen.',convertedBadge:'Pretvorjeno',openDraft:'Odpri osnutek računa',grandDiscount:'Popust na ponudbo (%)',pdfPreview:'Predogled PDF-ja',pdfDownload:'Prenesi PDF',notConvertible:'Preveri, ali ponudba velja danes, ima pozitiven znesek in je kupec še aktiven.'},
  en:{title:'Quotes',loading:'Loading quotes…',new:'New quote',date:'Quote date',due:'Valid through',save:'Save quote',saved:'Quote saved.',noRows:'No saved quotes.',notice:'A quote can become an invoice draft. Nothing is issued or sent automatically.',error:'Could not load or save the quote.',conflict:'The quote changed or was converted. Reopen it and try again.',convert:'Create invoice draft',converted:'Invoice draft created.',convertedBadge:'Converted',openDraft:'Open invoice draft',grandDiscount:'Quote discount (%)',pdfPreview:'Preview PDF',pdfDownload:'Download PDF',notConvertible:'Check that the quote is valid today, has a positive total and the customer is still active.'}
+};
+const contractLabels={
+ sl:{title:'Pogodbe',loading:'Nalagam pogodbe …',new:'Nova pogodba',date:'Prvi obračun',due:'Zadnji obračun',save:'Shrani pogodbo',saved:'Pogodba je shranjena.',notice:'Iz predloge pripravi ponavljajoče se osnutke računov. Izdaja in pošiljanje ostaneta ročna.',error:'Pogodbe ni bilo mogoče naložiti ali shraniti.',conflict:'Pogodba je bila spremenjena ali pa želiš spremeniti že uporabljen urnik. Odpri jo znova.',label:'Naziv pogodbe',schedule:'Pogostost',monthly:'Mesečno',quarterly:'Vsake tri mesece',semiannual:'Vsakih šest mesecev',annually:'Letno',active:'Samodejno pripravljaj osnutke',finishHint:'Datum zaključka ni obvezen.',run:'Pripravi zapadle osnutke',history:'Ustvarjeni osnutki',nextDue:'Naslednji obračun',activeTag:'Aktivno',pausedTag:'Začasno ustavljeno',endedTag:'Zaključeno',details:'Podatki pogodbe',shortHint:'Izberi kupca in urnik ponavljanja.',perPeriod:'Na obračunsko obdobje',empty:'Pripravi prvo pogodbo',emptyHint:'Določi kupca, urnik in ponavljajoče se postavke.',generated:'Novi osnutki',remaining:'Nekaj obdobij še čaka. Ponovi zagon.',paused:'Pogodba je začasno ustavljena.',notDue:'Noben obračun še ni zapadel.',ended:'Pogodba je zaključena.',ineligible:'Kupec ne izpolnjuje pogojev za pripravo osnutka.',openDraft:'Odpri osnutek računa',period:'Obdobje'},
+ en:{title:'Contracts',loading:'Loading contracts…',new:'New contract',date:'First billing date',due:'Last billing date',save:'Save contract',saved:'Contract saved.',notice:'Generate recurring invoice drafts from a template. Issuing and sending stay manual.',error:'Could not load or save the contract.',conflict:'The contract changed, or its schedule has already been used. Reopen it and try again.',label:'Contract name',schedule:'Frequency',monthly:'Monthly',quarterly:'Every three months',semiannual:'Every six months',annually:'Yearly',active:'Automatically prepare drafts',finishHint:'The end date is optional.',run:'Generate due drafts',history:'Generated drafts',nextDue:'Next billing date',activeTag:'Active',pausedTag:'Paused',endedTag:'Ended',details:'Contract details',shortHint:'Set the customer and recurring schedule.',perPeriod:'Per billing period',empty:'Create your first contract',emptyHint:'Set a customer, a schedule and recurring line items.',generated:'New drafts',remaining:'Some periods are still due. Run again to continue.',paused:'The contract is paused.',notDue:'No billing period is due yet.',ended:'The contract has ended.',ineligible:'The customer is not eligible for draft generation.',openDraft:'Open invoice draft',period:'Period'}
 };
 const readinessLabels:Record<Locale,Record<string,string>>={
  sl:{SELLER_ADDRESS:'Dopolni naziv in poslovni naslov izdajatelja.',SELLER_TAX_NUMBER:'Vnesi 8-mestno davčno številko izdajatelja brez predpone SI.',SELLER_IBAN:'Vnesi veljaven slovenski IBAN izdajatelja.',BUYER_DOMESTIC_ACTIVE:'Izberi aktivnega kupca iz Slovenije.',BUYER_ADDRESS:'Dopolni naziv in naslov kupca.',ISSUE_DATE_NOT_TODAY:'Datum izdaje nastavi na današnji dan.',SERVICE_DATE:'Vnesi datum opravljene storitve.',DUE_DATE:'Rok plačila ne sme biti pred datumom izdaje.',LINES:'Dodaj vsaj eno postavko.',POSITIVE_TOTAL:'Račun mora imeti pozitiven skupni znesek.',TEST_ISSUED:'Ta osnutek je že izdan kot testni račun.'},
@@ -34,7 +40,7 @@ const dueDate=(input:string,days:number)=>{const d=new Date(input+'T00:00:00Z');
 const line=():Line=>({key:crypto.randomUUID(),productId:null,description:'',unit:'',quantity:'1',price:'0',discount:'0'});
 const blank=():Draft=>({id:crypto.randomUUID(),partnerId:'',invoiceDate:today(),dueDate:today(),serviceDate:'',notes:'',documentDiscount:'0',version:0,lines:[line()]});
 const tidy=(raw:string)=>String(raw).includes('.')?String(raw).replace(/0+$/,'').replace(/\.$/,''):String(raw);
-const fromSaved=(x:Saved):Draft=>({id:x.id,testIssuance:x.test_issuance,convertedDraftId:x.converted_draft_id,savedBuyerName:x.buyer_name,partnerId:x.partner_id,invoiceDate:x.invoice_date,dueDate:x.due_date,serviceDate:x.service_date??'',notes:x.notes,documentDiscount:tidy(x.document_discount),version:x.version,lines:x.lines.map(l=>({...l,productId:l.product_id,key:crypto.randomUUID(),quantity:tidy(l.quantity),price:tidy(l.price),discount:tidy(l.discount)}))});
+const fromSaved=(x:Saved):Draft=>({id:x.id,title:x.title,active:x.active,intervalMonths:x.interval_months,nextDueOn:x.next_due_on,runs:x.runs,testIssuance:x.test_issuance,convertedDraftId:x.converted_draft_id,savedBuyerName:x.buyer_name,partnerId:x.partner_id,invoiceDate:x.invoice_date,dueDate:x.due_date??'',serviceDate:x.service_date??'',notes:x.notes,documentDiscount:tidy(x.document_discount),version:x.version,lines:x.lines.map(l=>({...l,productId:l.product_id,key:crypto.randomUUID(),quantity:tidy(l.quantity),price:tidy(l.price),discount:tidy(l.discount)}))});
 function fixed(input:string,scale:number):bigint {
  const [whole,fraction='']=input.split('.');
  if(!/^\d+$/.test(whole)||!/^[0-9]*$/.test(fraction)||fraction.length>scale)throw Error('decimal');
@@ -66,9 +72,12 @@ function total(d:Draft): string {
   return centsText(halfUp(subtotal*discountFactor(d.documentDiscount),10000n));
  } catch {return '–'}
 }
-export function Invoices({org,locale,canWrite,quote=false}:{org:string;locale:Locale;canWrite:boolean;quote?:boolean}){
- const qt=quoteLabels[locale], t=quote?{...label[locale],...qt}:label[locale];
- const base='/api/v1/organizations/'+org, sectionId=quote?'quotes':'invoice-drafts', path='/'+sectionId;
+export function Invoices({org,locale,canWrite,quote=false,recurring=false}:{org:string;locale:Locale;canWrite:boolean;quote?:boolean;recurring?:boolean}){
+ const qt=quoteLabels[locale], ct=contractLabels[locale], t=recurring?{...label[locale],...ct}:quote?{...label[locale],...qt}:label[locale];
+ const base='/api/v1/organizations/'+org, sectionId=recurring?'contracts':quote?'quotes':'invoice-drafts', path=recurring?'/recurring-contracts':'/'+sectionId;
+ const invoice=!quote&&!recurring;
+ const [runResult,setRunResult]=useState<RunResult|null>(null);
+ const [historyPage,setHistoryPage]=useState(0),[history,setHistory]=useState<RecurringRun[]|null>(null);
  const handledHash=useRef('');
  const [rows,setRows]=useState<ListRow[]>([]),[partners,setPartners]=useState<Partner[]>([]),[products,setProducts]=useState<Product[]>([]),[units,setUnits]=useState<Unit[]>([]);
  const officialTrigger=useRef<HTMLButtonElement>(null);
@@ -80,24 +89,24 @@ export function Invoices({org,locale,canWrite,quote=false}:{org:string;locale:Lo
   const r=await fetch(base+url,{cache:'no-store',...options});if(!r.ok)throw Error(String(r.status));return r.json();
  }
  useEffect(()=>{let active=true;
-  Promise.all([api<Partner[]>('/partners'),api<Product[]>('/products'),api<Unit[]>('/units'),quote?Promise.resolve({testIssuance:false}):api<{testIssuance:boolean}>('/invoice-drafts/capabilities')]).then(([a,b,c,d])=>{if(active){setPartners(a);setProducts(b);setUnits(c);setCanIssue(d.testIssuance)}}).catch(()=>{if(active)setNotice('error')});
+  Promise.all([api<Partner[]>('/partners'),api<Product[]>('/products'),api<Unit[]>('/units'),!invoice?Promise.resolve({testIssuance:false}):api<{testIssuance:boolean}>('/invoice-drafts/capabilities')]).then(([a,b,c,d])=>{if(active){setPartners(a);setProducts(b);setUnits(c);setCanIssue(d.testIssuance)}}).catch(()=>{if(active)setNotice('error')});
   return()=>{active=false};
- },[org,quote]);
+ },[org,invoice]);
  useEffect(()=>{let active=true;setLoading(true);
   api<ListRow[]>(path+'?page='+page).then(x=>{if(active)setRows(x)}).catch(()=>{if(active){setRows([]);setNotice('error')}}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false};
  },[org,page,path]);
- function change(p:Partial<Draft>){setDraft(d=>d?{...d,...p}:d);setDirty(true);setReadiness(null);setOfficial(null);setNotice(null)}
- function replace(d:Draft){setDraft(d);setSnapshot(null);setReadiness(null);setOfficial(null);setPreview(false);setDirty(false);setNotice(null)}
+ function change(p:Partial<Draft>){setRunResult(null);setDraft(d=>d?{...d,...p}:d);setDirty(true);setReadiness(null);setOfficial(null);setNotice(null)}
+ function replace(d:Draft){setHistory(null);setHistoryPage(0);setRunResult(null);setDraft(d);setSnapshot(null);setReadiness(null);setOfficial(null);setPreview(false);setDirty(false);setNotice(null)}
  const canReplace=()=>!dirty||window.confirm(t.unsaved);
  function clearInvoiceLink(){
-  if(!quote&&location.hash.startsWith('#invoice-drafts/')){
-   handledHash.current='';history.replaceState(null,'','#invoice-drafts');
+  if(invoice&&location.hash.startsWith('#invoice-drafts/')){
+   handledHash.current='';window.history.replaceState(null,'','#invoice-drafts');
   }
  }
  async function open(id:string,followLink=false){
   if(!canReplace()){
-   if(followLink)history.replaceState(null,'','#invoice-drafts');
+   if(followLink)window.history.replaceState(null,'','#invoice-drafts');
    return;
   }
   if(!followLink)clearInvoiceLink();
@@ -113,7 +122,7 @@ export function Invoices({org,locale,canWrite,quote=false}:{org:string;locale:Lo
   }catch{setNotice('error')}finally{setBusy(false)}
  }
  useEffect(()=>{
-  if(quote)return;
+  if(!invoice)return;
   function follow(){
    const hash=location.hash;
    const match=/^#invoice-drafts\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(hash);
@@ -124,17 +133,37 @@ export function Invoices({org,locale,canWrite,quote=false}:{org:string;locale:Lo
   }
   window.addEventListener('hashchange',follow);follow();
   return()=>window.removeEventListener('hashchange',follow);
- },[org,quote,busy,dirty,page]);
+ },[org,invoice,busy,dirty,page]);
  async function save(e:FormEvent){
   e.preventDefault();if(!draft||busy)return;
   setBusy(true);setNotice(null);
   try{
    const token=await csrf();
-   const payload={...draft,serviceDate:draft.serviceDate||null,lines:draft.lines.map(({key,...rest})=>rest)};
+   const payload={...draft,dueDate:draft.dueDate||null,serviceDate:draft.serviceDate||null,lines:draft.lines.map(({key,...rest})=>rest)};
    const saved=await api<Saved>(path+'/'+draft.id,{method:'PUT',headers:{'Content-Type':'application/json',[token.headerName]:token.token},body:JSON.stringify(payload)});
-   setDraft(fromSaved(saved));setDirty(false);setNotice('saved');
+   setDraft(fromSaved(saved));setHistory(null);setHistoryPage(0);setRunResult(null);setDirty(false);setNotice('saved');
    if(page===0)setRows(await api<ListRow[]>(path+'?page=0'));else setPage(0);
   }catch(e){setNotice(e instanceof Error&&e.message==='409'?'conflict':'error')}finally{setBusy(false)}
+ }
+ async function generateRecurring(){
+  if(!recurring||!draft||!draft.version||dirty||busy)return;
+  setBusy(true);setNotice(null);setRunResult(null);
+  try{
+   const token=await csrf();
+   const result=await api<RunResult>(path+'/'+draft.id+'/generate',{
+    method:'POST',headers:{'Content-Type':'application/json',[token.headerName]:token.token},
+    body:JSON.stringify({version:draft.version})});
+   const saved=await api<Saved>(path+'/'+draft.id);
+   setDraft(fromSaved(saved));setHistory(null);setHistoryPage(0);setRunResult(result);
+   if(page===0)setRows(await api<ListRow[]>(path+'?page=0'));else setPage(0);
+  }catch(e){setNotice(e instanceof Error&&e.message==='409'?'conflict':'error')}
+  finally{setBusy(false)}
+ }
+ async function viewHistory(page:number){
+  if(!draft||busy)return;
+  setBusy(true);
+  try{setHistory(await api<RecurringRun[]>(path+'/'+draft.id+'/runs?page='+page));setHistoryPage(page)}
+  catch{setNotice('error')}finally{setBusy(false)}
  }
  async function convertQuote(){
   if(!quote||!draft||!draft.version||dirty||busy||draft.convertedDraftId)return;
@@ -194,43 +223,47 @@ export function Invoices({org,locale,canWrite,quote=false}:{org:string;locale:Lo
  const quotePdf=quote&&draft&&draft.version>0&&!dirty?base+path+'/'+draft.id+'/pdf?version='+draft.version+'&locale='+locale:null;
  const ui=designLabels[locale], formId=sectionId+'-editor';
  const editable=!!(draft&&canWrite&&!draft.testIssuance?.test_number&&!draft.convertedDraftId);
+ const currentRuns=history??draft?.runs??[];
  const buyer=draft&&(snapshot?.buyer.name??(quote&&!dirty?draft.savedBuyerName:null)??partners.find(p=>p.id===draft.partnerId)?.name);
  const startNew=()=>{if(canReplace()){
-  clearInvoiceLink();const initial=blank();replace(quote?{...initial,dueDate:dueDate(initial.invoiceDate,30)}:initial);
+  clearInvoiceLink();const initial=blank();replace(recurring?{...initial,dueDate:'',title:'',active:false,intervalMonths:1}:quote?{...initial,dueDate:dueDate(initial.invoiceDate,30)}:initial);
  }};
  const newButton=canWrite&&<button className="primary-button" type="button" disabled={busy} onClick={startNew}><Icon name="plus"/>{t.new}</button>;
  return <section id={sectionId} className="sales-workspace" aria-labelledby={sectionId+'-heading'}>
   <header className="sales-hero">
-   <div><span className="eyebrow">{ui.sales}</span><h1 id={sectionId+'-heading'}>{t.title}</h1>
+   <div><span className="eyebrow">{recurring?(locale==='sl'?'PONAVLJANJE':'RECURRING'):ui.sales}</span><h1 id={sectionId+'-heading'}>{t.title}</h1>
    <p>{quote?(locale==='sl'?'Pripravi ponudbo, izvozi PDF in po potrebi ustvari osnutek računa.':'Prepare a quote, export a PDF and create an invoice draft when needed.'):t.notice}</p></div>
    {newButton}
   </header>
-  {!quote&&<div className="vat-card"><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} onSaved={()=>{setReadiness(null);setOfficial(null)}}/></div>}
+  {invoice&&<div className="vat-card"><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} onSaved={()=>{setReadiness(null);setOfficial(null)}}/></div>}
   {notice&&<p className={notice==='saved'?'feedback success':'feedback error'} role={notice==='saved'?'status':'alert'}>{notice==='notConvertible'?qt.notConvertible:t[notice]}</p>}
   {loading?<p className="loading" role="status">{t.loading}</p>:rows.length>0&&<div className="saved-documents">
    <h2>{ui.documents}</h2><ul className="document-list">{rows.map(r=><li key={r.id}>
     <button className={draft?.id===r.id?'document-row selected':'document-row'} aria-pressed={draft?.id===r.id} data-document-id={r.id} type="button" disabled={busy} onClick={()=>void open(r.id)}>
-     <span className="document-icon"><Icon name={quote?'quote':'invoice'} size={19}/></span>
-     <span className="document-identity"><strong>{r.partner_name}</strong><small>{r.test_number&&r.test_number+' · '}<time dateTime={r.invoice_date}>{shortDate(r.invoice_date,locale)}</time></small></span>
-     <span className="document-value"><strong>{money(r.total,locale)}</strong><small>{r.converted_draft_id?qt.convertedBadge:r.test_number?t.issued:ui.stored}</small></span>
+     <span className="document-icon"><Icon name={recurring?'contract':quote?'quote':'invoice'} size={19}/></span>
+     <span className="document-identity"><strong>{recurring?r.title:r.partner_name}</strong><small>{recurring?r.partner_name+' · ':''}{r.test_number&&r.test_number+' · '}<time dateTime={r.invoice_date}>{shortDate(r.invoice_date,locale)}</time></small></span>
+     <span className="document-value"><strong>{money(r.total,locale)}</strong><small>{recurring?(!r.active?ct.pausedTag:!r.next_due_on||r.due_date&&r.next_due_on>r.due_date?ct.endedTag:ct.activeTag):r.converted_draft_id?qt.convertedBadge:r.test_number?t.issued:ui.stored}</small></span>
      <Icon name="arrow" size={16}/>
     </button>
    </li>)}</ul>
    {(page>0||rows.length===25)&&<div className="document-pagination">{page>0&&<button className="secondary-button" type="button" disabled={loading} onClick={()=>setPage(page-1)}>{t.previous}</button>} {rows.length===25&&<button className="secondary-button" type="button" disabled={loading} onClick={()=>setPage(page+1)}>{t.next}</button>}</div>}
   </div>}
   {!draft&&!loading&&<div className="document-empty">
-   <span className="empty-icon"><Icon name={quote?'quote':'invoice'} size={28}/></span>
-   <div><h2>{quote&&!rows.length?ui.quoteEmpty:ui.empty}</h2>{quote&&!rows.length&&<p>{ui.quoteEmptyHint}</p>}</div>
+   <span className="empty-icon"><Icon name={recurring?'contract':quote?'quote':'invoice'} size={28}/></span>
+   <div><h2>{!rows.length?(recurring?ct.empty:quote?ui.quoteEmpty:ui.empty):ui.empty}</h2>{!rows.length&&recurring&&<p>{ct.emptyHint}</p>}{quote&&!rows.length&&<p>{ui.quoteEmptyHint}</p>}</div>
   </div>}
   {draft&&<div className="document-workbench">
    <div className="document-editor">
     {editable&&<form id={formId} onSubmit={save} className="invoice-form"><fieldset disabled={busy} className="document-fields">
-     <div className="paper-card"><header className="paper-heading"><div><h2>{quote?ui.quoteDetails:ui.details}</h2><p>{quote?ui.draftHint:ui.detailsHint}</p></div><span className="pill">{draft.version===0||dirty?ui.unsaved:ui.stored}</span></header>
-      <div className="document-details">
-       <label>{t.partner}<select required value={draft.partnerId} onChange={e=>{const p=customers.find(q=>q.id===e.target.value);change({partnerId:e.target.value,dueDate:!quote&&p?dueDate(draft.invoiceDate,p.payment_days):draft.dueDate})}}><option value="">{t.choose}</option>{customers.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
-       <label>{t.date}<span className="date-control"><span aria-hidden="true">{shortDate(draft.invoiceDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" required min="1900-01-01" max="9999-12-31" value={draft.invoiceDate} onChange={e=>{const date=e.target.value;if(date&&/^\d{4}-\d{2}-\d{2}$/.test(date))change({invoiceDate:date,dueDate:quote?(draft.dueDate>=date?draft.dueDate:dueDate(date,30)):dueDate(date,customers.find(p=>p.id===draft.partnerId)?.payment_days??0)})}}/></span></label>
-       <label>{t.due}<span className="date-control"><span aria-hidden="true">{shortDate(draft.dueDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" required min={draft.invoiceDate} max="9999-12-31" value={draft.dueDate} onChange={e=>change({dueDate:e.target.value})}/></span></label>
-       {!quote&&<label>{t.serviceDate}<span className="date-control"><span aria-hidden="true">{shortDate(draft.serviceDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" min="1900-01-01" max={draft.invoiceDate} value={draft.serviceDate} onChange={e=>change({serviceDate:e.target.value})}/></span></label>}
+     <div className="paper-card"><header className="paper-heading"><div><h2>{recurring?ct.details:quote?ui.quoteDetails:ui.details}</h2><p>{recurring?ct.shortHint:quote?ui.draftHint:ui.detailsHint}</p></div><span className="pill">{draft.version===0||dirty?ui.unsaved:ui.stored}</span></header>
+      <div className={recurring?'document-details contract-fields':'document-details'}>
+       {recurring&&<label>{ct.label}<input required maxLength={160} value={draft.title??''} onChange={e=>change({title:e.target.value})}/></label>}
+       <label>{t.partner}<select required value={draft.partnerId} onChange={e=>{const p=customers.find(q=>q.id===e.target.value);change({partnerId:e.target.value,dueDate:invoice&&p?dueDate(draft.invoiceDate,p.payment_days):draft.dueDate})}}><option value="">{t.choose}</option>{customers.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
+       <label>{t.date}<span className="date-control"><span aria-hidden="true">{shortDate(draft.invoiceDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" required min="1900-01-01" max="9999-12-31" value={draft.invoiceDate} onChange={e=>{const date=e.target.value;if(date&&/^\d{4}-\d{2}-\d{2}$/.test(date))change({invoiceDate:date,dueDate:recurring?draft.dueDate:quote?(draft.dueDate>=date?draft.dueDate:dueDate(date,30)):dueDate(date,customers.find(p=>p.id===draft.partnerId)?.payment_days??0)})}}/></span></label>
+       <label>{t.due}<span className="date-control"><span aria-hidden="true">{shortDate(draft.dueDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" required={!recurring} min={draft.invoiceDate} max="9999-12-31" value={draft.dueDate} onChange={e=>change({dueDate:e.target.value})}/></span></label>
+       {invoice&&<label>{t.serviceDate}<span className="date-control"><span aria-hidden="true">{shortDate(draft.serviceDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" min="1900-01-01" max={draft.invoiceDate} value={draft.serviceDate} onChange={e=>change({serviceDate:e.target.value})}/></span></label>}
+       {recurring&&<><label>{ct.schedule}<select value={draft.intervalMonths??1} onChange={e=>change({intervalMonths:Number(e.target.value)})}><option value={1}>{ct.monthly}</option><option value={3}>{ct.quarterly}</option><option value={6}>{ct.semiannual}</option><option value={12}>{ct.annually}</option></select></label>
+        <label className="contract-toggle"><input type="checkbox" checked={!!draft.active} onChange={e=>change({active:e.target.checked})}/>{ct.active}</label><small className="contract-hint">{ct.finishHint}</small></>}
       </div>
      </div>
      <div className="paper-card document-items"><header className="paper-heading"><div><h2>{ui.items}<span className="count-pill">{draft.lines.length}</span></h2><p>{ui.lineHint}</p></div></header>
@@ -261,6 +294,11 @@ export function Invoices({org,locale,canWrite,quote=false}:{org:string;locale:Lo
       <label>{t.notes}<textarea rows={3} maxLength={10000} value={draft.notes} onChange={e=>change({notes:e.target.value})}/></label>
      </div>
     </fieldset></form>}
+    {recurring&&((draft.runs?.length??0)>0||historyPage>0)&&<div className="paper-card contract-history"><header className="paper-heading"><h2>{ct.history}</h2></header>
+     <ul className="contract-runs">{currentRuns.map(run=><li key={run.draftId}><span>{ct.period}: <strong>{shortDate(run.periodOn,locale)}</strong></span><a href={'#invoice-drafts/'+run.draftId}>{ct.openDraft} <Icon name="arrow" size={16}/></a></li>)}</ul>
+     {(historyPage>0||currentRuns.length===25)&&<div className="document-pagination">{historyPage>0&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void viewHistory(historyPage-1)}>{t.previous}</button>}
+      {currentRuns.length===25&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void viewHistory(historyPage+1)}>{t.next}</button>}</div>}
+    </div>}
     {draft.testIssuance?.test_number&&<div className="paper-card issued-status"><p><strong>{t.issued}</strong></p><p>{draft.testIssuance.test_number} · {shortDate(draft.testIssuance.issued_on??'',locale)}</p></div>}
     {draft.convertedDraftId&&<div className="paper-card issued-status" role="status"><Icon name="check"/><p>{qt.converted} <a href={'#invoice-drafts/'+draft.convertedDraftId}>{qt.openDraft}</a></p></div>}
     {preview&&<div className="paper-card invoice-preview"><header className="paper-heading"><h2>{t.preview}</h2><Icon name="preview"/></header>
@@ -274,9 +312,9 @@ export function Invoices({org,locale,canWrite,quote=false}:{org:string;locale:Lo
    </div>
    <div className="document-rail">
     <div className="total-summary" aria-live="polite">
-     <span className="eyebrow">{quote?ui.summary:t.total}</span>
+     <span className="eyebrow">{recurring?ct.perPeriod:quote?ui.summary:t.total}</span>
      <strong className="summary-money">{money(snapshot?.total??total(draft),locale)}</strong>
-     <dl><div><dt>{t.partner}</dt><dd>{buyer??'–'}</dd></div><div><dt>{t.due}</dt><dd>{shortDate(snapshot?.dueDate??draft.dueDate,locale)}</dd></div><div><dt>{ui.itemCount}</dt><dd>{(snapshot?.lines??draft.lines).length}</dd></div></dl>
+     <dl><div><dt>{t.partner}</dt><dd>{buyer??'–'}</dd></div><div><dt>{recurring?ct.nextDue:t.due}</dt><dd>{recurring?(!draft.active?ct.pausedTag:!draft.nextDueOn||draft.dueDate&&draft.nextDueOn>draft.dueDate?ct.endedTag:shortDate(draft.nextDueOn,locale)):shortDate(snapshot?.dueDate??draft.dueDate,locale)}</dd></div><div><dt>{ui.itemCount}</dt><dd>{(snapshot?.lines??draft.lines).length}</dd></div></dl>
     </div>
     <div className="document-actions">
      {editable&&<button className="primary-button" type="submit" form={formId} disabled={busy}><Icon name="check"/>{busy?ui.working:t.save}</button>}
@@ -286,7 +324,11 @@ export function Invoices({org,locale,canWrite,quote=false}:{org:string;locale:Lo
       <a href={quotePdf+'&download=true'} download><Icon name="download" size={17}/>{qt.pdfDownload}</a>
      </div>}
      {quote&&editable&&draft.version>0&&!dirty&&<button className="secondary-button convert-action" type="button" disabled={busy} onClick={()=>void convertQuote()}><Icon name="arrow"/>{qt.convert}</button>}
-     {!quote&&editable&&draft.version>0&&!dirty&&<>
+     {recurring&&editable&&draft.version>0&&!dirty&&<button className="secondary-button convert-action" type="button" disabled={busy} onClick={()=>void generateRecurring()}><Icon name="arrow"/>{ct.run}</button>}
+     {runResult&&<p className="contract-run-status" role="status">{runResult.outcome==='GENERATED'?ct.generated+': '+runResult.created.length:
+      runResult.outcome==='PAUSED'?ct.paused:runResult.outcome==='NOT_DUE'?ct.notDue:runResult.outcome==='ENDED'?ct.ended:ct.ineligible}
+      {runResult.remainingDue&&<small>{ct.remaining}</small>}</p>}
+     {invoice&&editable&&draft.version>0&&!dirty&&<>
       <button className="secondary-button" type="button" disabled={busy} onClick={()=>void checkReadiness()}>{t.check}</button>
       <button className="secondary-button" ref={officialTrigger} type="button" aria-haspopup="dialog" disabled={busy} onClick={()=>void openOfficialPreview()}>{locale==='sl'?'Končni predogled':'Final review'}</button>
       {canIssue&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void issueTest()}>{t.issue}</button>}
