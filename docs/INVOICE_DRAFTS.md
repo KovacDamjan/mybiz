@@ -97,3 +97,13 @@ status from the income-tax regime or show a 0% rate. Before real issuance,
 confirm the applicable treatment and exceptions, exact final numbering and
 document integrity, approval by the owner, and captured payment-reference
 policy. The positive sample does not certify issuance or other VAT regimes.
+
+The internal sample archive stores the first rendered Slovenian and English
+PDFs together. Each PDF is bound to the exact same-organization booked
+snapshot by its language and snapshot fingerprint and has a SHA-256
+calculated by PostgreSQL. Reopening the archive returns the original bytes,
+not a new render; a divergent byte-level retry is refused. No sample can
+declaratively be archived as a legal original or exposed through an HTTP
+route. The integration test rolls back the booking and both PDFs together.
+The independent [restore rehearsal](BACKUP_RESTORE.md) compares their exact
+bytes after a synthetic database dump and restore.

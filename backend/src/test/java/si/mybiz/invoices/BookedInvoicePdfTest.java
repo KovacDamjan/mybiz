@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.web.server.ResponseStatusException;
 import si.mybiz.identity.OrganizationAccess;
 import si.mybiz.reports.AnnualReportController;
@@ -323,10 +324,52 @@ class BookedInvoicePdfTest {
             assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,
                 ()->enabled.renderSample(viewer,org,draft,true)).getStatusCode());
             try {
+                var archive=new BookedSampleArchive(db,access,new TestInvoiceIssuance(db,true),renderer);
+                var off=new BookedSampleArchive(db,access,new TestInvoiceIssuance(db,false),renderer);
+                assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                    ()->off.archivePair(owner,org,draft)).getStatusCode());
+                assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,
+                    ()->archive.archivePair(viewer,org,draft)).getStatusCode());
+                assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                    ()->archive.archivePair(owner,other,draft)).getStatusCode());
+                var originals=archive.archivePair(owner,org,draft);
+                assertEquals(java.util.List.of("en","sl"),originals.stream().map(BookedSampleArchive.ArchivedSample::language).toList());
+                assertEquals(originals.getFirst().sourceHash(),originals.getLast().sourceHash());
+                for(var saved:originals){
+                    assertEquals(db.queryForObject("select encode(sha256(?),'hex')",String.class,saved.content()),saved.sha256());
+                    assertTrue(text(new InvoicePdfRenderer.Document(saved.filename(),saved.content()))
+                        .contains("SAMPLE-"+today.getYear()+"-1"));
+                }
+                var captured=originals.getLast();
+                var nested=new TransactionTemplate(new DataSourceTransactionManager(source));
+                nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
+                assertEquals(captured.sha256(),db.queryForObject("select store_booked_sample_pdf(?,?,?,?,?,?,?)",String.class,
+                    org,draft,ownerId,"sl",captured.filename(),captured.sourceHash(),captured.content()));
+                assertThrows(org.springframework.dao.DuplicateKeyException.class,()->nested.execute(ignored->
+                    db.queryForObject("select store_booked_sample_pdf(?,?,?,?,?,?,?)",String.class,
+                    org,draft,ownerId,"sl",captured.filename(),captured.sourceHash(),originals.getFirst().content())));
+                assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.execute(ignored->
+                    db.queryForObject("select store_booked_sample_pdf(?,?,?,?,?,?,?)",String.class,
+                    org,draft,ownerId,"sl",captured.filename(),"0".repeat(64),captured.content())));
+                assertThrows(org.springframework.dao.DataIntegrityViolationException.class,()->nested.executeWithoutResult(ignored->
+                    db.update("update booked_invoice_sample_pdfs set payload=payload where organization_id=?",org)));
+                var export=System.getenv("MYBIZ_BOOKED_SAMPLE_FIXTURE");
+                if(export!=null&&!export.isBlank()) {
+                    String snapshot=db.queryForObject("select snapshot::text from official_invoices where (organization_id,draft_id)=(?,?)",String.class,org,draft);
+                    var content=originals.stream().map(a->Map.of("language",a.language(),"filename",a.filename(),
+                        "sha256",a.sha256(),"content",java.util.Base64.getEncoder().encodeToString(a.content()))).toList();
+                    java.nio.file.Files.writeString(java.nio.file.Path.of(export),json.writeValueAsString(Map.of("snapshot",json.readTree(snapshot),
+                        "snapshotHash",captured.sourceHash(),"samples",content)));
+                }
                 var before=enabled.renderSample(owner,org,draft,true);
                 db.update("update business_partners set name='Novo ime kupca',address='Novi naslov' where id=?",buyer);
                 db.update("update organizations set legal_name='Novo ime izdajatelja',document_logo_digest=null where id=?",org);
                 var after=enabled.renderSample(owner,org,draft,true);
+                var retry=archive.archivePair(owner,org,draft);
+                for(int index=0;index<originals.size();index++){
+                    assertEquals(originals.get(index).sha256(),retry.get(index).sha256());
+                    assertArrayEquals(originals.get(index).content(),retry.get(index).content());
+                }
                 assertEquals(credited,credits.get(owner,org,creditId));
                 assertEquals(1L,db.queryForObject("select last_number from official_invoice_sequences where organization_id=?",Long.class,org));
                 assertEquals("SAMPLE-"+today.getYear()+"-1-sl.pdf",after.filename());
@@ -342,6 +385,7 @@ class BookedInvoicePdfTest {
         });
         assertEquals(0L,db.queryForObject("select count(*) from invoice_delivery_events where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from official_invoices where organization_id=?",Long.class,org));
+        assertEquals(0L,db.queryForObject("select count(*) from booked_invoice_sample_pdfs where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from official_invoice_sequences where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from credit_note_drafts where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from payment_receipts where organization_id=?",Long.class,org));

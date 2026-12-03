@@ -101,3 +101,12 @@ SELECT 'invoice_drafts=' || count(*) || ':' ||
 SELECT 'invoice_draft_lines=' || count(*) || ':' ||
     encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,draft_id,position), ''), 'UTF8')), 'hex')
     FROM invoice_draft_lines row_data;
+
+SELECT to_regclass('booked_invoice_sample_pdfs') IS NOT NULL AS sample_pdf_schema \gset
+\if :sample_pdf_schema
+SELECT 'booked_sample_pdfs=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(organization_id::text || ':' || draft_id::text ||
+        ':' || language || ':' || file_name || ':' || snapshot_hash || ':' || sha256,
+        E'\n' ORDER BY organization_id,draft_id,language), ''), 'UTF8')), 'hex')
+    FROM booked_invoice_sample_pdfs;
+\endif

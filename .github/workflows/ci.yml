@@ -93,7 +93,10 @@ jobs:
           db_host="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$db_container")"
           export MYBIZ_PDF_DB_URL="jdbc:postgresql://$db_host:5432/mybiz"
           export MYBIZ_PDF_DB_PASSWORD="$DB_PASSWORD"
+          export MYBIZ_BOOKED_SAMPLE_FIXTURE="$RUNNER_TEMP/mybiz-booked-pdf-rehearsal.json"
           mvn -B -f backend/pom.xml -Dtest=CreditBatchAmountsTest,RasterLogoTest,BookedInvoicePdfTest#rendersTheSamePdfContentAfterBuyerAndSellerProfilesChange test
+          sh scripts/test-booked-pdf-restore.sh "$MYBIZ_BOOKED_SAMPLE_FIXTURE"
+          rm -- "$MYBIZ_BOOKED_SAMPLE_FIXTURE"
       - name: Rehearse credit posting in a disposable PostgreSQL database
         if: matrix.test_issuance == 'true'
         env:
