@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
 import {type Locale} from './i18n';
@@ -35,8 +35,9 @@ function date(value:string,locale:Locale){
  return Number.isNaN(d.getTime())?'–':new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{timeZone:'UTC',dateStyle:'medium'}).format(d);
 }
 
-export function Finance({org,locale,canWrite}:{org:string;locale:Locale;canWrite:boolean}){
+export function Finance({org,locale,canWrite,active}:{org:string;locale:Locale;canWrite:boolean;active:boolean}){
  const t=copy[locale],apiRoot='/api/v1/organizations/'+org;
+ const handledHash=useRef('');
  const [mode,setMode]=useState<Mode>('OFFICIAL'),[test,setTest]=useState(false),[partners,setPartners]=useState<Partner[]>([]);
  const [invoiceRows,setInvoiceRows]=useState<Receivable[]>([]),[paymentRows,setPaymentRows]=useState<Receipt[]>([]);
  const [invoicePage,setInvoicePage]=useState(0),[paymentPage,setPaymentPage]=useState(0),[openOnly,setOpenOnly]=useState(true),[loading,setLoading]=useState(true);
@@ -55,14 +56,14 @@ export function Finance({org,locale,canWrite}:{org:string;locale:Locale;canWrite
  async function put<T>(url:string,body:unknown){
   const token=await csrf();return api<T>(url,{method:'PUT',headers:{'Content-Type':'application/json',[token.headerName]:token.token},body:JSON.stringify(body)});
  }
- useEffect(()=>{let live=true;Promise.all([api<{testSources:boolean}>('/finance/capabilities'),api<Partner[]>('/partners')])
+ useEffect(()=>{if(!active)return;let live=true;Promise.all([api<{testSources:boolean}>('/finance/capabilities'),api<Partner[]>('/partners')])
   .then(([a,b])=>{if(live){setTest(a.testSources);setPartners(b)}}).catch(()=>{if(live)setNotice('error')});
   return()=>{live=false};
- },[org]);
- useEffect(()=>{let live=true;setLoading(true);
+ },[org,active]);
+ useEffect(()=>{if(!active)return;let live=true;setLoading(true);
   fetchLists().then(([i,p])=>{if(live){setInvoiceRows(i);setPaymentRows(p)}}).catch(()=>{if(live)setNotice('error')}).finally(()=>{if(live)setLoading(false)});
   return()=>{live=false};
- },[org,mode,invoicePage,paymentPage,openOnly]);
+ },[org,mode,invoicePage,paymentPage,openOnly,active]);
  useEffect(()=>{let live=true;
   if(!editor?.partnerId){setChoices([]);return}
   api<Receivable[]>('/finance/receivables'+query()+'&openOnly=true&partnerId='+editor.partnerId+'&page='+choicePage)
@@ -88,12 +89,36 @@ export function Finance({org,locale,canWrite}:{org:string;locale:Locale;canWrite
   setEditor({id:crypto.randomUUID(),receiptId:selected.id,partnerId:selected.partner_id,paidOn:selected.paid_on,
    amount:selected.unallocated_total,note:'',allocations:[{invoiceId:'',amount:''}]});
  }
- async function open(id:string){
-  if(busy||!canLeave())return;
+ async function open(id:string,followLink=false){
+  if(busy)return;
+  if(!canLeave()){
+   if(followLink)window.history.replaceState(null,'','#finance');
+   return;
+  }
+  if(!followLink&&location.hash.startsWith('#finance/')){
+   window.history.replaceState(null,'','#finance');handledHash.current='';
+  }
   setBusy(true);setNotice(null);setVoidReason('');
-  try{setSelected(await api<Receipt>('/finance/receipts/'+id));setEditor(null);setDirty(false)}
+  try{
+   const receipt=await api<Receipt>('/finance/receipts/'+id);
+   if(followLink){setMode(receipt.source_mode);setPaymentPage(0);setInvoicePage(0)}
+   setSelected(receipt);setEditor(null);setDirty(false);
+   if(followLink)requestAnimationFrame(()=>document.getElementById('finance-linked-receipt')?.focus());
+  }
   catch{setNotice('error')}finally{setBusy(false)}
  }
+ useEffect(()=>{
+  if(!active){handledHash.current='';return}
+  function follow(){
+   const hash=location.hash;
+   const match=/^#finance\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(hash);
+   if(!match){handledHash.current='';return}
+   if(busy||handledHash.current===hash)return;
+   handledHash.current=hash;void open(match[1],true);
+  }
+  window.addEventListener('hashchange',follow);follow();
+  return()=>window.removeEventListener('hashchange',follow);
+ },[org,active,busy,dirty,locale]);
  async function refresh(){
   const [i,p]=await fetchLists();setInvoiceRows(i);setPaymentRows(p);
  }
@@ -166,7 +191,7 @@ export function Finance({org,locale,canWrite}:{org:string;locale:Locale;canWrite
      <button className="primary-button" type="submit"><Icon name="check"/>{editor.receiptId?t.saveMatch:t.save}</button></div>
    </fieldset>
   </form>}
-  {selected&&!editor&&<div className="paper-card finance-selected">
+  {selected&&!editor&&<div id="finance-linked-receipt" data-receipt-id={selected.id} className="paper-card finance-selected" tabIndex={-1}>
    <header className="paper-heading"><div><h2>{selected.payer_label}</h2><p>{date(selected.paid_on,locale)} · {money(selected.amount,locale)}</p></div>
     {selected.voided_at?<span className="pill">{t.reversed}</span>:canWrite&&cents(selected.unallocated_total)!>0n&&<button className="secondary-button" type="button" onClick={startMatch}>{t.newMatch}</button>}</header>
    <p>{t.allocated}: <strong>{money(selected.allocated_total,locale)}</strong> · {t.unallocated}: <strong>{money(selected.unallocated_total,locale)}</strong></p>

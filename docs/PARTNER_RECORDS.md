@@ -1,0 +1,7 @@
+# Linked business partner records
+
+From **Business partners**, choose **Linked records** next to a partner and select invoices, quotes, recurring contracts, recorded payments or supplier invoices. Links open the selected record rather than a generic view. An official booked invoice shows the immutable amount, date and reference as a **ledger summary** only; it is not linked to the editable invoice-draft screen. Supplier invoices in the archive and voided payments are identified without dropping the underlying records.
+
+The panel is read-only and has no invoicing, payment or sending side effects. TEST invoice and receipt rows are distinct and only visible when the corresponding test mode is enabled. Archive status does not hide a partner's retained history. Server queries scope both the partner and each document to the current organization and paginate in stable date/ID order. V23 adds indexes to support the new queries. The invoice, quote and contract screens reload partner and catalog choices when revisited, without replacing an unsaved document.
+
+API smoke covers correct records, empty and missing partners, foreign-organization rejection, pagination for an archived partner, expenses in the archive and the TEST ledger. A disposable rolled-back database fixture checks the booked-invoice and official-payment summaries separately. Chromium checks exact navigation in all five categories, localized view and refreshed catalog choices at mobile width.

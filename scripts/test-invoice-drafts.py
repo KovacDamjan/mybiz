@@ -467,10 +467,14 @@ verify_tax_calendar(req, api, other_org)
 from revenue_evidence_smoke import verify_revenue_evidence
 verify_revenue_evidence(req, api, other_org)
 
+from partner_activity_smoke import verify_partner_activity
+linked_records=verify_partner_activity(req,api,other_org,partner_id,pre_path.rsplit("/",1)[-1],
+    quote_id,contract_id,asset_expense,receipt_id if cfg["testIssuance"] else None)
+
 if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
     from invoice_browser_smoke import verify_final_review
     verify_final_review(base, os.environ["MYBIZ_OWNER_USERNAME"], os.environ["MYBIZ_OWNER_PASSWORD"],
-                        peek["buyer"]["name"], pre_path.rsplit("/", 1)[-1], cfg["testIssuance"], credit_test_source, finance_browser_source)
+                        peek["buyer"]["name"], pre_path.rsplit("/", 1)[-1], cfg["testIssuance"], credit_test_source, finance_browser_source, linked_records)
 assert req(preview_path) == peek and req(pre_path)["version"] == 2 and not req(pre_path)["test_issuance"]
 req(pre_path + "/official-preview?version=1", 409)
 req(pre_path + "/official-preview?version=0", 400)

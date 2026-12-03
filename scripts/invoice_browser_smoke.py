@@ -23,7 +23,7 @@ def eventually(check):
     raise AssertionError("Browser did not reach expected state: " + check.__name__)
 
 
-def verify_final_review(base, username, password, buyer, draft_id, rehearsal, credit_source, finance_source):
+def verify_final_review(base, username, password, buyer, draft_id, rehearsal, credit_source, finance_source, linked):
     driver = shutil.which("chromedriver") or os.path.join(os.environ["CHROMEWEBDRIVER"], "chromedriver")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -467,6 +467,43 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#calendar-heading').innerText==='Koledar obveznosti';"))
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser tax calendar passed: confirm profile, review adjusted due date, mark locally, choose annual due year, bilingual mobile layout")
+            def partner_records(who):
+                click("nav a[href='#partners']")
+                click(f"[data-partner-id='{linked[who]}'] [data-partner-action=activity]")
+                eventually(lambda: js("return document.querySelector('#partner-activity-heading')?.textContent==='Povezani zapisi';"))
+
+            def link_record(kind,item,route):
+                click(f"#partner-activity-kind option[value={kind}]")
+                click(f"#partner-activity [data-partner-record='{linked[item]}'] a")
+                eventually(lambda: js("return location.hash==="+json.dumps("#"+route+"/"+linked[item])+";"))
+
+            partner_records("buyer")
+            link_record("INVOICE","invoice","invoice-drafts")
+            eventually(lambda: js("return !!document.querySelector("+json.dumps("#invoice-drafts [data-document-id='"+linked["invoice"]+"'][aria-pressed=true]")+");"))
+            eventually(lambda: js("return [...document.querySelectorAll('#invoice-drafts .line-add select option')].some(o=>o.textContent.includes('MOBILE-CSV ·'));"))
+            type_text("#invoice-drafts .document-notes textarea"," Unsaved route check")
+            click("nav a[href='#partners']")
+            click("nav a[href='#invoice-drafts']")
+            eventually(lambda: js("return document.querySelector('#invoice-drafts .document-notes textarea')?.value.includes('Unsaved route check');"))
+
+            for kind,item,route in (("QUOTE","quote","quotes"),("CONTRACT","contract","contracts")):
+                partner_records("buyer")
+                link_record(kind,item,route)
+                selector="#"+route+" [data-document-id='"+linked[item]+"'][aria-pressed=true]"
+                eventually(lambda: js("return !!document.querySelector("+json.dumps(selector)+");"))
+            partner_records("buyer")
+            link_record("RECEIPT","receipt","finance")
+            eventually(lambda: js("return document.querySelector('#finance-linked-receipt')?.dataset.receiptId==="+json.dumps(linked["receipt"])+";"))
+            partner_records("supplier")
+            eventually(lambda: js("return document.querySelector('#partner-activity [role=status]')?.textContent.includes('še ni povezanih');"))
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('#partner-activity-heading')?.textContent==='Linked records';"))
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+            link_record("EXPENSE","expense","expenses")
+            eventually(lambda: js("return document.querySelector('#expenses .expense-detail')?.textContent.includes('SUP-011');"))
+            assert js("return document.querySelector('#expenses .expense-detail').textContent.includes('Archived');")
+            print("Browser partner links passed: exact invoice, quote, contract, receipt and archived expense on 390px plus refreshed catalog")
+
         finally:
             try:
                 if session:

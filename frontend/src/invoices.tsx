@@ -72,7 +72,7 @@ function total(d:Draft): string {
   return centsText(halfUp(subtotal*discountFactor(d.documentDiscount),10000n));
  } catch {return '–'}
 }
-export function Invoices({org,locale,canWrite,quote=false,recurring=false}:{org:string;locale:Locale;canWrite:boolean;quote?:boolean;recurring?:boolean}){
+export function Invoices({org,locale,canWrite,active,quote=false,recurring=false}:{org:string;locale:Locale;canWrite:boolean;active:boolean;quote?:boolean;recurring?:boolean}){
  const qt=quoteLabels[locale], ct=contractLabels[locale], t=recurring?{...label[locale],...ct}:quote?{...label[locale],...qt}:label[locale];
  const base='/api/v1/organizations/'+org, sectionId=recurring?'contracts':quote?'quotes':'invoice-drafts', path=recurring?'/recurring-contracts':'/'+sectionId;
  const invoice=!quote&&!recurring;
@@ -88,10 +88,10 @@ export function Invoices({org,locale,canWrite,quote=false,recurring=false}:{org:
  async function api<T>(url:string,options:RequestInit={}):Promise<T>{
   const r=await fetch(base+url,{cache:'no-store',...options});if(!r.ok)throw Error(String(r.status));return r.json();
  }
- useEffect(()=>{let active=true;
-  Promise.all([api<Partner[]>('/partners'),api<Product[]>('/products'),api<Unit[]>('/units'),!invoice?Promise.resolve({testIssuance:false}):api<{testIssuance:boolean}>('/invoice-drafts/capabilities')]).then(([a,b,c,d])=>{if(active){setPartners(a);setProducts(b);setUnits(c);setCanIssue(d.testIssuance)}}).catch(()=>{if(active)setNotice('error')});
-  return()=>{active=false};
- },[org,invoice]);
+ useEffect(()=>{if(!active)return;let live=true;
+  Promise.all([api<Partner[]>('/partners'),api<Product[]>('/products'),api<Unit[]>('/units'),!invoice?Promise.resolve({testIssuance:false}):api<{testIssuance:boolean}>('/invoice-drafts/capabilities')]).then(([a,b,c,d])=>{if(live){setPartners(a);setProducts(b);setUnits(c);setCanIssue(d.testIssuance)}}).catch(()=>{if(live)setNotice('error')});
+  return()=>{live=false};
+ },[org,invoice,active]);
  useEffect(()=>{let active=true;setLoading(true);
   api<ListRow[]>(path+'?page='+page).then(x=>{if(active)setRows(x)}).catch(()=>{if(active){setRows([]);setNotice('error')}}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false};
@@ -100,13 +100,13 @@ export function Invoices({org,locale,canWrite,quote=false,recurring=false}:{org:
  function replace(d:Draft){setHistory(null);setHistoryPage(0);setRunResult(null);setDraft(d);setSnapshot(null);setReadiness(null);setOfficial(null);setPreview(false);setDirty(false);setNotice(null)}
  const canReplace=()=>!dirty||window.confirm(t.unsaved);
  function clearInvoiceLink(){
-  if(invoice&&location.hash.startsWith('#invoice-drafts/')){
-   handledHash.current='';window.history.replaceState(null,'','#invoice-drafts');
+  if(location.hash.startsWith('#'+sectionId+'/')){
+   handledHash.current='';window.history.replaceState(null,'','#'+sectionId);
   }
  }
  async function open(id:string,followLink=false){
   if(!canReplace()){
-   if(followLink)window.history.replaceState(null,'','#invoice-drafts');
+   if(followLink)window.history.replaceState(null,'','#'+sectionId);
    return;
   }
   if(!followLink)clearInvoiceLink();
@@ -122,18 +122,18 @@ export function Invoices({org,locale,canWrite,quote=false,recurring=false}:{org:
   }catch{setNotice('error')}finally{setBusy(false)}
  }
  useEffect(()=>{
-  if(!invoice)return;
+  if(!active){handledHash.current='';return}
   function follow(){
    const hash=location.hash;
-   const match=/^#invoice-drafts\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(hash);
-   if(!match){handledHash.current='';return}
+   const match=/^#(invoice-drafts|quotes|contracts)\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(hash);
+   if(!match||match[1]!==sectionId){handledHash.current='';return}
    if(busy||handledHash.current===hash)return;
    handledHash.current=hash;
-   void open(match[1],true);
+   void open(match[2],true);
   }
   window.addEventListener('hashchange',follow);follow();
   return()=>window.removeEventListener('hashchange',follow);
- },[org,invoice,busy,dirty,page]);
+ },[org,sectionId,active,busy,dirty,page]);
  async function save(e:FormEvent){
   e.preventDefault();if(!draft||busy)return;
   setBusy(true);setNotice(null);

@@ -141,6 +141,18 @@ class BookedInvoicePdfTest {
             var number=db.queryForObject("select sequence_number from book_official_invoice(?,?,1,?,?)",
                 Long.class,org,draft,ownerId,review);
             assertEquals(1L,number);
+            var linked=new si.mybiz.partners.PartnerActivityController(db,access,false);
+            var linkedRows=linked.read(viewer,org,buyer,si.mybiz.partners.PartnerActivityController.Kind.INVOICE,0).getBody();
+            assertNotNull(linkedRows);
+            assertEquals(1,linkedRows.rows().size());
+            var linkedInvoice=linkedRows.rows().getFirst();
+            assertEquals(draft,linkedInvoice.id());
+            assertEquals("BOOKED",linkedInvoice.status());
+            assertEquals("10.00",linkedInvoice.amount());
+            assertEquals(today.getYear()+"-1",linkedInvoice.label());
+            assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,()->linked.read(owner,other,buyer,
+                si.mybiz.partners.PartnerActivityController.Kind.INVOICE,0)).getStatusCode());
+
             var evidence=new AnnualTaxReviewController(db,access,json);
             // Import an authentic pre-disclosure shape directly into the disposable, rolled-back ledger.
             int legacyYear=today.getYear()-3;
@@ -208,6 +220,12 @@ class BookedInvoicePdfTest {
             assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,
                 ()->payments.record(viewer,org,receiptId,receipt)).getStatusCode());
             payments.voided(owner,org,receiptId,new PaymentReceiptsController.VoidReceipt("Synthetic void"));
+            var linkedPayment=linked.read(viewer,org,buyer,si.mybiz.partners.PartnerActivityController.Kind.RECEIPT,0)
+                .getBody().rows().getFirst();
+            assertEquals(receiptId,linkedPayment.id());
+            assertEquals("REVERSED",linkedPayment.status());
+            assertEquals("7.50",linkedPayment.amount());
+
             assertEquals(new AnnualReportController.Totals("10.00","0.00","0.00"),
                 reports.annual(owner,org,today.getYear()).getBody().totals());
             assertEquals("10.00",payments.receivables(owner,org,PaymentReceiptsController.Mode.OFFICIAL,0,null,false).getFirst().get("open_total"));

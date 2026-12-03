@@ -50,3 +50,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - The service catalog now has [CSV import and export](CATALOG_CSV.md) with a checked preview, bounded exact data, and all-or-none inserts. Existing service codes are never overwritten.
 
 - Catalog actions now [duplicate to an unsaved copy and show exact price history](CATALOG_HISTORY.md), with improved search and archive filtering. Catalog edits and copies do not change previously saved invoice lines.
+
+- Partners now expose [linked invoices, quotes, contracts, payments and supplier invoices](PARTNER_RECORDS.md). The panel retains archive and TEST distinctions and does not issue, send or pay anything.

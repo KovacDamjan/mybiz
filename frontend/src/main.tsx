@@ -84,16 +84,16 @@ function App(){
     {org&&<>
      <div hidden={route!=='catalog'}><Catalog key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='partners'}><Partners key={'partners-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
-     <div hidden={route!=='quotes'}><Invoices key={'quotes-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} quote/></div>
-     <div hidden={route!=='finance'}><Finance key={'finance-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
+     <div hidden={route!=='quotes'}><Invoices key={'quotes-'+org.id} active={route==='quotes'} org={org.id} locale={locale} canWrite={org.role==='OWNER'} quote/></div>
+     <div hidden={route!=='finance'}><Finance key={'finance-'+org.id} active={route==='finance'} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='assets'}><Assets key={'assets-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='assets'}/></div>
      <div hidden={route!=='tax-review'}><TaxReview key={'tax-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='tax-review'}/></div>
      <div hidden={route!=='tax-calendar'}><TaxCalendar key={'calendar-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='tax-calendar'}/></div>
      <div hidden={route!=='reports'}><Reports key={'reports-'+org.id} org={org.id} locale={locale} active={route==='reports'}/></div>
      <div hidden={route!=='expenses'}><Expenses key={'expenses-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='expenses'}/></div>
-     <div hidden={route!=='contracts'}><Invoices key={'contracts-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} recurring/></div>
+     <div hidden={route!=='contracts'}><Invoices key={'contracts-'+org.id} active={route==='contracts'} org={org.id} locale={locale} canWrite={org.role==='OWNER'} recurring/></div>
      <div hidden={route!=='credits'}><Credits key={'credits-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
-     <div hidden={route!=='invoice-drafts'}><Invoices key={'invoices-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
+     <div hidden={route!=='invoice-drafts'}><Invoices key={'invoices-'+org.id} active={route==='invoice-drafts'} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
     </>}
    </div>:<section className="auth-card"><span className="eyebrow">MYBIZ</span><h1>{t.login}</h1><form onSubmit={signIn} className="login-form"><label htmlFor="username">{t.username}</label><input id="username" autoComplete="username" required value={username} onChange={e=>{setUsername(e.target.value);setSecondNeeded(false);setSecondFactor('')}}/><label htmlFor="password">{t.password}</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/>{secondNeeded&&<><label htmlFor="second-factor">{n.secondFactor}</label><input id="second-factor" ref={secondRef}
     autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={24} required value={secondFactor}
