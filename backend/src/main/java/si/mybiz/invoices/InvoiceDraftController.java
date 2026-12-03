@@ -29,19 +29,27 @@ public class InvoiceDraftController {
     private final OrganizationAccess access;
     private final TestInvoiceIssuance issuance;
     private final TestInvoicePdf pdf;
+    private final InvoiceReadiness readiness;
 
-    public InvoiceDraftController(JdbcTemplate db, OrganizationAccess access, TestInvoiceIssuance issuance, TestInvoicePdf pdf) {
+    public InvoiceDraftController(JdbcTemplate db, OrganizationAccess access, TestInvoiceIssuance issuance, TestInvoicePdf pdf, InvoiceReadiness readiness) {
         this.db = db;
         this.access = access;
         this.issuance = issuance;
         this.pdf = pdf;
+        this.readiness = readiness;
     }
 
     public record Line(UUID productId, String description, String unit, BigDecimal quantity, BigDecimal price, BigDecimal discount) {}
-    public record Draft(Long version, UUID partnerId, LocalDate invoiceDate, LocalDate dueDate,
+    public record Draft(Long version, UUID partnerId, LocalDate invoiceDate, LocalDate dueDate, LocalDate serviceDate,
                         String notes, BigDecimal documentDiscount, List<Line> lines) {}
 
     record IssueRequest(Long version) {}
+
+    @GetMapping("/{id}/issue-readiness")
+    public InvoiceReadiness.Result issueReadiness(Principal user, @PathVariable UUID org, @PathVariable UUID id) {
+        access.require(user,org,false);
+        return readiness.check(org,id);
+    }
 
     @GetMapping("/capabilities")
     public Map<String,Boolean> capabilities(Principal user, @PathVariable UUID org) {
@@ -100,7 +108,8 @@ public class InvoiceDraftController {
         access.require(user, org, true);
         if (draft.version()==null || draft.version()<0 || draft.partnerId()==null || draft.invoiceDate()==null
             || draft.dueDate()==null || draft.invoiceDate().getYear()<1900 || draft.dueDate().getYear()>9999
-            || draft.dueDate().isBefore(draft.invoiceDate()) || draft.lines()==null || draft.lines().isEmpty()) throw bad();
+            || draft.dueDate().isBefore(draft.invoiceDate())
+            || (draft.serviceDate()!=null && (draft.serviceDate().getYear()<1900 || draft.serviceDate().isAfter(draft.invoiceDate()))) || draft.lines()==null || draft.lines().isEmpty()) throw bad();
         if (draft.version()>0 && (issuance.lockDraft(org,id)!=draft.version() || !issuance.summary(org,id).isEmpty()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or was test-issued");
         String notes = field(draft.notes(), 10000, false);
@@ -127,14 +136,14 @@ public class InvoiceDraftController {
         int changed;
         if (draft.version()==0) {
             changed = db.update("""
-                insert into invoice_drafts(id,organization_id,partner_id,invoice_date,due_date,notes,document_discount,total,version)
-                values(?,?,?,?,?,?,?,?,1) on conflict(id) do nothing
-                """, id,org,draft.partnerId(),draft.invoiceDate(),draft.dueDate(),notes,discount,total);
+                insert into invoice_drafts(id,organization_id,partner_id,invoice_date,due_date,service_date,notes,document_discount,total,version)
+                values(?,?,?,?,?,?,?,?,?,1) on conflict(id) do nothing
+                """, id,org,draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),notes,discount,total);
         } else {
             changed = db.update("""
-                update invoice_drafts set partner_id=?,invoice_date=?,due_date=?,notes=?,document_discount=?,total=?,
+                update invoice_drafts set partner_id=?,invoice_date=?,due_date=?,service_date=?,notes=?,document_discount=?,total=?,
                     version=version+1,updated_at=now() where organization_id=? and id=? and version=?
-                """, draft.partnerId(),draft.invoiceDate(),draft.dueDate(),notes,discount,total,org,id,draft.version());
+                """, draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),notes,discount,total,org,id,draft.version());
         }
         if (changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or cannot be saved");
         db.update("delete from invoice_draft_lines where organization_id=? and draft_id=?",org,id);
@@ -147,7 +156,7 @@ public class InvoiceDraftController {
 
     private Map<String,Object> read(UUID org, UUID id) {
         var drafts = db.queryForList("""
-            select id,partner_id,invoice_date::text as invoice_date,due_date::text as due_date,notes,
+            select id,partner_id,invoice_date::text as invoice_date,due_date::text as due_date,service_date::text as service_date,notes,
                 document_discount::text as document_discount,total::text as total,version
             from invoice_drafts where organization_id=? and id=?
             """,org,id);

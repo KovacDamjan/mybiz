@@ -49,6 +49,8 @@ class TestInvoicePdf {
             try(var layout=new Layout(doc,font,t,number)) {
                 layout.body(t.issued()+": "+date(data,"issuedOn",sl)+"    "+t.due()+": "+date(data,"dueDate",sl));
                 layout.body(t.draftDate()+": "+date(data,"draftDate",sl));
+                if(!value(data,"serviceDate").isBlank())
+                    layout.body((sl?"Datum opravljene storitve":"Service date")+": "+date(data,"serviceDate",sl));
                 layout.heading(t.seller());
                 party(layout,data.path("seller"),t);
                 layout.heading(t.buyer());

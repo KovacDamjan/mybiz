@@ -36,7 +36,7 @@ class TestInvoiceIssuance {
         var payload = db.queryForList("""
             select jsonb_build_object(
                 'schemaVersion',1,'mode','TEST','currency','EUR','paymentMethod','BANK_TRANSFER',
-                'draftDate',d.invoice_date,'dueDate',d.due_date,'notes',d.notes,
+                'draftDate',d.invoice_date,'dueDate',d.due_date,'serviceDate',d.service_date,'notes',d.notes,
                 'documentDiscount',d.document_discount::text,'total',d.total::text,
                 'seller',jsonb_build_object('name',o.legal_name,'address',o.address,'postalCode',o.postal_code,
                     'city',o.city,'taxNumber',o.tax_number,'registrationNumber',o.registration_number,'iban',o.iban),

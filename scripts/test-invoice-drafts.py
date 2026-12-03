@@ -1,6 +1,8 @@
 """Authenticated invoice smoke test. Use only a disposable database."""
 from concurrent.futures import ThreadPoolExecutor
 import http.cookiejar
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 import json
 import os
 import urllib.error
@@ -91,6 +93,29 @@ req(path, 400, "PUT", {**edited, "version": 2, "partnerId": str(uuid.uuid4())}, 
 req("/api/v1/organizations/" + other_org + "/invoice-drafts/" + draft_id, 403)
 assert req(path)["version"] == 2
 print("Invoice draft smoke passed: CSRF, create, preview totals, catalog independence, reorder, stale write, tenant access")
+
+# A read-only readiness check never allocates a number or enables production issuance.
+pre_path = drafts + "/" + str(uuid.uuid4())
+today = datetime.now(ZoneInfo("Europe/Ljubljana")).date()
+pre = {**draft, "invoiceDate": today.isoformat(), "dueDate": (today + timedelta(days=10)).isoformat()}
+req(pre_path, 200, "PUT", pre, csrf=True)
+preflight = req(pre_path + "/issue-readiness")
+assert "SERVICE_DATE" in preflight["errors"] and not preflight["liveIssuanceEnabled"]
+req(pre_path, 400, "PUT", {**pre, "version": 1, "serviceDate": (today + timedelta(days=1)).isoformat()}, csrf=True)
+req(api, 200, "PUT", {"legalName": "CI Test Organization", "address": "Vzorčna ulica 1",
+    "postalCode": "1000", "city": "Ljubljana", "taxNumber": "12345678", "iban": "SI56191000000123438"}, csrf=True)
+req(api + "/partners/" + partner_id, 200, "PUT", {
+    "name": "Test Customer", "address": "Vzorčna ulica 2", "postalCode": "1000", "city": "Ljubljana",
+    "country": "SI", "kind": "CUSTOMER", "paymentDays": 10, "discount": "0", "active": True,
+}, csrf=True)
+patched = req(pre_path, 200, "PUT", {**pre, "version": 1, "serviceDate": today.isoformat()}, csrf=True)
+assert patched["service_date"] == today.isoformat()
+preflight = req(pre_path + "/issue-readiness")
+assert preflight["dataComplete"] and not preflight["liveIssuanceEnabled"]
+assert "VAT_STATUS_UNVERIFIED" in preflight["activationBlocks"]
+assert not req(pre_path)["test_issuance"]
+req(f"/api/v1/organizations/{other_org}/invoice-drafts/{pre_path.split('/')[-1]}/issue-readiness", 403)
+print("Invoice readiness smoke passed: service date, complete data, tenant access and live issuance block")
 
 cfg = req(drafts + "/capabilities")
 expected_test_mode = os.environ.get("MYBIZ_EXPECT_TEST_ISSUANCE")
