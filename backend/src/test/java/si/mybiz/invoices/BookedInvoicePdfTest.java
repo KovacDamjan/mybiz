@@ -18,6 +18,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import si.mybiz.identity.OrganizationAccess;
+import si.mybiz.reports.AnnualReportController;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -144,12 +145,24 @@ class BookedInvoicePdfTest {
                 "EUR",new java.math.BigDecimal("7.50"),"Synthetic booked receipt",
                 java.util.List.of(new PaymentReceiptsController.Allocation(draft,new java.math.BigDecimal("5.00"))));
             assertEquals("2.50",payments.record(owner,org,receiptId,receipt).get("unallocated_total"));
+            var reports=new AnnualReportController(db,access);
+            var annual=reports.annual(viewer,org,today.getYear()).getBody();
+            assertNotNull(annual);
+            assertEquals(new AnnualReportController.Totals("10.00","7.50","0.00"),annual.totals());
+            assertEquals(annual.totals(),annual.months().get(today.getMonthValue()-1).amounts());
+            assertEquals(12,annual.months().size());
+            assertEquals("0.00",reports.annual(owner,other,today.getYear()).getBody().totals().invoiced());
+            assertEquals("0.00",reports.annual(owner,org,today.getYear()-1).getBody().totals().invoiced());
+            assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,
+                ()->reports.annual(viewer,other,today.getYear())).getStatusCode());
             assertEquals("5.00",payments.receivables(owner,org,PaymentReceiptsController.Mode.OFFICIAL,0,null,false).getFirst().get("open_total"));
             assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
                 ()->payments.get(owner,other,receiptId)).getStatusCode());
             assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,
                 ()->payments.record(viewer,org,receiptId,receipt)).getStatusCode());
             payments.voided(owner,org,receiptId,new PaymentReceiptsController.VoidReceipt("Synthetic void"));
+            assertEquals(new AnnualReportController.Totals("10.00","0.00","0.00"),
+                reports.annual(owner,org,today.getYear()).getBody().totals());
             assertEquals("10.00",payments.receivables(owner,org,PaymentReceiptsController.Mode.OFFICIAL,0,null,false).getFirst().get("open_total"));
             var credits=new CreditNoteDraftController(db,access,new TestInvoiceIssuance(db,false),json);
             var creditId=UUID.randomUUID();

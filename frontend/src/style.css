@@ -287,3 +287,28 @@ button.icon-button:disabled{opacity:.42}
 .asset-movements li a{font-size:.8rem}
 .asset-actions{display:flex;flex-wrap:wrap;gap:8px}
 @media(max-width:480px){.asset-actions>button{flex:1 1 100%}}
+
+.report-controls{display:flex;align-items:end;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.report-controls form label{display:block;color:var(--muted);font-size:.77rem;font-weight:700;margin-bottom:4px}
+.report-controls form>div{display:flex;gap:6px;align-items:center}
+.report-controls input{width:7rem}
+.report-controls .icon-button{width:40px;height:40px;font-size:1.35rem}
+.report-notice{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;background:var(--soft);font-size:.84rem}
+.report-notice p,.report-empty{color:var(--muted);margin:3px 0 0}
+.report-empty{margin:12px 0}
+.report-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.report-metric{border-top:3px solid var(--series);min-width:0;overflow-wrap:anywhere}
+.report-metric h2{color:var(--muted);font-size:.77rem;margin-bottom:3px}
+.report-metric strong{display:block;font-variant-numeric:tabular-nums;font-size:clamp(1.25rem,3vw,2.1rem);letter-spacing:-.045em;line-height:1.2}
+.report-metric p{color:var(--muted);font-size:.77rem;margin-top:6px}
+.report-value-0{--series:#51936a}.report-value-1{--series:#4d89a8}.report-value-2{--series:#bc874b}
+.report-months{min-width:0}
+.report-months table{border-collapse:collapse;table-layout:fixed;width:100%;font-size:.82rem;font-variant-numeric:tabular-nums}
+.report-months :is(th,td){overflow-wrap:anywhere;text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
+.report-months th:first-child{text-align:left;width:16%;text-transform:none}
+.report-months thead th{color:var(--muted);font-size:.72rem;vertical-align:bottom}
+.report-months tfoot{background:var(--soft);font-weight:750}
+.report-meter{background:var(--line);border-radius:8px;height:3px;margin-top:4px}
+.report-meter i{display:block;height:100%;background:var(--series);border-radius:8px}
+@media(max-width:620px){.report-metrics{grid-template-columns:1fr;gap:7px}.report-metric{border-top:1px solid var(--line);border-left:3px solid var(--series)}.report-months :is(th,td){padding-inline:3px}.report-months table{font-size:.73rem}}
+@media(min-width:781px){.sidebar nav{min-height:0;overflow:auto}}

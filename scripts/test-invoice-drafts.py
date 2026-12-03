@@ -421,6 +421,8 @@ from expense_smoke import verify_expenses
 asset_expense = verify_expenses(req, http, base, api, other_org, partner_id)
 from asset_smoke import verify_assets
 verify_assets(req, api, other_org, asset_expense)
+from annual_report_smoke import verify_annual_report
+verify_annual_report(req, http, base, api, other_org, partner_id)
 
 if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
     from invoice_browser_smoke import verify_final_review

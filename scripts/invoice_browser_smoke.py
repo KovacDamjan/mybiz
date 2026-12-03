@@ -224,6 +224,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return [...document.querySelectorAll('#expenses [role=status]')].some(e=>e.textContent==='Category saved.');"))
             click("//section[@id='expenses']/header/button[normalize-space(.)='New expense']", "xpath")
             click("//select[@id='expense-supplier']/option[normalize-space(.)='Browser Supplier']", "xpath")
+            click("//select[@id='expense-category']/option[normalize-space(.)='Browser equipment']", "xpath")
             type_text("#expense-number", "BROWSER-55")
             type_text("#expense-description", "Browser expense sample")
             type_text("#expense-amount", "27,19")
@@ -288,6 +289,31 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelectorAll('#assets .asset-movements li').length===3;")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser fixed assets passed: acquisition, archived supplier invoice navigation, cost increase and disposal on a bilingual 390px viewport")
+            click("nav a[href='#reports']")
+            eventually(lambda: js("return document.querySelector('#annual-heading').innerText==='Letni pregled';"))
+            field = find("#report-year")
+            call("POST", field + "/clear", {})
+            type_text("#report-year", "2025")
+            click("#reports button[type=submit]")
+            eventually(lambda: js("return document.querySelector('#reports [data-total=received]')?.textContent==='23,00 €';"))
+            assert js("return document.querySelector('#reports [data-total=recordedExpenses]').textContent==='40,15 €';")
+            assert js("return document.querySelector('#reports [data-total=invoiced]').textContent==='0,00 €';")
+            assert js("return document.querySelectorAll('#reports tbody tr').length===12 && document.querySelector('#reports tbody tr[data-month=\"1\"]').textContent.includes('22,39 €');")
+            assert js("return document.querySelector('#reports .report-notice').textContent.includes('To ni davčni obračun');")
+            csv_check = call("POST", root+"/execute/async", {"script": """
+                const done=arguments[arguments.length-1];
+                fetch(document.querySelector('#reports a[download]').href)
+                    .then(async r=>done([r.headers.get('content-disposition'),(await r.text()).includes('Skupaj;0,00;23,00;40,15')]))
+                    .catch(e=>done([String(e)]));
+            """, "args":[]})
+            assert csv_check[0].startswith("attachment;") and csv_check[1], csv_check
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('#annual-heading').innerText==='Annual overview';"))
+            assert js("return document.querySelector('#reports [data-total=received]').textContent==='€23.00';")
+            click("#reports button[aria-label='Previous year']")
+            eventually(lambda: js("return document.querySelector('#reports [data-total=received]')?.textContent==='€10.11';"))
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+            print("Browser annual report passed: choose year, separate totals, monthly rows, localized CSV download and mobile layout")
         finally:
             try:
                 if session:
