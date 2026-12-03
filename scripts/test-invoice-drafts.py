@@ -501,8 +501,14 @@ req(api+"/invoice-delivery/TEST/"+pre_path.rsplit("/",1)[-1],404)
 
 if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
     from invoice_browser_smoke import verify_final_review
+    archived_copy_partner, archived_copy_source = str(uuid.uuid4()), str(uuid.uuid4())
+    archived_profile={"name":"Synthetic archived copy customer","country":"SI","kind":"CUSTOMER",
+                      "paymentDays":45,"discount":"0","active":True}
+    req(api+"/partners/"+archived_copy_partner,200,"PUT",archived_profile,csrf=True)
+    req(drafts+"/"+archived_copy_source,200,"PUT",{**pre,"partnerId":archived_copy_partner},csrf=True)
+    req(api+"/partners/"+archived_copy_partner,200,"PUT",{**archived_profile,"active":False},csrf=True)
     verify_final_review(base, os.environ["MYBIZ_OWNER_USERNAME"], os.environ["MYBIZ_OWNER_PASSWORD"],
-                        peek["buyer"]["name"], pre_path.rsplit("/", 1)[-1], cfg["testIssuance"], credit_test_source, finance_browser_source, linked_records)
+                        peek["buyer"]["name"], pre_path.rsplit("/", 1)[-1], cfg["testIssuance"], credit_test_source, finance_browser_source, linked_records, archived_copy_source)
 assert req(preview_path) == peek and req(pre_path)["version"] == 2 and not req(pre_path)["test_issuance"]
 req(pre_path + "/official-preview?version=1", 409)
 req(pre_path + "/official-preview?version=0", 400)

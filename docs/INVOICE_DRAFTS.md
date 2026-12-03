@@ -49,3 +49,17 @@ When `MYBIZ_TEST_ISSUANCE=true` on a disposable development installation, the re
 ### Booked invoice PDF sample (internal, test-only)
 
 The internal sample renderer takes the original organization-scoped ledger entry, including its number, issue date, VAT reference and immutable snapshot. It never uses live buyer or seller profiles or an editable draft. The result is a bilingual layout sample with a distinct SAMPLE reference and a not-valid warning on every page. The internal call requires an owner and test mode; there is no download route, no production renderer and no issuance switch. The standard TEST PDF remains separate. Integration tests use an explicitly rolled-back booking and verify that the sample text remains unchanged when buyer and seller profiles are edited afterward.
+
+### Copy to a new draft
+
+Open a saved invoice draft or a TEST invoice and choose **Kopiraj v nov
+osnutek / Copy to new draft**. It copies quantities, descriptions, units,
+prices, line and document discounts as editable independent lines, without
+looking up current catalog prices. The original does not change.
+
+The copy has no number or prior invoice status, delivery, payment or contract
+links. Use today's Ljubljana date and the current active customer's terms.
+The service date and notes are blank so earlier period details or payment
+instructions are not carried forward. If the original customer is no longer
+eligible or active, choose a customer manually. Nothing is stored until you
+save the new draft.

@@ -23,7 +23,7 @@ def eventually(check):
     raise AssertionError("Browser did not reach expected state: " + check.__name__)
 
 
-def verify_final_review(base, username, password, buyer, draft_id, rehearsal, credit_source, finance_source, linked):
+def verify_final_review(base, username, password, buyer, draft_id, rehearsal, credit_source, finance_source, linked, archived_copy_source):
     driver = shutil.which("chromedriver") or os.path.join(os.environ["CHROMEWEBDRIVER"], "chromedriver")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -174,6 +174,58 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             else:
                 assert js("return !document.querySelector('#invoice-delivery');")
 
+            def read_invoice(document_id):
+                return call("POST",root+"/execute/async",{"script":"""
+                    const [id, done]=arguments;
+                    fetch('/api/v1/auth/me').then(r=>r.json()).then(m=>
+                        fetch('/api/v1/organizations/'+m.organizations[0].id+'/invoice-drafts/'+id)
+                    ).then(r=>r.json()).then(done).catch(()=>done(null));
+                ""","args":[document_id]})
+
+            original = credit_source if rehearsal else draft_id
+            before = read_invoice(original)
+            assert before["version"] == (1 if rehearsal else 2), before
+            count = js("return document.querySelectorAll('#invoice-drafts [data-document-id]').length;")
+            eventually(lambda: js("return document.querySelector('#invoice-copy-draft')?.textContent==='Copy to new draft';"))
+            click("#invoice-copy-draft")
+            eventually(lambda: js("return !!document.querySelector('#invoice-copy-status') && !document.querySelector('#invoice-drafts .issued-status');"))
+            state = js("""
+                const form=document.querySelector('#invoice-drafts-editor');
+                const dates=[...form.querySelectorAll('input[type=date]')].map(e=>e.value);
+                const now=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date());
+                const due=new Date(now+'T00:00:00Z');due.setUTCDate(due.getUTCDate()+10);
+                return { dates, today:now, due:due.toISOString().slice(0,10), notes:form.querySelector('.document-notes textarea').value,
+                    buyer:form.querySelector('select').value, manual:[...form.querySelectorAll('.line-source')].map(e=>e.textContent),
+                    selected:!!document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]') };
+            """)
+            assert state["dates"] == [state["today"],state["due"],""], state
+            assert state["notes"] == "" and state["buyer"] == before["partner_id"] and not state["selected"], state
+            assert js("return !document.querySelector('#invoice-delivery');")
+            assert js("return document.querySelectorAll('#invoice-drafts [data-document-id]').length;")==count
+            click("#locale option[value='sl']")
+            eventually(lambda: js("return document.querySelector('#invoice-copy-status').textContent.includes('še ni shranjena');"))
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('#invoice-copy-status').textContent.includes('not saved');"))
+            click("#invoice-drafts button[form=invoice-drafts-editor]")
+            eventually(lambda: js("return !document.querySelector('#invoice-copy-status') && !!document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]');"))
+            new_id=js("return document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]').dataset.documentId;")
+            assert new_id != original and read_invoice(original) == before
+            cloned=read_invoice(new_id)
+            keys=["description","unit","quantity","price","discount","amount"]
+            assert [[line[k] for k in keys] for line in cloned["lines"]] == [[line[k] for k in keys] for line in before["lines"]]
+            assert all(line["product_id"] is None for line in cloned["lines"])
+            assert cloned["document_discount"]==before["document_discount"] and cloned["total"]==before["total"]
+            assert not cloned["test_issuance"] and not cloned["service_date"] and not cloned["notes"]
+            click(f"#invoice-drafts [data-document-id='{archived_copy_source}']")
+            saved_button=json.dumps(f"[data-document-id='{archived_copy_source}']")
+            eventually(lambda: js(f"return document.querySelector({saved_button})?.getAttribute('aria-pressed')==='true';"))
+            click("#invoice-copy-draft")
+            eventually(lambda: js("return document.querySelector('#invoice-copy-status')?.textContent.includes('no longer available');"))
+            assert js("return document.querySelector('#invoice-drafts-editor select').value==='' && !document.querySelector('#invoice-drafts-editor select').checkValidity();")
+            click(f"//form[@id='invoice-drafts-editor']//select/option[normalize-space(.)='{buyer}']","xpath")
+            click("#invoice-drafts button[form=invoice-drafts-editor]")
+            eventually(lambda: js("return !document.querySelector('#invoice-copy-status');"))
+            print("Browser invoice copy passed: unchanged originals, archived customer replacement, clean dates and status, bilingual mobile")
 
             click("nav a[href='#quotes']")
             eventually(lambda: js("return document.querySelector('#invoice-drafts').closest('[hidden]') !== null;"))

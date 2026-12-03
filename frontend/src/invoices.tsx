@@ -37,6 +37,10 @@ const readinessLabels:Record<Locale,Record<string,string>>={
 };
 type Readiness={dataComplete:boolean;liveIssuanceEnabled:boolean;errors:string[];activationBlocks:string[]};
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date());
+const copyLabels={
+ sl:{action:'Kopiraj v nov osnutek',copied:'Kopija še ni shranjena. Prenesene so postavke in cene. Preveri nove datume in dopiši opombe.',customer:'Prvotni kupec ni več na voljo. Izberi kupca za novo kopijo.'},
+ en:{action:'Copy to new draft',copied:'The copy is not saved. Lines and prices were copied. Check the new dates and add any notes.',customer:'The original customer is no longer available. Choose a customer for the copy.'}
+};
 const dueDate=(input:string,days:number)=>{const d=new Date(input+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)};
 const line=():Line=>({key:crypto.randomUUID(),productId:null,description:'',unit:'',quantity:'1',price:'0',discount:'0'});
 const blank=():Draft=>({id:crypto.randomUUID(),partnerId:'',invoiceDate:today(),dueDate:today(),serviceDate:'',notes:'',documentDiscount:'0',version:0,lines:[line()]});
@@ -78,6 +82,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  const base='/api/v1/organizations/'+org, sectionId=recurring?'contracts':quote?'quotes':'invoice-drafts', path=recurring?'/recurring-contracts':'/'+sectionId;
  const invoice=!quote&&!recurring;
  const [runResult,setRunResult]=useState<RunResult|null>(null);
+ const [copyState,setCopyState]=useState<'kept'|'choose'|null>(null);
  const [historyPage,setHistoryPage]=useState(0),[history,setHistory]=useState<RecurringRun[]|null>(null);
  const handledHash=useRef('');
  const [rows,setRows]=useState<ListRow[]>([]),[partners,setPartners]=useState<Partner[]>([]),[products,setProducts]=useState<Product[]>([]),[units,setUnits]=useState<Unit[]>([]);
@@ -98,7 +103,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   return()=>{active=false};
  },[org,page,path]);
  function change(p:Partial<Draft>){setRunResult(null);setDraft(d=>d?{...d,...p}:d);setDirty(true);setReadiness(null);setOfficial(null);setNotice(null)}
- function replace(d:Draft){setHistory(null);setHistoryPage(0);setRunResult(null);setDraft(d);setSnapshot(null);setReadiness(null);setOfficial(null);setPreview(false);setDirty(false);setNotice(null)}
+ function replace(d:Draft){setCopyState(null);setHistory(null);setHistoryPage(0);setRunResult(null);setDraft(d);setSnapshot(null);setReadiness(null);setOfficial(null);setPreview(false);setDirty(false);setNotice(null)}
  const canReplace=()=>!dirty||window.confirm(t.unsaved);
  function clearInvoiceLink(){
   if(location.hash.startsWith('#'+sectionId+'/')){
@@ -135,6 +140,28 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   window.addEventListener('hashchange',follow);follow();
   return()=>window.removeEventListener('hashchange',follow);
  },[org,sectionId,active,busy,dirty,page]);
+ async function copyInvoice(){
+  if(!invoice||!canWrite||!draft||draft.version<1||dirty||busy)return;
+  const isTest=!!draft.testIssuance?.test_number;
+  if(isTest&&snapshot?.number!==draft.testIssuance?.test_number)return;
+  setBusy(true);setNotice(null);
+  try{
+   const fresh=await api<Partner[]>('/partners');
+   setPartners(fresh);
+   const buyer=fresh.find(p=>p.id===draft.partnerId&&p.active&&p.country==='SI'&&(p.kind==='CUSTOMER'||p.kind==='BOTH'));
+   const fields=isTest?snapshot!:draft;
+   const initial=blank();
+   const lines=fields.lines.map(({description,unit,quantity,price,discount})=>({
+    key:crypto.randomUUID(),productId:null,description,unit,quantity:tidy(quantity),price:tidy(price),discount:tidy(discount)
+   }));
+   if(!lines.length)throw Error('Missing lines');
+   clearInvoiceLink();
+   replace({...initial,partnerId:buyer?.id??'',dueDate:dueDate(initial.invoiceDate,buyer?.payment_days??0),
+    documentDiscount:tidy(fields.documentDiscount),lines});
+   setDirty(true);setCopyState(buyer?'kept':'choose');
+   requestAnimationFrame(()=>document.querySelector<HTMLSelectElement>('#invoice-drafts-editor select')?.focus());
+  }catch{setNotice('error')}finally{setBusy(false)}
+ }
  async function save(e:FormEvent){
   e.preventDefault();if(!draft||busy)return;
   setBusy(true);setNotice(null);
@@ -142,7 +169,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    const token=await csrf();
    const payload={...draft,dueDate:draft.dueDate||null,serviceDate:draft.serviceDate||null,lines:draft.lines.map(({key,...rest})=>rest)};
    const saved=await api<Saved>(path+'/'+draft.id,{method:'PUT',headers:{'Content-Type':'application/json',[token.headerName]:token.token},body:JSON.stringify(payload)});
-   setDraft(fromSaved(saved));setHistory(null);setHistoryPage(0);setRunResult(null);setDirty(false);setNotice('saved');
+   setCopyState(null);setDraft(fromSaved(saved));setHistory(null);setHistoryPage(0);setRunResult(null);setDirty(false);setNotice('saved');
    if(page===0)setRows(await api<ListRow[]>(path+'?page=0'));else setPage(0);
   }catch(e){setNotice(e instanceof Error&&e.message==='409'?'conflict':'error')}finally{setBusy(false)}
  }
@@ -255,6 +282,9 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   </div>}
   {draft&&<div className="document-workbench">
    <div className="document-editor">
+    {copyState&&<div className="feedback" role="status" id="invoice-copy-status">
+     <p>{copyLabels[locale].copied}</p>{copyState==='choose'&&<p>{copyLabels[locale].customer}</p>}
+    </div>}
     {editable&&<form id={formId} onSubmit={save} className="invoice-form"><fieldset disabled={busy} className="document-fields">
      <div className="paper-card"><header className="paper-heading"><div><h2>{recurring?ct.details:quote?ui.quoteDetails:ui.details}</h2><p>{recurring?ct.shortHint:quote?ui.draftHint:ui.detailsHint}</p></div><span className="pill">{draft.version===0||dirty?ui.unsaved:ui.stored}</span></header>
       <div className={recurring?'document-details contract-fields':'document-details'}>
@@ -320,6 +350,10 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
     <div className="document-actions">
      {editable&&<button className="primary-button" type="submit" form={formId} disabled={busy}><Icon name="check"/>{busy?ui.working:t.save}</button>}
      <button className="secondary-button" type="button" aria-expanded={preview} onClick={()=>setPreview(!preview)}><Icon name="preview"/>{t.preview}</button>
+     {invoice&&canWrite&&draft.version>0&&<button id="invoice-copy-draft" className="secondary-button" type="button"
+      disabled={busy||dirty||!!(draft.testIssuance?.test_number&&!snapshot)} onClick={()=>void copyInvoice()}>
+      <Icon name="invoice"/>{copyLabels[locale].action}
+     </button>}
      {quotePdf&&<div className="quote-pdf-actions">
       <a href={quotePdf} target="_blank" rel="noopener"><Icon name="preview" size={17}/>{qt.pdfPreview}</a>
       <a href={quotePdf+'&download=true'} download><Icon name="download" size={17}/>{qt.pdfDownload}</a>

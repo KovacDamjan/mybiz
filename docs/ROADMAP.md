@@ -71,3 +71,8 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   path, balance or tax adjustment. Continue the other open user
   workflows while the statutory and reconciliation release gates remain
   separate.
+
+- [Copy to a new invoice draft](INVOICE_DRAFTS.md#copy-to-a-new-draft)
+  carries independent editable lines and exact saved prices from a saved
+  or TEST invoice. It requires a deliberate save and never copies issue
+  status, document numbers, notes or a previously completed service date.
