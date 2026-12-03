@@ -53,3 +53,45 @@ instruction. Special tax additions, deductions or treatment are outside
 this reference. Do not enable it for production pending confirmation of the
 applicable rules, verified form mapping and rounding, official synthetic
 import and the statutory and deployment acceptance conditions above.
+
+## DDD-DDD v11 structural evidence (2026-12-03)
+
+[eDavki's version registry](https://edavki.durs.si/EDavkiPortal/openportal/pages/technicals/FormsXml.aspx)
+lists v11 for periods from 2018 through 2026. **That registry range is not
+MyBiz support.** The offline fixture covers a regular full calendar year 2026
+only; no structural result is accepted as evidence for 2027 or partial years.
+The form and methodology are separate authority from XSD annotations: review
+the [Pravilnik](https://pisrs.si/pregledPredpisa?id=PRAV11768) and its
+[2025 amendment](https://pisrs.si/pregledPredpisa?id=PRAV15636), especially
+Priloga 1 and Priloga 2, together with the tax-year-specific law and guidance.
+
+| Form position | Verified v11 path (relative to `body/DDD_DDD`) | Input or gate |
+| --- | --- | --- |
+| Period and method | `PeriodStart`, `PeriodEnd`, `VrstaOdhodkov` | `xs:dateTime`; schema literal `Normirani`. Business validation must enforce the supported year and period separately. |
+| Part VI 1, 2, 3, 4 | `Att01n/E10`, `E30`, `E90`, `E130` | Accounting revenue, decreases, increases, and tax-recognized revenue. Do not copy a single net adjustment into one of the two totals or silently infer statutory adjustments. |
+| Part VI 8, 9, 13, 16, 20, 23 | `Att01n/E500`, `E510`, `E630`, `E763`, `E780`, `E810` | Normirani expenses, difference, base, taxable base, gross tax and tax liability. The schema's legacy annotation about an 80% rate is not the 2026 calculation. |
+| Part VI 25, 26, 27 | `Att01n/E830`, `E840`, `E850` | Assessed advances (not cash paid), balance due and overassessment. Review sign, zero-versus-nil and payment treatment in the applicable methodology and official test cases. |
+| Annex 16 | `EnclosedAtt16`, `Att16/Table/RowData` | `RelatedPersonName`, `TaxNo`, `RelationType` A/B/C, `E10`, and the A/B/C and combined sums on `Att16`. Relation eligibility and the filing obligation are business rules, not enforced by the schema. |
+
+Insurance facts, the assessed period and owner profile need independent
+confirmation. Do not populate `InsuranceA`/`InsuranceB`, `NormRate`,
+contribution fields or section IV flags from the local “part-time” label.
+`money` has an XSD `fractionDigits=2` value constraint; that does not
+specify when to round a subcent result, tie-breaking, or legal rounding order.
+The arithmetic reference still retains exact decimals. Leave rounding and
+official return output disabled until reviewed against authoritative examples.
+
+To repeat the **local structural probe**, download the original
+[DDD_DDD_11.xsd](https://edavki.durs.si/Documents/Schemas/DDD_DDD_11.xsd) and
+[EDP-Common-1.xsd](https://edavki.durs.si/Documents/Schemas/EDP-Common-1.xsd)
+into one cache directory, preserving original bytes. With Python 3 and
+`lxml` already installed, run
+`python3 scripts/test-ddd-v11-schema.py /path/to/that/cache`.
+The probe verifies both SHA-256 pins, compiles the root and its one local
+dependency offline, and accepts only its in-memory synthetic fixtures as
+inputs. It checks cases with and without Annex 16 and rejects a missing
+required field, date without time, unsupported Annex 16 enum and a true
+third fractional digit. It demonstrates that XSD alone accepts a structurally
+valid 2027 period and an incorrect balance. It emits no XML file, does not
+connect to eDavki, and is not an exporter. Official business rules and a
+successful authorized synthetic import are still separate release gates.

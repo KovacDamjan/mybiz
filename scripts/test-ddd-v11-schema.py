@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Offline structural probe for the pinned official DDD v11 XSD. No exporter."""
+
+import argparse
+from hashlib import sha256
+from pathlib import Path
+from unittest import TestCase
+
+from lxml import etree as xml
+
+
+FILES = {
+    "DDD_DDD_11.xsd": (340980, "12537c2680c7c3d8232fd07be01ffb91eeeb6331a31d29d6b2b9b93556718458"),
+    "EDP-Common-1.xsd": (21718, "51134b944aefb468e697c3ce61f3fa10bdf6ba4adc64bd9c29cb0fdf457f4ffd"),
+}
+ROOT, COMMON = FILES
+LOCAL_BASE = "https://mybiz-schema.invalid/"
+F = "http://edavki.durs.si/Documents/Schemas/" + ROOT
+EDP = "http://edavki.durs.si/Documents/Schemas/" + COMMON
+XSI = "http://www.w3.org/2001/XMLSchema-instance"
+XS = "http://www.w3.org/2001/XMLSchema"
+
+
+class PinnedDependency(xml.Resolver):
+    def __init__(self, dependency):
+        self.dependency = dependency
+
+    def resolve(self, url, public_id, context):
+        if url != LOCAL_BASE + COMMON or public_id is not None:
+            raise OSError("Unpinned XSD dependency")
+        return self.resolve_string(self.dependency, context, base_url=url)
+
+
+def parser():
+    return xml.XMLParser(resolve_entities=False, load_dtd=False, no_network=True,
+                         recover=False, huge_tree=False)
+
+
+def parse_without_doctype(payload, p, url=None):
+    doc = xml.fromstring(payload, parser=p, base_url=url)
+    if doc.getroottree().docinfo.doctype:
+        raise ValueError("DOCTYPE is not permitted")
+    return doc
+
+
+def read_pin(path, name):
+    size, digest = FILES[name]
+    with (path / name).open("rb") as f:
+        data = f.read(size + 1)
+    if len(data) != size or sha256(data).hexdigest() != digest:
+        raise ValueError(f"{name}: unreviewed bytes; check the official registry")
+    return data
+
+
+def schema_from_cache(path):
+    entry = read_pin(path, ROOT)
+    dependency = read_pin(path, COMMON)
+    common = parse_without_doctype(dependency, parser(), LOCAL_BASE + COMMON)
+    if common.findall(f"{{{XS}}}import") or common.findall(f"{{{XS}}}include"):
+        raise ValueError("Unexpected common schema dependency")
+    p = parser()
+    p.resolvers.add(PinnedDependency(dependency))
+    return xml.XMLSchema(parse_without_doctype(entry, p, LOCAL_BASE + ROOT))
+
+
+def child(parent, name, value=None, ns=F, nil=False):
+    e = xml.SubElement(parent, f"{{{ns}}}{name}")
+    e.text = value
+    if nil:
+        e.set(f"{{{XSI}}}nil", "true")
+    return e
+
+
+# Ordered representative Part VI fields. Required-but-unpopulated elements
+# use xsi:nil only to exercise the wire shape, not to assert portal rules.
+PART_VI = (
+    "E10 E20 E30 E40 E50 E60 E70 E75 E80 E83 E90 E100 E110 E115 E125 E127 "
+    "E128 E130 E140 E150 E430 E500 E510 E520 E530 E560 E570 E580 E583 E590 "
+    "E600 E610 E626 E630 E640 E650 E763 E765 E767 E770 E780 E790 E800 E810 "
+    "E820 E830 E840 E850 E860 E870 E880 E890"
+).split()
+
+
+def fixture(with_annex=True):
+    env = xml.Element(f"{{{F}}}Envelope", nsmap={None: F, "edp": EDP, "xsi": XSI})
+    header = child(env, "Header", ns=EDP)
+    subject = child(header, "taxpayer", ns=EDP)
+    # No taxpayer identification number, signature, or real identity.
+    child(subject, "name", "MYBIZ SYNTHETIC SCHEMA PROBE - DO NOT FILE", ns=EDP)
+    child(env, "Signatures", ns=EDP)
+    body = child(env, "body")
+    child(body, "bodyContent", ns=EDP)
+    doc = child(body, "DDD_DDD")
+    child(doc, "PeriodStart", "2026-01-01T00:00:00")
+    child(doc, "PeriodEnd", "2026-12-31T00:00:00")
+    child(doc, "VrstaOdhodkov", "Normirani")
+    ext = child(doc, "TaxSubjectExt")
+    child(ext, "NosilecKmtDej", "false")
+    child(ext, "Resident", "true")
+    child(doc, "AccountingType", "Records")
+    child(doc, "SocialSecurityType1", "false")
+    child(doc, "SocialSecurityType1Amount", nil=True)
+    child(doc, "SocialSecurityType2", "true")
+    child(doc, "SocialSecurityType3", "false")
+    child(doc, "SocialSecurityType3Amount", nil=True)
+    for name in ("SocialSecurityType4", "BenefitType1", "BenefitType2", "BenefitType4", "BenefitType3"):
+        child(doc, name, "false")
+    status = child(doc, "AssessmentOfTaxStatus")
+    child(status, "IsAssessmentOfTaxRegular", "true")
+    for name in ("IsRegularTermination", "IsExtraordinaryTermination", "IsStatusChange",
+                 "IsCompanyTransfer", "IsDebtEnforcement", "IsAfterTermination"):
+        child(status, name, "false")
+    child(doc, "NormRate", nil=True)
+    change = child(doc, "MannerChange")
+    for name in ("IsNormNextYear", "IsNotNormNextYear", "IsPavsalKD"):
+        child(change, name, "false")
+    for name in ("EnclosedAttAjpes", "StatementSendToAjpes", "EnclosedAtt01d"):
+        child(doc, name, "false")
+    child(doc, "EnclosedAtt01n", "true")
+    part = child(doc, "Att01n")
+    # Fixed independent arithmetic for an intentionally fictitious 35,000 EUR
+    # accounting revenue and 900 EUR assessed advances. No statutory rounding.
+    amounts = {"E10": "35000.00", "E30": "0.00", "E90": "0.00", "E130": "35000.00",
+               "E500": "17000.00", "E510": "18000.00", "E630": "18000.00",
+               "E763": "18000.00", "E780": "3600.00", "E810": "3600.00",
+               "E830": "900.00", "E840": "2700.00"}
+    for e in PART_VI:
+        child(part, e, amounts.get(e), nil=e not in amounts)
+    for suffix in "03 04 05 06 07a 08a 08a1 08b 09 10 11 12 13 13a 14a 14b 15".split():
+        child(doc, "EnclosedAtt" + suffix, "false")
+    child(doc, "EnclosedAtt16", "true" if with_annex else "false")
+    if with_annex:
+        annex = child(doc, "Att16")
+        table = child(annex, "Table")
+        row = child(table, "RowData")
+        child(row, "RelatedPersonName", "MYBIZ FICTIONAL COUNTERPARTY")
+        child(row, "TaxNo", "00000000")
+        child(row, "RelationType", "B")
+        child(row, "E10", "100.25")
+        child(annex, "E10RelationTypeASum", "0.00")
+        child(annex, "E10RelationTypeBSum", "100.25")
+        child(annex, "E10RelationTypeCSum", "0.00")
+        child(annex, "E10Sum", "100.25")
+    for suffix in ("ZSRR1", "ZSRR2", "ZDavP4"):
+        child(doc, "EnclosedAtt" + suffix, "false")
+    child(doc, "ProgramSignature", "SYNTHETIC - DO NOT FILE")
+    return env
+
+
+def at(doc, path):
+    return doc.find(path, namespaces={"d": F})
+
+
+def run_checks(schema):
+    test = TestCase()
+    for annex in (False, True):
+        # Parse serialization too, to validate the actual namespace and wire shape.
+        doc = parse_without_doctype(xml.tostring(fixture(annex)), parser())
+        schema.assertValid(doc)
+
+    money = "d:body/d:DDD_DDD/d:Att01n/d:E830"
+    doc = fixture()
+    at(doc, money).text = "900.001"
+    with test.assertRaises(xml.DocumentInvalid):
+        schema.assertValid(doc)
+    at(doc, money).text = "900.010"  # decimal value has only two significant fractional digits
+    schema.assertValid(doc)
+    period = "d:body/d:DDD_DDD/d:PeriodStart"
+    at(doc, period).text = "2026-01-01"
+    with test.assertRaises(xml.DocumentInvalid):
+        schema.assertValid(doc)
+    at(doc, period).text = "2026-01-01T00:00:00"
+
+    at(doc, "d:body/d:DDD_DDD/d:Att16/d:Table/d:RowData/d:RelationType").text = "D"
+    with test.assertRaises(xml.DocumentInvalid):
+        schema.assertValid(doc)
+
+    doc = fixture()
+    at(doc, money).getparent().remove(at(doc, money))
+    with test.assertRaises(xml.DocumentInvalid):
+        schema.assertValid(doc)
+
+    # A passing XSD check cannot attest the reporting year, amounts, or filing.
+    doc = fixture()
+    at(doc, period).text = "2027-01-01T00:00:00"
+    at(doc, "d:body/d:DDD_DDD/d:PeriodEnd").text = "2027-12-31T00:00:00"
+    at(doc, "d:body/d:DDD_DDD/d:Att01n/d:E840").text = "1.00"
+    schema.assertValid(doc)
+
+    with test.assertRaises(ValueError):
+        parse_without_doctype(b'<!DOCTYPE sample><sample/>', parser())
+    with test.assertRaises(OSError):
+        PinnedDependency(b"").resolve("https://example.invalid/unreviewed.xsd", None, None)
+
+
+if __name__ == "__main__":
+    args = argparse.ArgumentParser(description=__doc__)
+    args.add_argument("cache", type=Path, help="directory with the two byte-exact official XSDs")
+    run_checks(schema_from_cache(args.parse_args().cache))
+    print("DDD v11: synthetic structure, negative cases and offline dependency pin passed.")
