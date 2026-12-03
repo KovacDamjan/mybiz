@@ -38,3 +38,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - Annual FURS review can now reconcile selected immutable booked invoices and sourced external changes against the explicitly confirmed accounting revenue. It retains the evidence revision and rejects a repeated invoice in a second reviewed year. No statutory computation or filing is enabled.
 
 - A PostgreSQL 17 backup and isolated restore rehearsal now compares schema, key business records and attachment checksums; corrupted bundles are rejected. The single-stack Synology/Portainer and manual recovery runbooks are prepared. Real NAS recovery and rollout are not yet approved or tested.
+
+- Owner two-step sign-in supports standard TOTP, encrypted enrollment, one-time recovery codes, a limited attempt window and whole-account session revocation. Keep the setup key separately from database backups; the NAS remains untouched.

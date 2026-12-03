@@ -14,6 +14,12 @@ jobs:
         test_issuance: ['true', 'false']
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare disposable second-factor encryption key
+        run: |
+          key="$(openssl rand -base64 32)"
+          echo "::add-mask::$key"
+          printf 'MYBIZ_TOTP_KEY=%s
+' "$key" >> "$GITHUB_ENV"
       - name: Build and start
         run: docker compose up -d --build
         env:
@@ -76,13 +82,6 @@ jobs:
           export MYBIZ_PDF_DB_URL="jdbc:postgresql://$db_host:5432/mybiz"
           export MYBIZ_PDF_DB_PASSWORD="$DB_PASSWORD"
           mvn -B -f backend/pom.xml -Dtest=BookedInvoicePdfTest#rendersTheSamePdfContentAfterBuyerAndSellerProfilesChange test
-      - name: Rehearse a backup and isolated restore
-        if: matrix.test_issuance == 'true'
-        env:
-          DB_PASSWORD: ci-ephemeral-only
-        run: |
-          source_db="$(docker compose ps -q db)"
-          MYBIZ_BACKUP_RELEASE="$GITHUB_SHA" sh scripts/test-backup-restore.sh "$source_db"
       - name: Verify the automatic recurring draft worker
         if: matrix.test_issuance == 'true'
         env:
@@ -98,6 +97,26 @@ jobs:
           docker compose up -d --force-recreate backend frontend
           curl --fail --retry 30 --retry-all-errors --retry-delay 3 http://127.0.0.1:8088/health
           python3 scripts/test-recurring-scheduler.py
+      - name: Verify the owner second factor
+        if: matrix.test_issuance == 'true'
+        env:
+          MYBIZ_OWNER_USERNAME: ci-owner
+          MYBIZ_OWNER_PASSWORD: ci-ephemeral-owner-only
+          MYBIZ_TEST_BROWSER: "true"
+        run: python3 scripts/test-mfa.py
+      - name: Verify protected account state without displaying secrets
+        if: matrix.test_issuance == 'true'
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: |
+          docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select (select count(*) from user_mfa_audit)>=5 and exists(select 1 from user_second_factors where encrypted_secret like 'v1.%' and locked_until is not null) and (select count(*) from user_mfa_recovery_codes)=10" | grep -Fx t
+      - name: Rehearse a backup and isolated restore
+        if: matrix.test_issuance == 'true'
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: |
+          source_db="$(docker compose ps -q db)"
+          MYBIZ_BACKUP_RELEASE="$GITHUB_SHA" sh scripts/test-backup-restore.sh "$source_db"
       - name: Logs
         if: failure()
         run: docker compose logs

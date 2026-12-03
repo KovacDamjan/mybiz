@@ -362,3 +362,13 @@ button.icon-button:disabled{opacity:.42}
 .revenue-items small{color:var(--muted)}
 .revenue-items button{justify-self:start}
 .revenue-total{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}
+
+.mfa-card{max-width:660px}
+.mfa-card>p{margin:8px 0}
+.mfa-card h3{font-size:.98rem}
+.mfa-card .document-fields label{display:grid;gap:4px;color:var(--muted);font-size:.8rem;font-weight:700}
+.mfa-card #mfa-secret,.mfa-codes{font-family:ui-monospace,monospace}
+.mfa-card #mfa-secret{letter-spacing:.08em}
+.mfa-codes{list-style:none;margin:12px 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.mfa-codes li{border:1px solid var(--line);border-radius:8px;background:var(--soft);padding:7px;overflow-wrap:anywhere}
+@media(max-width:500px){.mfa-codes{grid-template-columns:1fr}}

@@ -5,7 +5,7 @@ SET TIME ZONE 'UTC';
 
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM flyway_schema_history WHERE success AND version='20')
+    IF NOT EXISTS (SELECT 1 FROM flyway_schema_history WHERE success AND version='21')
        OR EXISTS (SELECT 1 FROM flyway_schema_history WHERE NOT success) THEN
         RAISE EXCEPTION 'Missing or unsuccessful MyBiz database migration';
     END IF;
@@ -23,6 +23,12 @@ SELECT 'flyway=' || count(*) || ':' ||
     encode(sha256(convert_to(coalesce(string_agg(to_jsonb(f)::text, E'\n' ORDER BY installed_rank), ''), 'UTF8')), 'hex')
     FROM flyway_schema_history f;
 SELECT 'owners=' || count(*) FROM memberships WHERE role='OWNER';
+SELECT 'protected_accounts=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY user_id), ''), 'UTF8')), 'hex')
+    FROM user_second_factors row_data;
+SELECT 'mfa_changes=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY id), ''), 'UTF8')), 'hex')
+    FROM user_mfa_audit row_data;
 SELECT 'official_invoices=' || count(*) || ':' ||
     encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,draft_id), ''), 'UTF8')), 'hex')
     FROM official_invoices row_data;
@@ -48,3 +54,7 @@ SELECT 'expense_files=' || count(*) || ':' ||
 SELECT 'tax_files=' || count(*) || ':' ||
     encode(sha256(convert_to(coalesce(string_agg(sha256, E'\n' ORDER BY organization_id,tax_year,filing_id,slot), ''), 'UTF8')), 'hex')
     FROM tax_filing_archive_files;
+
+SELECT 'recovery_codes=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY user_id,digest), ''), 'UTF8')), 'hex')
+    FROM user_mfa_recovery_codes row_data;

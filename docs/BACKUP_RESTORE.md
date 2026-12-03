@@ -17,7 +17,7 @@ Choose the exact MyBiz DB ID shown in **the intended stack** in Portainer. The s
 - `mybiz.dump.sha256`: checksum of the dump.
 - `metadata.txt`: date in UTC, PostgreSQL major version and an optional `MYBIZ_BACKUP_RELEASE` label. Set this label to the deployed commit or release. It is not a secret.
 
-The backup is readable only by the operator by default, but **not encrypted by these scripts**. Use a protected storage location, an encrypted off-device copy, and a reviewed retention policy. Copy all three files together. SHA-256 detects corruption; it does not authenticate a backup supplied by an untrusted source. Keep the approved configuration, image digests, secrets and TLS recovery materials separately; they are not included. Do not copy real data to GitHub or public storage. Automating rotation/scheduling on the real host is a separate approved deployment step.
+The backup is readable only by the operator by default, but **not encrypted by these scripts**. Use a protected storage location, an encrypted off-device copy, and a reviewed retention policy. Copy all three files together. SHA-256 detects corruption; it does not authenticate a backup supplied by an untrusted source. Keep the approved configuration, image digests, secrets (including the original `MYBIZ_TOTP_KEY` if enabled) and TLS recovery materials separately; they are not included. Do not copy real data to GitHub or public storage. Automating rotation/scheduling on the real host is a separate approved deployment step.
 
 ## Rehearse a restore safely
 
@@ -29,7 +29,7 @@ sh scripts/verify-restore.sh <trusted-backup-directory>
 
 These scripts refuse remote Docker contexts to avoid streaming confidential data off-host. The restore check also refuses a damaged archive before using Docker. It creates its own temporary PostgreSQL 17 container with no network, published ports, host-mounted storage or NAS secrets, restores into its fresh database and then removes it and its temporary volume. It has **no option to restore into an existing database**. Use only a dump you trust: PostgreSQL restores database definitions, not only plain records. Returned summaries include schema history and counters, and the check recomputes the original bytes' SHA-256 for every expense and tax attachment. A live app is not started in the isolated container.
 
-The CI rehearsal takes a backup of the disposable synthetic dataset, compares source and restored schema/ledger summaries, checks nonempty archives and exact attachment digests, and demonstrates that a corrupted archive is rejected. This is evidence for the development setup, not an actual Synology recovery.
+The CI rehearsal takes a backup of the disposable synthetic dataset, compares source and restored schema/ledger summaries, checks nonempty archives, exact attachment digests and intact encrypted owner-factor state, and demonstrates that a corrupted archive is rejected. This is evidence for the development setup, not an actual Synology recovery.
 
 ## Actual recovery or rollback (deliberately not automated)
 

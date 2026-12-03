@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 import {messages,initialLocale,saveLocale,type Locale} from './i18n';
 import {identity,authenticate,logout,type Identity} from './auth';
@@ -12,16 +12,17 @@ import {Assets} from './assets';
 import {Reports} from './reports';
 import {TaxReview} from './tax-review';
 import {TaxCalendar} from './tax-calendar';
+import {AccountSecurity} from './account-security';
 import {Brand,Icon} from './icons';
 import './style.css';
 
 const nav={
- sl:{overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',finance:'Finance',expenses:'Stroški',assets:'Osnovna sredstva',reports:'Letni pregled','tax-review':'FURS','tax-calendar':'Koledar',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Prodaja na enem mestu',intro:'Od prve ponudbe do osnutka računa. Izberi, s čim želiš nadaljevati.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino'},
- en:{overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',contracts:'Contracts',finance:'Finance',expenses:'Expenses',assets:'Fixed assets',reports:'Annual overview','tax-review':'Tax review','tax-calendar':'Calendar',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Sales in one place',intro:'From the first quote to an invoice draft. Choose where to pick up.',sales:'Sales',directory:'Business',skip:'Skip to content'}
+ sl:{overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',finance:'Finance',expenses:'Stroški',assets:'Osnovna sredstva',reports:'Letni pregled','tax-review':'FURS','tax-calendar':'Koledar',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Prodaja na enem mestu',intro:'Od prve ponudbe do osnutka računa. Izberi, s čim želiš nadaljevati.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino','account-security':'Varnost',secondFactor:'Koda iz aplikacije ali obnovitvena koda',secondHelp:'Vnesi svežo kodo ali eno od obnovitvenih kod.'},
+ en:{overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',contracts:'Contracts',finance:'Finance',expenses:'Expenses',assets:'Fixed assets',reports:'Annual overview','tax-review':'Tax review','tax-calendar':'Calendar',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Sales in one place',intro:'From the first quote to an invoice draft. Choose where to pick up.',sales:'Sales',directory:'Business',skip:'Skip to content','account-security':'Security',secondFactor:'Authenticator or recovery code',secondHelp:'Enter a fresh code or one of your recovery codes.'}
 };
-const routes=['overview','quotes','invoice-drafts','credits','contracts','finance','expenses','assets','reports','tax-review','tax-calendar','partners','catalog'] as const;
+const routes=['overview','quotes','invoice-drafts','credits','contracts','finance','expenses','assets','reports','tax-review','tax-calendar','partners','catalog','account-security'] as const;
 type Route=typeof routes[number];
-const routeIcon={overview:'overview',quotes:'quote','invoice-drafts':'invoice',credits:'credit',contracts:'contract',finance:'finance',expenses:'expense',assets:'asset',reports:'report','tax-review':'tax','tax-calendar':'calendar',partners:'people',catalog:'catalog'} as const;
+const routeIcon={overview:'overview',quotes:'quote','invoice-drafts':'invoice',credits:'credit',contracts:'contract',finance:'finance',expenses:'expense',assets:'asset',reports:'report','tax-review':'tax','tax-calendar':'calendar',partners:'people',catalog:'catalog','account-security':'security'} as const;
 function readRoute():Route{
  const hash=window.location.hash.slice(1).split('/')[0];
  return routes.find(x=>x===hash)??'overview';
@@ -34,6 +35,8 @@ function App(){
  const [route,setRoute]=useState<Route>(readRoute);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const [username,setUsername]=useState(''),[password,setPassword]=useState('');
+ const [secondNeeded,setSecondNeeded]=useState(false),[secondFactor,setSecondFactor]=useState('');
+ const secondRef=useRef<HTMLInputElement>(null);
  const t=messages[locale],n=nav[locale];
  const org=user?.organizations.find(o=>o.id===selectedOrg)??user?.organizations[0];
  useEffect(()=>{document.documentElement.lang=locale;saveLocale(locale)},[locale]);
@@ -46,7 +49,15 @@ function App(){
   window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);
  },[]);
  useEffect(()=>{let active=true;identity().then(v=>{if(active)setUser(v)}).catch(()=>{if(active)setError(true)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
- async function signIn(e:FormEvent){e.preventDefault();setBusy(true);setError(false);try{setUser(await authenticate(username,password))}catch{setError(true)}finally{setPassword('');setBusy(false)}}
+ async function signIn(e:FormEvent){
+  e.preventDefault();setBusy(true);setError(false);
+  try{setUser(await authenticate(username,password,secondFactor));setPassword('');setSecondNeeded(false)}
+  catch(e){
+   if((e as Error).message==='second-factor-required'){setSecondNeeded(true);requestAnimationFrame(()=>secondRef.current?.focus())}
+   else{setError(true);if(!secondNeeded)setPassword('')}
+  }finally{setSecondFactor('');setBusy(false)}
+ }
+ function reauthenticate(){setUser(null);setPassword('');setSecondNeeded(false);setError(false)}
  async function signOut(){setBusy(true);setError(false);try{await logout();setUser(null)}catch{setError(true)}finally{setBusy(false)}}
  const language=<select id="locale" aria-label={t.language} value={locale} onChange={e=>setLocale(e.target.value==='en'?'en':'sl')}><option value="sl">Slovenščina</option><option value="en">English</option></select>;
  return <div className={user?'layout':'auth-shell'}>
@@ -54,7 +65,7 @@ function App(){
   {user&&<aside className="sidebar">
    <a className="brand-link" href="#overview" aria-label="MyBiz"><Brand/></a>
    <div className="workspace-id"><span className="org-icon"><Icon name="brief" size={17}/></span><div><span className="eyebrow">{n.workspace}</span><strong>{org?.legal_name??'MyBiz'}</strong></div></div>
-   <nav aria-label={n.workspace}>{routes.filter(item=>item==='overview'||org).map(item=><a key={item} href={'#'+item} aria-current={route===item?'page':undefined}><Icon name={routeIcon[item]}/>{n[item]}</a>)}</nav>
+   <nav aria-label={n.workspace}>{routes.filter(item=>item==='overview'||item==='account-security'||org).map(item=><a key={item} href={'#'+item} aria-current={route===item?'page':undefined}><Icon name={routeIcon[item]}/>{n[item]}</a>)}</nav>
    <div className="sidebar-footer"><span className="environment-tag"><span/>{n.demo}</span><button className="logout" type="button" aria-label={t.logout} disabled={busy} onClick={signOut}><Icon name="exit" size={17}/><span>{t.logout}</span></button></div>
   </aside>}
   <main id="main-content" className={user?'main-shell':'auth-main'} tabIndex={-1}>
@@ -66,6 +77,8 @@ function App(){
      {org?<><div className="start-grid">{(['quotes','invoice-drafts','credits','contracts','finance','expenses','assets','reports','tax-review','tax-calendar','partners','catalog'] as const).map(item=><a href={'#'+item} key={item}><span className="start-icon"><Icon name={routeIcon[item]} size={23}/></span><strong>{n[item]}</strong><Icon name="arrow"/></a>)}</div>
       {user.organizations.length>1&&<label className="org-switcher">{t.organizations}<select value={org.id} onChange={e=>setSelectedOrg(e.target.value)}>{user.organizations.map(o=><option key={o.id} value={o.id}>{o.legal_name}</option>)}</select></label>}</>:<p>{t.noOrganizations}</p>}
     </div>
+    <div hidden={route!=='account-security'}><AccountSecurity key={user.username} locale={locale}
+     active={route==='account-security'} onReauthenticate={reauthenticate}/></div>
     {org&&<>
      <div hidden={route!=='catalog'}><Catalog key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='partners'}><Partners key={'partners-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
@@ -80,7 +93,10 @@ function App(){
      <div hidden={route!=='credits'}><Credits key={'credits-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='invoice-drafts'}><Invoices key={'invoices-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
     </>}
-   </div>:<section className="auth-card"><span className="eyebrow">MYBIZ</span><h1>{t.login}</h1><form onSubmit={signIn} className="login-form"><label htmlFor="username">{t.username}</label><input id="username" autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)}/><label htmlFor="password">{t.password}</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/><button disabled={busy}>{t.login}<Icon name="arrow" size={17}/></button></form></section>}
+   </div>:<section className="auth-card"><span className="eyebrow">MYBIZ</span><h1>{t.login}</h1><form onSubmit={signIn} className="login-form"><label htmlFor="username">{t.username}</label><input id="username" autoComplete="username" required value={username} onChange={e=>{setUsername(e.target.value);setSecondNeeded(false);setSecondFactor('')}}/><label htmlFor="password">{t.password}</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/>{secondNeeded&&<><label htmlFor="second-factor">{n.secondFactor}</label><input id="second-factor" ref={secondRef}
+    autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={24} required value={secondFactor}
+    onChange={e=>setSecondFactor(e.target.value)}/><small>{n.secondHelp}</small></>}
+    <button disabled={busy}>{t.login}<Icon name="arrow" size={17}/></button></form></section>}
   </main>
  </div>;
 }
