@@ -3,6 +3,13 @@ on:
   pull_request:
   push:
     branches: [develop]
+  workflow_dispatch:
+    inputs:
+      retain_portainer_rehearsal:
+        description: Retain the private rehearsal bundle after successful verification
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 jobs:
@@ -151,7 +158,7 @@ jobs:
           sh scripts/package-portainer.sh "$GITHUB_SHA" "$RUNNER_TEMP/mybiz-portainer" "${images[@]}"
           sh scripts/rehearse-portainer-package.sh "$RUNNER_TEMP/mybiz-portainer"
       - name: Retain the private rehearsal artifact
-        if: ${{ !cancelled() && steps.nas_package.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.retain_portainer_rehearsal && steps.nas_package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: mybiz-portainer-rehearsal-${{ github.sha }}
