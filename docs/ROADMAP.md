@@ -78,3 +78,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   status, document numbers, notes or a previously completed service date.
 - Verified the official 2026 DDD-DDD v11 wire shape and its pinned EDP dependency offline using invented data with no submit capability. The local form-to-XSD crosswalk and negative cases are in [annual FURS reporting](ANNUAL_FURS.md). Effective-year business rules, rounding, official import and output stay gated.
 - The disposable credit/receipt rehearsal now verifies both real PostgreSQL lock orders: a receipt invalidates the shown credit review, or a credit reduces the waiting receipt allocation cap. Existing cash and original snapshots remain immutable. No application write path changed.
+
+- The test-only [bilingual credit PDF](CREDIT_NOTE_DRAFTS.md#credit-note-pdf-rehearsal) ties a synthetic correction to immutable booked data, rejects mismatches and shows the original reference on every page. Real credit document and posting are still disabled.

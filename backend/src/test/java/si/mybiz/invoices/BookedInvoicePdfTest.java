@@ -365,6 +365,23 @@ class BookedInvoicePdfTest {
                 db.update("update business_partners set name='Novo ime kupca',address='Novi naslov' where id=?",buyer);
                 db.update("update organizations set legal_name='Novo ime izdajatelja',document_logo_digest=null where id=?",org);
                 var after=enabled.renderSample(owner,org,draft,true);
+                var frozenInvoice=db.queryForObject("""
+                    select issue_year,sequence_number,issued_on,vat_attestation_id,snapshot::text
+                    from official_invoices where (organization_id,draft_id)=(?,?)
+                    """,(rs,row)->new InvoicePdfRenderer.BookedData(rs.getInt(1),rs.getLong(2),
+                        rs.getObject(3,LocalDate.class),rs.getLong(4),rs.getString(5)),org,draft);
+                assertNotNull(frozenInvoice);
+                var sampleRef="SAMPLE-"+today.getYear()+"-"+number;
+                var credit=new CreditNoteSamplePdf.Capture(org,draft,sampleRef,
+                    CreditNoteSamplePdf.fingerprint(frozenInvoice.snapshot()),today,"Preskus zaklenjenega računa",1,
+                    java.util.List.of(new CreditNoteSamplePdf.Change(0,new java.math.BigDecimal("0.50"),
+                        java.math.BigDecimal.ZERO,new java.math.BigDecimal("5.00"))),new java.math.BigDecimal("5.00"));
+                try(var creditPdf=Loader.loadPDF(CreditNoteSamplePdf.render(org,draft,frozenInvoice,credit,true))){
+                    var creditText=new PDFTextStripper().getText(creditPdf);
+                    assertTrue(creditText.contains(sampleRef)&&creditText.contains("Zaklenjeni izdajatelj")
+                        &&creditText.contains("Zaklenjeni kupec Šumnik")&&creditText.contains("Skupaj zmanjšanje: 5,00 EUR"));
+                    assertFalse(creditText.contains("Novo ime"));
+                }
                 var retry=archive.archivePair(owner,org,draft);
                 for(int index=0;index<originals.size();index++){
                     assertEquals(originals.get(index).sha256(),retry.get(index).sha256());

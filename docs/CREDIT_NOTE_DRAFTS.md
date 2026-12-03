@@ -83,3 +83,30 @@ presentation, integrate with the real immutable invoice and payments
 ledger, verify refund and reconciliation behavior, and define the
 applicable audit trail and approval. The prototype is not a migration or
 a setting that can turn on real posting.
+
+## Credit-note PDF rehearsal
+
+The bilingual PDF fixture lives in the backend **test sources**, not the running
+application. Each page contains the synthetic credit identifier, the original
+invoice identifier and date, plus an explicit invalid-document warning. It lists
+the seller and buyer from the immutable booked invoice, reason, changed lines,
+quantities, the reduction per line, and the total. It has no payment instructions,
+QR, issue number, actual refund or delivery. The sample identifiers cannot be
+promoted to official numbering.
+
+Before rendering, the fixture checks the organization, source, original reference
+and original snapshot digest against the captured correction. It verifies the
+original invoice's totals and requires that each captured amount agree with the
+original net allocation and the quantity already credited. The holdback test is
+cent-sensitive: after the first half of a 1.55 EUR line was credited for 0.78 EUR,
+the second half must show 0.77 EUR. A separate disposable-PostgreSQL test renders
+against a booked snapshot after changing the current customer and seller profiles,
+and the document still shows the captured names. No live posting path is called.
+
+The explicit original reference and changed details follow the document-design
+requirements in [ZDDV-1, Articles 81 and 83](https://pisrs.si/Pis.web/pregledPredpisa?id=ZAKO4701).
+This rehearsal does **not** establish compliance or the applicable legal issue
+date, numbering, retention or VAT treatment of real credit notes. Before
+activating, bind the actual credit ledger and original together in the same
+transaction, confirm the applicable rules and accounting impact, and verify
+archival and restore of both exact issued copies.
