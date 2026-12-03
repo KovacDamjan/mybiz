@@ -515,6 +515,10 @@ if cfg["testIssuance"]:
     local_pdf = req(snapshot_path + "/pdf?locale=sl")
     english_pdf = req(snapshot_path + "/pdf?locale=en")
     assert local_pdf != english_pdf
+    if os.environ.get("MYBIZ_SMTP_REHEARSAL") == "true":
+        from smtp_rehearsal import verify_invoice_mail_rehearsal
+        verify_invoice_mail_rehearsal(local_pdf,first+"-sl.pdf",english_pdf,first+"-en.pdf")
+
     from delivery_smoke import verify_delivery
     verify_delivery(req,api,other_org,draft_id,snapshot["issuedOn"])
     assert req(snapshot_path)==snapshot

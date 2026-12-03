@@ -54,3 +54,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - Partners now expose [linked invoices, quotes, contracts, payments and supplier invoices](PARTNER_RECORDS.md). The panel retains archive and TEST distinctions and does not issue, send or pay anything.
 
 - TEST invoices support an [append-only manual delivery record](INVOICE_DELIVERY.md), including acknowledged receipt and a reasoned correction. Booked rehearsal is separately gated; no messages are sent.
+
+- The [SMTP rehearsal](SMTP_REHEARSAL.md) verifies the authenticated TEST PDF as an exact bilingual attachment in an in-memory loopback sink. Rejection and ambiguous timeout do not trigger retries. No mail client or send path is enabled in the application.
