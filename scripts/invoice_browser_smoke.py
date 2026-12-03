@@ -120,6 +120,37 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 eventually(lambda: js("return document.querySelector('#document-branding h1').textContent==='Videz dokumentov';"))
                 call("POST", root + "/goog/cdp/execute", {"cmd":"Emulation.clearDeviceMetricsOverride", "params":{}})
             print("Browser branding passed: file upload, preview, removal and bilingual 390px layout")
+            click("nav a[href='#company-profile']")
+            eventually(lambda: js("""const input=document.querySelector('#company-legalName');
+                return !!input && input.getClientRects().length>0 && input.value.length>0;"""))
+            original_name=js("return document.querySelector('#company-legalName').value;")
+            original_iban=js("return document.querySelector('#company-iban').value;")
+            assert original_iban=="SI56191000000123438"
+            def replace_text(selector,value):
+                call("POST",find(selector)+"/clear",{})
+                type_text(selector,value)
+            replace_text("#company-iban","SI00123")
+            eventually(lambda: js("return document.querySelector('#company-iban').getAttribute('aria-invalid')==='true';"))
+            assert js("return document.querySelector('#company-profile button[type=submit]').disabled;")
+            replace_text("#company-iban","si56 1910 0000 0123 438")
+            replace_text("#company-legalName","Synthetic Company profile UI")
+            click("#company-profile button[type=submit]")
+            eventually(lambda: js("return document.querySelector('#company-profile [role=status]')?.textContent.includes('so shranjeni');"))
+            assert js("return document.querySelector('.workspace-id strong').textContent==='Synthetic Company profile UI';")
+            assert js("return document.querySelector('#company-iban').value==='SI56191000000123438';")
+            call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride","params":{
+                "width":390,"height":844,"deviceScaleFactor":2,"mobile":True,
+            }})
+            click("#locale option[value=en]")
+            eventually(lambda: js("return document.querySelector('#company-profile-title').textContent==='Company details';"))
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+            replace_text("#company-legalName",original_name)
+            click("#company-profile button[type=submit]")
+            eventually(lambda: js("return document.querySelector('#company-profile [role=status]')?.textContent.includes('Company details saved');"))
+            click("#locale option[value=sl]")
+            eventually(lambda: js("return document.querySelector('#company-profile-title').textContent==='Podatki podjetja';"))
+            call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
+            print("Browser company details passed: IBAN check, normalized save, refreshed name and bilingual 390px layout")
             click("nav a[href='#invoice-drafts']")
             eventually(lambda: js("return document.querySelector('#invoice-drafts').closest('[hidden]')===null;"))
             click(f"#invoice-drafts button[data-document-id='{draft_id}']")
@@ -372,7 +403,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser expenses passed: create category and expense, upload and download, search and archive, Slovenian and English on a 390px viewport")
             click("nav a[href='#assets']")
-            eventually(lambda: js("return document.querySelector('#asset-heading').innerText==='Osnovna sredstva';"))
+            eventually(lambda: js("return document.querySelector('#assets')?.closest('[hidden]')===null && document.querySelector('#asset-heading').innerText==='Osnovna sredstva';"))
             click("#locale option[value='en']")
             eventually(lambda: js("return document.querySelector('#asset-heading').innerText==='Fixed assets';"))
             click("//section[@id='assets']/header/button[normalize-space(.)='New asset']", "xpath")
@@ -401,7 +432,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#asset-status option[value=DISPOSED]")
             eventually(lambda: js("return document.querySelector('#assets .expense-list .document-row')?.innerText.includes('Browser studio display');"))
             click("#locale option[value='sl']")
-            eventually(lambda: js("return document.querySelector('#asset-heading').innerText==='Osnovna sredstva';"))
+            eventually(lambda: js("return document.querySelector('#assets')?.closest('[hidden]')===null && document.querySelector('#asset-heading').innerText==='Osnovna sredstva';"))
             assert js("return document.querySelector('#assets .expense-total')?.textContent==='140,00 €';")
             assert js("return document.querySelectorAll('#assets .asset-movements li').length===3;")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
@@ -594,7 +625,19 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
 
             def link_record(kind,item,route):
                 click(f"#partner-activity-kind option[value={kind}]")
-                click(f"#partner-activity [data-partner-record='{linked[item]}'] a")
+                selector=f"#partner-activity [data-partner-record='{linked[item]}'] a"
+                for browser_page in range(10):
+                    eventually(lambda: js("return document.querySelector('#partner-activity').getAttribute('aria-busy')==='false';"))
+                    if js("return !!document.querySelector("+json.dumps(selector)+");"):
+                        click(selector)
+                        break
+                    next_label="Naslednja stran"
+                    assert js("""return [...document.querySelectorAll('#partner-activity button')]
+                        .some(b=>b.textContent.trim()==='Naslednja stran'&&!b.disabled);"""),(kind,item,browser_page)
+                    click(f"//section[@id='partner-activity']//button[normalize-space(.)='{next_label}']","xpath")
+                    eventually(lambda: js(f"return document.querySelector('#partner-activity .catalog-tabs span')?.textContent==='Stran {browser_page+2}';"))
+                else:
+                    raise AssertionError(f"Linked record {item} wasn't found within the pagination limit")
                 eventually(lambda: js("return location.hash==="+json.dumps("#"+route+"/"+linked[item])+";"))
 
             partner_records("buyer")

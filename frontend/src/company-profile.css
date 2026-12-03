@@ -1,0 +1,10 @@
+.company-profile-form{display:grid;gap:14px;max-width:740px}
+.company-profile-form fieldset{margin:0;min-width:0}
+.company-profile-form .paper-heading h2{margin-bottom:10px}
+.company-profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.company-profile-grid label{display:grid;gap:5px;min-width:0}
+.company-profile-grid input{width:100%;min-width:0;box-sizing:border-box}
+.company-profile-wide{grid-column:1/-1}
+.company-profile-error{color:#982b35}
+.company-profile-form>button{justify-self:start}
+@media(max-width:550px){.company-profile-grid{grid-template-columns:minmax(0,1fr)}}

@@ -168,7 +168,20 @@ old_company=req(api)
 company_keys={"legalName":"legal_name","address":"address","postalCode":"postal_code","city":"city",
               "taxNumber":"tax_number","registrationNumber":"registration_number","iban":"iban"}
 restore_company={field:old_company[column] for field,column in company_keys.items()}
-req(api, 200, "PUT", {**restore_company,"legalName":"Changed quote supplier"}, csrf=True)
+def company_tag():
+    with http.open(base+api,timeout=10) as response:
+        assert "no-store" in response.headers["Cache-Control"]
+        tag=response.headers["ETag"]
+        assert len(tag)==66 and tag[0]==tag[-1]=='"'
+        return tag
+prior_tag=company_tag()
+req(api, 200, "PUT", {**restore_company,"legalName":"Changed quote supplier"}, csrf=True, extra_headers={"If-Match":prior_tag})
+current_tag=company_tag()
+assert prior_tag!=current_tag
+req(api, 412, "PUT", restore_company, csrf=True, extra_headers={"If-Match":prior_tag})
+assert req(api)["legal_name"]=="Changed quote supplier"
+req(api, 400, "PUT", restore_company, csrf=True, extra_headers={"If-Match":"*"})
+req(f"/api/v1/organizations/{other_org}",403,"PUT",restore_company,csrf=True,extra_headers={"If-Match":current_tag})
 new_quote_pdf = req(pdf_path)
 if shutil.which("pdftotext"):
     def pdf_text(blob):

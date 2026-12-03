@@ -63,3 +63,14 @@ The service date and notes are blank so earlier period details or payment
 instructions are not carried forward. If the original customer is no longer
 eligible or active, choose a customer manually. Nothing is stored until you
 save the new draft.
+
+### Seller information
+
+Use **Podatki podjetja / Company details** to maintain the seller's legal name,
+street address, place, postal code, tax and registration numbers, and business
+IBAN. You can save the available fields before registration; the invoice
+readiness check will still report missing seller fields. The editor validates
+Slovenian postal and tax formats and the IBAN checksum and strips spaces from a
+valid IBAN. It will not overwrite a newer company edit from another session.
+Already saved quote versions and previously issued snapshots keep their
+captured seller and payment details.

@@ -37,7 +37,7 @@ export function PartnerActivity({url,partner,locale,onClose}:{url:string;partner
  },[url,partner.id,key,kind,page]);
  const dates=new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{timeZone:'UTC',dateStyle:'medium'});
  const pageResult=result?.key===key?result.value:null;
- return <section id="partner-activity" className="paper-card" aria-labelledby="partner-activity-heading">
+ return <section id="partner-activity" className="paper-card" aria-labelledby="partner-activity-heading" aria-busy={!pageResult&&failed!==key}>
   <header className="paper-heading"><div><p>{partner.name}</p><h2 id="partner-activity-heading" ref={header} tabIndex={-1}>{t.title}</h2></div>
    <button type="button" className="secondary-button" onClick={onClose}>{t.close}</button></header>
   <div className="catalog-toolbar"><label>{t.choose}<select id="partner-activity-kind" value={kind} onChange={e=>{

@@ -28,12 +28,30 @@ public class CatalogController {
   return s;
  }
  private void found(int count){if(count!=1)throw new ResponseStatusException(HttpStatus.NOT_FOUND);}
- @GetMapping public Map<String,Object> company(Principal p,@PathVariable UUID org){
-  access.require(p,org,false);return db.queryForMap("select id,legal_name,address,postal_code,city,tax_number,registration_number,iban from organizations where id=?",org);
+ private static final String COMPANY_FINGERPRINT="""
+  encode(sha256(convert_to(jsonb_build_array(id,legal_name,address,postal_code,city,tax_number,registration_number,iban)::text,'UTF8')),'hex')
+  """;
+ @GetMapping public ResponseEntity<Map<String,Object>> company(Principal p,@PathVariable UUID org){
+  access.require(p,org,false);
+  var data=db.queryForMap("select id,legal_name,address,postal_code,city,tax_number,registration_number,iban,"
+    +COMPANY_FINGERPRINT+" as profile_fingerprint from organizations where id=?",org);
+  var fingerprint=(String)data.remove("profile_fingerprint");
+  return ResponseEntity.ok().eTag(fingerprint).cacheControl(CacheControl.noStore()).body(data);
  }
- @PutMapping public void company(Principal p,@PathVariable UUID org,@RequestBody Company c){
+ @PutMapping public void company(Principal p,@PathVariable UUID org,@RequestBody Company c,
+      @RequestHeader(name="If-Match",required=false) String ifMatch){
   access.require(p,org,true);
-  found(db.update("update organizations set legal_name=?,address=?,postal_code=?,city=?,tax_number=?,registration_number=?,iban=? where id=?",value(c.legalName(),255,true),value(c.address(),255,false),value(c.postalCode(),20,false),value(c.city(),100,false),value(c.taxNumber(),30,false),value(c.registrationNumber(),30,false),value(c.iban(),34,false),org));
+  String expected="";
+  if(ifMatch!=null){
+   if(!ifMatch.matches("\"[0-9a-f]{64}\""))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid organization profile revision");
+   expected=ifMatch.substring(1,65);
+  }
+  int changed=db.update("update organizations set legal_name=?,address=?,postal_code=?,city=?,tax_number=?,registration_number=?,iban=? "
+      +"where id=? and (?='' or "+COMPANY_FINGERPRINT+"=?)",
+    value(c.legalName(),255,true),value(c.address(),255,false),value(c.postalCode(),20,false),value(c.city(),100,false),
+    value(c.taxNumber(),30,false),value(c.registrationNumber(),30,false),value(c.iban(),34,false),org,expected,expected);
+  if(ifMatch!=null&&changed!=1)throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED,"Organization profile changed");
+  found(changed);
  }
  @GetMapping("/categories") public List<Map<String,Object>> categories(Principal p,@PathVariable UUID org){
   access.require(p,org,false);return db.queryForList("select id,name,active from service_categories where organization_id=? order by name",org);
