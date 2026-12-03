@@ -42,3 +42,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - Owner two-step sign-in supports standard TOTP, encrypted enrollment, one-time recovery codes, a limited attempt window and whole-account session revocation. Keep the setup key separately from database backups; the NAS remains untouched.
 
 - Sign-in limits now cover the first factor as well as TOTP, with finite process-local state, fixed cooldown and recovery. HTTPS secure-cookie handling was exercised with a local synthetic TLS endpoint; production DSM proxy verification remains a post-install owner check.
+
+- UPN QR now has an [internal encoder and vector PDF proof](UPN_QR.md), with exact byte, checksum, invalid-input and PDF decoding tests. Booking integration, final invoice placement and bank-reader acceptance are still required; no payment code appears on downloadable documents.
