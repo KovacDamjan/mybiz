@@ -55,6 +55,29 @@ reduce the net amount owed in the projection. Existing received money
 does not change: a possible overpayment is shown separately, never
 treated as a refund or used to change allocations.
 
+### Concurrent receipt-ledger rehearsal
+
+The disposable fixture now reads already-received cash from separate,
+append-only synthetic allocations, not a balance stored on the invoice.
+Both rehearsal writers use the same tenant-row-first order as the
+application's receipt writer, followed by the original-invoice row. The
+figure is recomputed after the shared lock, without assuming that a review
+shown before waiting is still current.
+
+- A receipt recorded first makes a waiting credit review stale. With a new
+  review, an amount already received above the revised invoice total stays
+  visible as a possible overpayment, not a refund.
+- A credit posted first lowers the available allocation limit. The waiting
+  allocation above the new limit is rejected; the exact remainder is accepted.
+- Exact retries return the earlier result even if the balance has since
+  changed. Different data under the same key is rejected; historical rows are
+  not rewritten.
+
+These PostgreSQL lock-wait tests run only in the synthetic scratch schema.
+The application receipt endpoint and its real ledger are unchanged. Multi-
+invoice allocations, reversal of receipt evidence and explicit refunds still
+need integrated verification before activation.
+
 Before live issuance: validate the supported document and legal
 presentation, integrate with the real immutable invoice and payments
 ledger, verify refund and reconciliation behavior, and define the

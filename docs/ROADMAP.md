@@ -77,3 +77,4 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   or TEST invoice. It requires a deliberate save and never copies issue
   status, document numbers, notes or a previously completed service date.
 - Verified the official 2026 DDD-DDD v11 wire shape and its pinned EDP dependency offline using invented data with no submit capability. The local form-to-XSD crosswalk and negative cases are in [annual FURS reporting](ANNUAL_FURS.md). Effective-year business rules, rounding, official import and output stay gated.
+- The disposable credit/receipt rehearsal now verifies both real PostgreSQL lock orders: a receipt invalidates the shown credit review, or a credit reduces the waiting receipt allocation cap. Existing cash and original snapshots remain immutable. No application write path changed.

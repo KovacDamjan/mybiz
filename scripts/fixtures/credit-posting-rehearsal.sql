@@ -11,15 +11,23 @@ $guard$;
 CREATE SCHEMA credit_rehearsal;
 SET search_path=credit_rehearsal,pg_catalog;
 
+CREATE TABLE organizations (id uuid PRIMARY KEY);
 CREATE TABLE owners (
-    org uuid NOT NULL, actor uuid NOT NULL, PRIMARY KEY(org,actor)
+    org uuid NOT NULL REFERENCES organizations(id), actor uuid NOT NULL, PRIMARY KEY(org,actor)
 );
 CREATE TABLE invoices (
     org uuid NOT NULL, id uuid NOT NULL, reference text NOT NULL,
     amount numeric(24,2) NOT NULL CHECK(amount>0),
-    cash_allocated numeric(24,2) NOT NULL CHECK(cash_allocated BETWEEN 0 AND amount),
     PRIMARY KEY(org,id)
 );
+-- Immutable postings of synthetic, already received funds; never moves money.
+CREATE TABLE receipt_allocations (
+    org uuid NOT NULL, request uuid NOT NULL, source uuid NOT NULL, actor uuid NOT NULL,
+    amount numeric(24,2) NOT NULL CHECK(amount>0),
+    PRIMARY KEY(org,request), FOREIGN KEY(org,source) REFERENCES invoices(org,id)
+);
+CREATE INDEX receipt_source ON receipt_allocations(org,source);
+
 CREATE TABLE invoice_lines (
     org uuid NOT NULL, source uuid NOT NULL, position integer NOT NULL CHECK(position>=0),
     quantity numeric(16,4) NOT NULL CHECK(quantity>0), net numeric(24,2) NOT NULL CHECK(net>=0),
@@ -44,11 +52,68 @@ CREATE TABLE posted (
 CREATE INDEX posted_history ON posted(org,source);
 CREATE FUNCTION locked_snapshot() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-    RAISE EXCEPTION 'Rehearsed posting snapshots are append-only' USING ERRCODE='23514';
+    RAISE EXCEPTION 'Rehearsed ledger records are append-only' USING ERRCODE='23514';
 END;
 $$;
 CREATE TRIGGER posted_immutable BEFORE UPDATE OR DELETE ON posted FOR EACH ROW EXECUTE FUNCTION locked_snapshot();
 CREATE TRIGGER posted_not_truncatable BEFORE TRUNCATE ON posted FOR EACH STATEMENT EXECUTE FUNCTION locked_snapshot();
+
+CREATE TRIGGER allocations_immutable BEFORE UPDATE OR DELETE ON receipt_allocations
+    FOR EACH ROW EXECUTE FUNCTION locked_snapshot();
+CREATE TRIGGER allocations_not_truncatable BEFORE TRUNCATE ON receipt_allocations
+    FOR EACH STATEMENT EXECUTE FUNCTION locked_snapshot();
+
+CREATE FUNCTION lock_rehearsal_organization(p_org uuid,p_actor uuid) RETURNS void
+LANGUAGE plpgsql VOLATILE SET search_path=credit_rehearsal,pg_catalog AS $$
+BEGIN
+    IF current_database()<>'mybiz_credit_rehearsal'
+        OR current_setting('transaction_isolation')<>'read committed' THEN
+        RAISE EXCEPTION 'Disposable rehearsal and read committed transactions only' USING ERRCODE='55000';
+    END IF;
+    PERFORM 1 FROM owners m WHERE (m.org,m.actor)=(p_org,p_actor) FOR SHARE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Owner required' USING ERRCODE='42501'; END IF;
+    -- Match application's receipt writer: tenant lock before reading allocations.
+    PERFORM 1 FROM organizations o WHERE o.id=p_org FOR NO KEY UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Organization unavailable' USING ERRCODE='P0002'; END IF;
+END;
+$$;
+
+CREATE FUNCTION allocated_cash(p_org uuid,p_source uuid) RETURNS numeric
+LANGUAGE sql STABLE SET search_path=credit_rehearsal,pg_catalog AS $$
+    SELECT coalesce(sum(amount),0.00) FROM receipt_allocations a WHERE (a.org,a.source)=(p_org,p_source);
+$$;
+
+CREATE FUNCTION rehearse_allocate(p_org uuid,p_source uuid,p_actor uuid,p_request uuid,p_amount numeric)
+RETURNS numeric LANGUAGE plpgsql VOLATILE SET search_path=credit_rehearsal,pg_catalog AS $$
+DECLARE
+    inv invoices%ROWTYPE;
+    old receipt_allocations%ROWTYPE;
+    room numeric;
+BEGIN
+    IF p_request IS NULL OR p_amount IS NULL OR p_amount<=0 OR p_amount>=1e22
+        OR scale(p_amount)>2 OR p_amount::text IN ('NaN','Infinity','-Infinity') THEN
+        RAISE EXCEPTION 'Positive cent allocation and request key required' USING ERRCODE='22023';
+    END IF;
+    PERFORM lock_rehearsal_organization(p_org,p_actor);
+    SELECT i.* INTO inv FROM invoices i WHERE (i.org,i.id)=(p_org,p_source) FOR NO KEY UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Source unavailable' USING ERRCODE='P0002'; END IF;
+    SELECT a.* INTO old FROM receipt_allocations a WHERE (a.org,a.request)=(p_org,p_request);
+    IF FOUND THEN
+        IF (old.source,old.actor,old.amount) IS DISTINCT FROM (p_source,p_actor,p_amount) THEN
+            RAISE EXCEPTION 'Request key belongs to a different receipt allocation' USING ERRCODE='23505';
+        END IF;
+        RETURN old.amount;
+    END IF;
+    SELECT inv.amount-coalesce(sum(p.amount),0)-allocated_cash(p_org,p_source) INTO room
+        FROM posted p WHERE (p.org,p.source)=(p_org,p_source);
+    IF p_amount>greatest(room,0) THEN
+        RAISE EXCEPTION 'Amount exceeds net receivable' USING ERRCODE='23514';
+    END IF;
+    INSERT INTO receipt_allocations(org,request,source,actor,amount)
+        VALUES(p_org,p_request,p_source,p_actor,p_amount);
+    RETURN p_amount;
+END;
+$$;
 
 CREATE FUNCTION fingerprint(value jsonb) RETURNS text LANGUAGE sql IMMUTABLE STRICT
 SET search_path=credit_rehearsal,pg_catalog AS $$
@@ -69,6 +134,7 @@ DECLARE
     marginal numeric;
     credit_total numeric := 0;
     net_remaining numeric;
+    cash numeric;
     changes jsonb := '[]'::jsonb;
 BEGIN
     SELECT i.* INTO inv FROM invoices i WHERE (i.org,i.id)=(p_org,p_source);
@@ -107,11 +173,12 @@ BEGIN
         RAISE EXCEPTION 'Credit amount must be positive and within remaining original value' USING ERRCODE='23514';
     END IF;
     net_remaining:=inv.amount-prior_total-credit_total;
+    cash:=allocated_cash(p_org,p_source);
     RETURN jsonb_build_object('mode','REHEARSAL','organization',p_org,'source',p_source,'sourceReference',inv.reference,
         'draft',p_draft,'version',p_version,'reason',selection.reason,'lines',changes,
         'priorCredits',round(prior_total,2),'creditTotal',round(credit_total,2),'netInvoice',round(net_remaining,2),
-        'cashAllocated',inv.cash_allocated,'openReceivable',greatest(net_remaining-inv.cash_allocated,0.00),
-        'potentialOverpayment',greatest(inv.cash_allocated-net_remaining,0.00));
+        'cashAllocated',cash,'openReceivable',greatest(net_remaining-cash,0.00),
+        'potentialOverpayment',greatest(cash-net_remaining,0.00));
 END;
 $$;
 
@@ -121,15 +188,10 @@ DECLARE
     old posted%ROWTYPE;
     projected jsonb;
 BEGIN
-    IF current_database()<>'mybiz_credit_rehearsal'
-        OR current_setting('transaction_isolation')<>'read committed' THEN
-        RAISE EXCEPTION 'Disposable rehearsal and read committed transactions only' USING ERRCODE='55000';
-    END IF;
     IF p_request IS NULL OR p_review IS NULL OR p_review !~ '^[0-9a-f]{64}$' THEN
         RAISE EXCEPTION 'Explicit review required' USING ERRCODE='22023';
     END IF;
-    PERFORM 1 FROM owners m WHERE (m.org,m.actor)=(p_org,p_actor) FOR SHARE;
-    IF NOT FOUND THEN RAISE EXCEPTION 'Owner required' USING ERRCODE='42501'; END IF;
+    PERFORM lock_rehearsal_organization(p_org,p_actor);
     -- All postings on one original are serialized, regardless of which draft they use.
     PERFORM 1 FROM invoices i WHERE (i.org,i.id)=(p_org,p_source) FOR NO KEY UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Source unavailable' USING ERRCODE='P0002'; END IF;

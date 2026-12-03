@@ -34,7 +34,8 @@ def uuid(number):
 
 
 ORG, OTHER, OWNER, STRANGER = map(uuid, (1, 2, 3, 4))
-SOURCE, OTHER_SOURCE, CENT_SOURCE = map(uuid, (20, 21, 22))
+SOURCE, OTHER_SOURCE, CENT_SOURCE, RECEIPT_FIRST, CREDIT_FIRST = map(uuid, (20, 21, 22, 23, 24))
+CREDIT_AFTER_RECEIPT, CREDIT_BEFORE_RECEIPT = map(uuid, (16, 17))
 A, B, EXCESS, WRONG, HALF_CENT_A, HALF_CENT_B = map(uuid, (10, 11, 12, 13, 14, 15))
 KEY_A, KEY_B, KEY_EXTRA = map(uuid, (40, 41, 42))
 
@@ -52,27 +53,42 @@ def post(draft, key, fingerprint, source=SOURCE, version=1, org=ORG, actor=OWNER
     return f"SELECT rehearse_post('{org}','{source}','{draft}',{version},'{actor}','{key}','{fingerprint}');"
 
 
+def allocate(source, key, amount, org=ORG, actor=OWNER):
+    assert re.fullmatch(r"[0-9]+(?:[.][0-9]+)?", str(amount))
+    return f"SELECT rehearse_allocate('{org}','{source}','{actor}','{key}',{amount});"
+
+
+def cash(source, org=ORG):
+    return invoke(f"SELECT allocated_cash('{org}','{source}');")
+
+
 assert invoke("SELECT current_database();", schema=False) == "mybiz_credit_rehearsal"
 fixture = Path(__file__).with_name("fixtures") / "credit-posting-rehearsal.sql"
 invoke(fixture.read_text(), schema=False)
 invoke(f"""
+INSERT INTO organizations VALUES('{ORG}'),('{OTHER}');
 INSERT INTO owners VALUES('{ORG}','{OWNER}'),('{OTHER}','{STRANGER}');
-INSERT INTO invoices VALUES ('{ORG}','{SOURCE}','SYNTHETIC-01',1.55,0.70),
- ('{OTHER}','{SOURCE}','SYNTHETIC-other',1.55,0),('{ORG}','{OTHER_SOURCE}','SYNTHETIC-02',5,0),
- ('{ORG}','{CENT_SOURCE}','SYNTHETIC-03',0.01,0);
+INSERT INTO invoices VALUES ('{ORG}','{SOURCE}','SYNTHETIC-01',1.55),
+ ('{OTHER}','{SOURCE}','SYNTHETIC-other',1.55),('{ORG}','{OTHER_SOURCE}','SYNTHETIC-02',5),
+ ('{ORG}','{CENT_SOURCE}','SYNTHETIC-03',0.01),
+ ('{ORG}','{RECEIPT_FIRST}','SYNTHETIC-04',10),('{ORG}','{CREDIT_FIRST}','SYNTHETIC-05',10);
 INSERT INTO invoice_lines VALUES ('{ORG}','{SOURCE}',0,2.50,1.55),('{OTHER}','{SOURCE}',0,2.50,1.55),
- ('{ORG}','{OTHER_SOURCE}',0,1.00,5.00),('{ORG}','{CENT_SOURCE}',0,2.00,0.01);
+ ('{ORG}','{OTHER_SOURCE}',0,1.00,5.00),('{ORG}','{CENT_SOURCE}',0,2.00,0.01),
+ ('{ORG}','{RECEIPT_FIRST}',0,2.00,10),('{ORG}','{CREDIT_FIRST}',0,2.00,10);
 INSERT INTO drafts VALUES ('{ORG}','{A}','{SOURCE}',1,'Synthetic half A','{{"0":"1.2500"}}'),
  ('{ORG}','{B}','{SOURCE}',1,'Synthetic half B','{{"0":"1.2500"}}'),
  ('{ORG}','{EXCESS}','{SOURCE}',1,'Synthetic excess','{{"0":"0.0001"}}'),
  ('{ORG}','{WRONG}','{OTHER_SOURCE}',1,'Another original','{{"0":"1"}}'),
  ('{OTHER}','{A}','{SOURCE}',1,'Another tenant','{{"0":"1.2500"}}'),
  ('{ORG}','{HALF_CENT_A}','{CENT_SOURCE}',1,'First half cent','{{"0":"1"}}'),
- ('{ORG}','{HALF_CENT_B}','{CENT_SOURCE}',1,'Second half cent','{{"0":"1"}}');
+ ('{ORG}','{HALF_CENT_B}','{CENT_SOURCE}',1,'Second half cent','{{"0":"1"}}'),
+ ('{ORG}','{CREDIT_AFTER_RECEIPT}','{RECEIPT_FIRST}',1,'After receipt','{{"0":"1"}}'),
+ ('{ORG}','{CREDIT_BEFORE_RECEIPT}','{CREDIT_FIRST}',1,'Before receipt','{{"0":"1"}}');
 """)
+invoke(allocate(SOURCE, uuid(60), '0.70'))
 initial_a = review(A)
 initial_b = review(B)
-original_cash = invoke(f"SELECT cash_allocated FROM invoices WHERE (org,id)=('{ORG}','{SOURCE}');")
+original_cash = cash(SOURCE)
 assert original_cash == "0.70"
 invoke(post(A, KEY_A, initial_a, actor=STRANGER), "42501")
 invoke(post(A, KEY_A, initial_a, org=OTHER), "42501")
@@ -156,7 +172,7 @@ invoke(f"SELECT {preview(EXCESS)};", "23514")
 invoke("UPDATE posted SET amount=amount;", "23514")
 invoke("DELETE FROM posted;", "23514")
 invoke("TRUNCATE posted;", "23514")
-assert invoke(f"SELECT cash_allocated FROM invoices WHERE (org,id)=('{ORG}','{SOURCE}');") == original_cash
+assert cash(SOURCE) == original_cash
 assert invoke(f"SELECT count(*) FROM posted WHERE org='{OTHER}';") == "0"
 
 cent_a = review(HALF_CENT_A, CENT_SOURCE)
@@ -172,4 +188,42 @@ edited, _ = race(
 assert edited == "2"
 assert review(WRONG, OTHER_SOURCE, version=2) != old_wrong
 assert invoke("SELECT count(*) FROM posted;") == "3"
+# Receipt wins: cash changes while the credit waits at the shared tenant lock.
+# No credit can be posted against the now-stale shown balance.
+before_receipt = review(CREDIT_AFTER_RECEIPT, RECEIPT_FIRST)
+allocation, _ = race(
+    allocate(RECEIPT_FIRST, uuid(61), '8.00'),
+    post(CREDIT_AFTER_RECEIPT, uuid(62), before_receipt, RECEIPT_FIRST), '40001')
+assert allocation == '8.00' and cash(RECEIPT_FIRST) == '8.00'
+after_receipt = review(CREDIT_AFTER_RECEIPT, RECEIPT_FIRST)
+assert after_receipt != before_receipt
+posted_after = json.loads(invoke(post(CREDIT_AFTER_RECEIPT, uuid(62), after_receipt, RECEIPT_FIRST)), parse_float=Decimal)
+assert posted_after['cashAllocated'] == Decimal('8.00')
+assert posted_after['potentialOverpayment'] == Decimal('3.00')
+assert posted_after['openReceivable'] == 0
+assert cash(RECEIPT_FIRST) == '8.00'  # no refund, reversal, or alteration of money already received
+invoke(allocate(RECEIPT_FIRST, uuid(63), '0.01'), '23514')
+assert invoke(allocate(RECEIPT_FIRST, uuid(61), '8.00')) == '8.00'  # harmless historical retry
+
+# Credit wins: waiting receipt allocation must respect the reduced balance.
+checked = review(CREDIT_BEFORE_RECEIPT, CREDIT_FIRST)
+held, _ = race(post(CREDIT_BEFORE_RECEIPT, uuid(64), checked, CREDIT_FIRST),
+               allocate(CREDIT_FIRST, uuid(65), '5.01'), '23514')
+assert cash(CREDIT_FIRST) == '0.00'
+assert invoke(allocate(CREDIT_FIRST, uuid(65), '5.00')) == '5.00'
+assert invoke(allocate(CREDIT_FIRST, uuid(65), '5.00')) == '5.00'
+invoke(allocate(CREDIT_FIRST, uuid(65), '4.99'), '23505')
+invoke(allocate(CREDIT_FIRST, uuid(66), '0.01'), '23514')
+invoke(allocate(SOURCE, uuid(66), '0.001'), '22023')
+invoke(allocate(SOURCE, uuid(66), '0.01', actor=STRANGER), '42501')
+assert invoke(post(CREDIT_BEFORE_RECEIPT, uuid(64), checked, CREDIT_FIRST)) == held
+assert json.loads(held, parse_float=Decimal)['cashAllocated'] == 0  # exact original snapshot
+assert cash(CREDIT_FIRST) == '5.00'
+assert cash(SOURCE, OTHER) == '0.00'
+assert invoke("SELECT count(*) FROM posted;") == '5'
+assert invoke("SELECT count(*),sum(amount) FROM receipt_allocations;") == '3|13.70'
+invoke("UPDATE receipt_allocations SET amount=amount;", '23514')
+invoke("DELETE FROM receipt_allocations;", '23514')
+invoke("TRUNCATE receipt_allocations;", '23514')
+print("Credit and receipt-order rehearsal passed: stale review, reduced cap, unchanged cash, historical retry")
 print("Credit posting rehearsal passed: real lock contention, stale and duplicate requests, exact cents, unchanged cash, append-only snapshots, rollback")
