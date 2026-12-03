@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.security.Principal;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -162,45 +161,30 @@ public class InvoiceDraftController {
             || (draft.serviceDate()!=null && (draft.serviceDate().getYear()<1900 || draft.serviceDate().isAfter(draft.invoiceDate()))) || draft.lines()==null || draft.lines().isEmpty()) throw bad();
         if (draft.version()>0 && (issuance.lockDraft(org,id)!=draft.version() || !issuance.summary(org,id).isEmpty()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or was test-issued");
-        String notes = field(draft.notes(), 10000, false);
-        BigDecimal discount = decimal(draft.documentDiscount(), 3, 2, false, true);
         if (db.queryForObject("""
             select count(*) from business_partners where organization_id=? and id=?
               and country='SI' and kind in ('CUSTOMER','BOTH')
             """, Long.class, org, draft.partnerId()) != 1L) throw bad();
-        var rows = new ArrayList<Object[]>(draft.lines().size());
-        var subtotal = BigDecimal.ZERO;
-        for (var line : draft.lines()) {
-            if (line==null) throw bad();
-            var quantity = decimal(line.quantity(), 8, 4, true, false);
-            var price = decimal(line.price(), 12, 4, false, false);
-            var lineDiscount = decimal(line.discount(), 3, 2, false, true);
-            var amount = InvoiceAmounts.line(quantity, price, lineDiscount);
-            rows.add(new Object[]{org,id,rows.size(),line.productId(),field(line.description(),10000,true),
-                field(line.unit(),20,true),quantity,price,lineDiscount,amount});
-            subtotal = subtotal.add(amount);
-        }
-        var total = InvoiceAmounts.discounted(subtotal, discount);
-        if (total.precision()-total.scale()>22) throw bad();
+        var values=DraftAmounts.prepare(org,id,draft.notes(),draft.documentDiscount(),draft.lines());
 
         int changed;
         if (draft.version()==0) {
             changed = db.update("""
                 insert into invoice_drafts(id,organization_id,partner_id,invoice_date,due_date,service_date,notes,document_discount,total,version)
                 values(?,?,?,?,?,?,?,?,?,1) on conflict(id) do nothing
-                """, id,org,draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),notes,discount,total);
+                """, id,org,draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),values.notes(),values.discount(),values.total());
         } else {
             changed = db.update("""
                 update invoice_drafts set partner_id=?,invoice_date=?,due_date=?,service_date=?,notes=?,document_discount=?,total=?,
                     version=version+1,updated_at=now() where organization_id=? and id=? and version=?
-                """, draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),notes,discount,total,org,id,draft.version());
+                """, draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),values.notes(),values.discount(),values.total(),org,id,draft.version());
         }
         if (changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or cannot be saved");
         db.update("delete from invoice_draft_lines where organization_id=? and draft_id=?",org,id);
         db.batchUpdate("""
             insert into invoice_draft_lines(organization_id,draft_id,position,product_id,description,unit,quantity,price,discount,amount)
             values(?,?,?,?,?,?,?,?,?,?)
-            """, rows);
+            """, values.rows());
         return read(org,id);
     }
 
@@ -219,18 +203,6 @@ public class InvoiceDraftController {
             """, org,id));
         draft.put("test_issuance", issuance.summary(org,id));
         return draft;
-    }
-
-    private static BigDecimal decimal(BigDecimal value,int digits,int scale,boolean positive,boolean percent) {
-        if (value==null || value.scale()<0 || value.scale()>scale || value.precision()-value.scale()>digits
-            || value.signum()<(positive?1:0) || (percent && value.compareTo(BigDecimal.valueOf(100))>0)) throw bad();
-        return value;
-    }
-
-    private static String field(String value,int max,boolean required) {
-        var clean = value==null ? "" : value.strip();
-        if (clean.length()>max || (required && clean.isEmpty())) throw bad();
-        return clean;
     }
 
     private static ResponseStatusException bad() {

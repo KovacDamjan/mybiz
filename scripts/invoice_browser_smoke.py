@@ -121,6 +121,24 @@ def verify_final_review(base, username, password, buyer, issue_date, rehearsal):
             click("dialog[open] > button")
             eventually(dismissed_and_focused)
             print("Browser review passed: Slovenian desktop, English 390px, accessible label, Escape and focus return")
+
+            click("nav a[href='#quotes']")
+            click("//section[@id='quotes']/button[normalize-space(.)='New quote']", "xpath")
+            click(f"//section[@id='quotes']//form//select[@required]/option[normalize-space(.)='{buyer}']", "xpath")
+            type_text("#quotes fieldset fieldset textarea", "Browser quote consultation")
+            type_text("#quotes fieldset fieldset input:not([type=number])", "h")
+            field = find("//section[@id='quotes']//label[contains(.,'Unit price')]/input", "xpath")
+            call("POST", field + "/value", {"text": "\ue009a\ue00025"})
+            click("//section[@id='quotes']//form//select[not(@required)]/option[contains(.,'Test product')]", "xpath")
+            click("#quotes button[type=submit]")
+            eventually(lambda: js("return [...document.querySelectorAll('#quotes [role=status]')].some(e=>e.textContent==='Quote saved.');"))
+            click("//section[@id='quotes']//form//button[normalize-space(.)='Create invoice draft']", "xpath")
+            click("#quotes a[href^='#invoice-drafts/']")
+            eventually(lambda: js("return document.querySelector('#invoice-drafts fieldset fieldset textarea')?.value==='Browser quote consultation';"))
+            assert js("return document.querySelectorAll('#invoice-drafts fieldset fieldset').length===2;")
+            assert js("return !!document.querySelector('#invoice-drafts form button[type=submit]');")
+            assert js("return !document.querySelector('#quotes form');")
+            print("Browser quote passed: manual and catalog lines, save, convert and open editable invoice draft on mobile")
         finally:
             try:
                 if session:

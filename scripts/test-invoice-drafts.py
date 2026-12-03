@@ -96,6 +96,56 @@ req("/api/v1/organizations/" + other_org + "/invoice-drafts/" + draft_id, 403)
 assert req(path)["version"] == 2
 print("Invoice draft smoke passed: CSRF, create, preview totals, catalog independence, reorder, stale write, tenant access")
 
+# Quotes remain separate from invoices until the caller explicitly converts a current saved version.
+quote_date = datetime.now(ZoneInfo("Europe/Ljubljana")).date()
+quotes = api + "/quotes"
+quote_id = str(uuid.uuid4())
+quote_path = quotes + "/" + quote_id
+quote = {**draft, "invoiceDate": quote_date.isoformat(), "dueDate": (quote_date + timedelta(days=30)).isoformat()}
+req(quote_path, 403, "PUT", quote)
+req(quote_path, 400, "PUT", {**quote, "dueDate": (quote_date-timedelta(days=1)).isoformat()}, csrf=True)
+req(quote_path, 422, "PUT", {**quote, "partnerId": str(uuid.uuid4())}, csrf=True)
+q = req(quote_path, 200, "PUT", quote, csrf=True)
+assert q["total"] == "1.55" and q["version"] == 1 and not q["converted_draft_id"]
+assert any(row["id"] == quote_id for row in req(quotes))
+req(drafts + "/" + quote_id, 404)
+req(f"/api/v1/organizations/{other_org}/quotes/{quote_id}", 403)
+req(quote_path + "/convert", 403, "POST", {"version": 1})
+req(f"/api/v1/organizations/{other_org}/quotes/{quote_id}/convert", 403, "POST", {"version": 1}, csrf=True)
+quote_changed = {**quote, "version": 1, "lines": list(reversed(quote["lines"]))}
+changed_quote = req(quote_path, 200, "PUT", quote_changed, csrf=True)
+assert changed_quote["version"] == 2 and changed_quote["lines"][0]["description"] == "Manual\nsecond line"
+req(quote_path, 409, "PUT", quote_changed, csrf=True)
+req(quote_path + "/convert", 409, "POST", {"version": 1}, csrf=True)
+req(quote_path + "/convert", 400, "POST", {"version": 0}, csrf=True)
+for dates in [
+    {"invoiceDate": (quote_date-timedelta(days=2)).isoformat(), "dueDate": (quote_date-timedelta(days=1)).isoformat()},
+    {"invoiceDate": (quote_date+timedelta(days=1)).isoformat(), "dueDate": (quote_date+timedelta(days=2)).isoformat()},
+    {"documentDiscount": "100"},
+]:
+    invalid = quotes + "/" + str(uuid.uuid4())
+    req(invalid, 200, "PUT", {**quote, **dates}, csrf=True)
+    req(invalid + "/convert", 422, "POST", {"version": 1}, csrf=True)
+    assert req(invalid)["converted_draft_id"] is None
+def convert_quote(_):
+    return req(quote_path + "/convert", 200, "POST", {"version": 2}, csrf=True)["draft_id"]
+with ThreadPoolExecutor(max_workers=5) as pool:
+    draft_ids = list(pool.map(convert_quote, range(8)))
+assert len(set(draft_ids)) == 1 and draft_ids[0] != quote_id
+quote_invoice_path = drafts + "/" + draft_ids[0]
+result = req(quote_invoice_path)
+assert result["total"] == changed_quote["total"] and result["lines"] == changed_quote["lines"]
+assert result["invoice_date"] == quote_date.isoformat()
+assert result["due_date"] == (quote_date + timedelta(days=10)).isoformat()
+assert not result["service_date"] and not result["test_issuance"]
+assert req(quote_path)["converted_draft_id"] == draft_ids[0]
+req(quote_path, 409, "PUT", {**quote_changed, "version": 2}, csrf=True)
+req(quote_invoice_path, 200, "PUT", {**quote_changed, "version": 1, "invoiceDate": result["invoice_date"],
+    "dueDate": result["due_date"], "notes": "Changed only in invoice draft",
+    "lines": [{**quote_changed["lines"][0], "description": "Changed line"}, quote_changed["lines"][1]]}, csrf=True)
+assert req(quote_path)["lines"] == changed_quote["lines"]
+print("Quote smoke passed: exact totals, versions, tenant scope, valid dates, concurrent idempotent conversion and independence")
+
 vat_path = api + "/invoice-settings/vat-status"
 vat = req(vat_path)
 if vat["status"] != "UNCONFIRMED":

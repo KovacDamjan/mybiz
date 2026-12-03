@@ -30,3 +30,8 @@
 .official-rehearsal :is(p,label){display:block;margin-block:.6rem}
 .official-rehearsal input{margin-inline-end:.3rem}
 @media(prefers-color-scheme:dark){.official-rehearsal{background:#324859}}
+
+main{min-width:0}
+nav a{color:inherit}
+nav .sales-subnav{display:block;margin:.4rem 0 0 .75rem}
+#quotes,#invoice-drafts{scroll-margin-block-start:1rem}
