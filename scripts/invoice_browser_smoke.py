@@ -367,8 +367,14 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("nav a[href='#expenses']")
             eventually(lambda: js("return document.querySelector('#expenses').closest('[hidden]')===null;"))
             click("//section[@id='expenses']//button[normalize-space(.)='New category']", "xpath")
-            type_text("#expense-category-editor input", "Browser equipment")
-            click("#expense-category-editor button[type=submit]")
+            category_name = "#expense-category-editor input"
+            type_text(category_name, "Browser equipment")
+            eventually(lambda: js("""
+                const input=document.querySelector('#expense-category-editor input');
+                return input?.value==='Browser equipment' && input.checkValidity() && !input.disabled;
+            """))
+            # Submit from the field so a late mobile ledger layout shift cannot move the button.
+            type_text(category_name, "\ue007")
             eventually(lambda: js("return [...document.querySelectorAll('#expenses [role=status]')].some(e=>e.textContent==='Category saved.');"))
             click("//section[@id='expenses']/header/button[normalize-space(.)='New expense']", "xpath")
             click("//select[@id='expense-supplier']/option[normalize-space(.)='Browser Supplier']", "xpath")
