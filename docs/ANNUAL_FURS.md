@@ -27,4 +27,29 @@ The owner can save an incomplete draft, including a partial year or a different 
 
 Use the [official eDavki Annex 16 form and methodology](https://edavki.durs.si/OpenPortal/Dokumenti/ddd_ddd_p16.i.sl.pdf) as the reference for local evidence, without assuming a schema or law for future years. In the annual revision, explicitly record no applicable revenue plus its basis, or list the counterparties with name, domestic tax number, an owner-confirmed A/B/C classification, exact positive EUR and a source. The tool does not determine legal relationships, treat these amounts as extra revenue, or infer tax treatment. One counterparty is supported once per year in this working profile; separately verify ambiguous/overlapping classifications, foreign identifiers and unsupported adjustments before preparing any return. Subtotals and total are calculated exactly and remain separate from total accounting revenue. Prior reviewed revisions stay unchanged: the missing disclosure is shown as a current check, never silently treated as a zero. The filing gate and year-specific acceptance requirements remain unchanged.
 
-The separate [local archive](FILING_ARCHIVE.md) stores copies of already-filed returns and original XML receipts. The separate [obligations calendar](TAX_CALENDAR.md) shows regular dates using the confirmed effective registration date; reminder delivery is not implemented. No annual return generation, tax computation or XML import into eDavki is implemented by this workspace. The official law and eDavki acceptance gates above still apply.
+The separate [local archive](FILING_ARCHIVE.md) stores copies of already-filed returns and original XML receipts. The separate [obligations calendar](TAX_CALENDAR.md) shows regular dates using the confirmed effective registration date; reminder delivery is not implemented. This workspace does not calculate tax, generate annual returns or import XML into eDavki. The official law and eDavki acceptance gates above still apply.
+
+### Internal arithmetic reference, regular 2026 part-time case
+
+The package-private arithmetic reference is not connected to the workspace,
+any HTTP route, a live taxpayer or XML generation. It works only for the
+reviewed full 2026 calendar year, the explicitly confirmed below-threshold
+self-employment insurance profile, the normirani regime and no adjustments
+or special treatment. It refuses 2027, incomplete or changed regimes and
+unknown data. It does not decide eligibility or convert an ordinary
+part-time description into evidence of the statutory insurance threshold.
+
+The candidate apportions expenses by the marginal revenue bands in
+[ZDoh-2, Article 59](https://pisrs.si/Pis.web/pregledPredpisa?id=ZAKO4697)
+and the [FURS guide for new businesses](https://www.fu.gov.si/fileadmin/Internet/Davki_in_druge_dajatve/Podrocja/Dohodnina/Dohodek_iz_dejavnosti/Opis/Davki_za_zacetnike_-_fizicne_osebe_ki_opravljajo_dejavnost.pdf).
+It then applies the marginal rates to the resulting base using
+[ZPZR Article 7](https://pisrs.si/api/datoteke/integracije/400056166#page=5)
+and the [FURS 2026 arithmetic guidance](https://www.gov.si/novice/2025-11-24-novosti-pri-ugotavljanju-davcne-osnove-z-upostevanjem-normiranih-odhodkih-v-letu-2026/).
+Reference date: 3 December 2026. Tests compare explicit expected amounts
+on each side of the revenue and base thresholds and retain exact fractions
+instead of assuming the filing system's cent rounding. The result is gross
+income-tax arithmetic only, not a balance after advances or a payment
+instruction. Special tax additions, deductions or treatment are outside
+this reference. Do not enable it for production pending confirmation of the
+applicable rules, verified form mapping and rounding, official synthetic
+import and the statutory and deployment acceptance conditions above.
