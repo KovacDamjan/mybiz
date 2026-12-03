@@ -141,6 +141,24 @@ class BookedInvoicePdfTest {
             var number=db.queryForObject("select sequence_number from book_official_invoice(?,?,1,?,?)",
                 Long.class,org,draft,ownerId,review);
             assertEquals(1L,number);
+            var delivery=new InvoiceDeliveryController(db,access,true,true);
+            var unapproved=new InvoiceDeliveryController(db,access,true,false);
+            var mode=InvoiceDeliveryController.Mode.BOOKED;
+            assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->unapproved.read(owner,org,mode,draft,null)).getStatusCode());
+            assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->delivery.read(owner,org,InvoiceDeliveryController.Mode.TEST,draft,null)).getStatusCode());
+            var attested=new InvoiceDeliveryController.Input(0,true,InvoiceDeliveryController.Kind.SENT,
+                InvoiceDeliveryController.Channel.HAND,today,"Synthetic handover observed",null);
+            assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,()->delivery.append(
+                viewer,org,mode,draft,UUID.randomUUID(),attested)).getStatusCode());
+            var attestedId=UUID.randomUUID();
+            assertEquals(1,delivery.append(owner,org,mode,draft,attestedId,attested).getBody().revision());
+            assertEquals(attestedId,delivery.read(viewer,org,mode,draft,null).getBody().current().requestId());
+            var undo=new InvoiceDeliveryController.Input(1,true,InvoiceDeliveryController.Kind.CORRECTION,null,null,"Synthetic correction",attestedId);
+            delivery.append(owner,org,mode,draft,UUID.randomUUID(),undo);
+            assertNull(delivery.read(viewer,org,mode,draft,null).getBody().current());
+
             var linked=new si.mybiz.partners.PartnerActivityController(db,access,false);
             var linkedRows=linked.read(viewer,org,buyer,si.mybiz.partners.PartnerActivityController.Kind.INVOICE,0).getBody();
             assertNotNull(linkedRows);
@@ -268,6 +286,7 @@ class BookedInvoicePdfTest {
                 assertFalse(content.contains("Novo ime"));
             } catch(IOException e) { fail(e); }
         });
+        assertEquals(0L,db.queryForObject("select count(*) from invoice_delivery_events where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from official_invoices where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from official_invoice_sequences where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from credit_note_drafts where organization_id=?",Long.class,org));

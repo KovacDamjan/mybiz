@@ -471,6 +471,8 @@ from partner_activity_smoke import verify_partner_activity
 linked_records=verify_partner_activity(req,api,other_org,partner_id,pre_path.rsplit("/",1)[-1],
     quote_id,contract_id,asset_expense,receipt_id if cfg["testIssuance"] else None)
 
+req(api+"/invoice-delivery/TEST/"+pre_path.rsplit("/",1)[-1],404)
+
 if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
     from invoice_browser_smoke import verify_final_review
     verify_final_review(base, os.environ["MYBIZ_OWNER_USERNAME"], os.environ["MYBIZ_OWNER_PASSWORD"],
@@ -513,6 +515,11 @@ if cfg["testIssuance"]:
     local_pdf = req(snapshot_path + "/pdf?locale=sl")
     english_pdf = req(snapshot_path + "/pdf?locale=en")
     assert local_pdf != english_pdf
+    from delivery_smoke import verify_delivery
+    verify_delivery(req,api,other_org,draft_id,snapshot["issuedOn"])
+    assert req(snapshot_path)==snapshot
+    assert req(snapshot_path + "/pdf?locale=sl").startswith(b"%PDF-")
+
     req(snapshot_path + "/pdf?locale=unsupported", 400)
     req(f"/api/v1/organizations/{other_org}/invoice-drafts/{draft_id}/test-issuance/pdf", 403)
     assert snapshot["buyer"]["name"] == "Test Customer"
@@ -539,4 +546,5 @@ if cfg["testIssuance"]:
 else:
     req(issue_path, 404, "POST", {"version": 2}, csrf=True)
     req(path + "/test-issuance/pdf", 404)
+    req(api+"/invoice-delivery/TEST/"+draft_id,404)
     print("Test invoice endpoint is disabled")

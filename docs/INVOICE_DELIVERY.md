@@ -1,0 +1,7 @@
+# Manual invoice delivery evidence
+
+The test invoice workspace can record that sending, acknowledgment or a failed attempt happened **outside MyBiz**. Nothing in this feature contacts the recipient, sends an email or verifies a delivery. An entry requires the owner's explicit affirmation, channel, date and concise evidence note. Keep the note to a reference or description; do not paste private communications or secrets.
+
+A receipt acknowledgment is entered after a sending record. A failed attempt can be followed by a new sending record. If the latest active entry was incorrect, add a correction with a reason. The original remains in history, marked corrected, and the previous active state returns. Later activity does not edit earlier events or the invoice, payments or accounting records. The interface distinguishes an attested record from system-confirmed delivery.
+
+V24 adds an append-only ledger foreign-keyed to immutable TEST or booked invoice sources. Drafts are not eligible. It uses organization-owner writes, scoped authorized reads, versioned/idempotent requests, date and transition checks, and paginated history. The booked workflow is rehearsal-only behind a disabled-by-default backend gate and has no released application UI. Tests use synthetic data, including an official booking inside a rolled-back transaction. SMTP setup, sending and live release remain separate work.

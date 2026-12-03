@@ -4,6 +4,7 @@ import {csrf} from './auth';
 import {Icon} from './icons';
 import {OfficialInvoicePreview,type OfficialSnapshot} from './official-invoice-preview';
 import {InvoiceVatSettings} from './invoice-vat';
+import {InvoiceDelivery} from './invoice-delivery';
 
 type Line={key:string;productId:string|null;description:string;unit:string;quantity:string;price:string;discount:string};
 type TestIssuance={test_number?:string;issued_on?:string};
@@ -338,6 +339,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
     </div>
    </div>
   </div>}
+  {invoice&&canIssue&&snapshot&&draft&&<InvoiceDelivery key={draft.id} base={base} id={draft.id} locale={locale} canWrite={canWrite}/>}
   {readiness&&<div className="paper-card feedback" role="status">
    <p><strong>{readiness.dataComplete?t.checkReady:t.checkIssues}</strong></p>
    {readiness.errors.length>0&&<ul>{readiness.errors.map(code=><li key={code}>{readinessLabels[locale][code]??code}</li>)}</ul>}

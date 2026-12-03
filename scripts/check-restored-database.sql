@@ -66,3 +66,11 @@ SELECT 'recovery_codes=' || count(*) || ':' ||
 SELECT 'catalog_price_history=' || count(*) || ':' ||
     encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,product_id,changed_at,id), ''), 'UTF8')), 'hex')
     FROM price_history row_data;
+
+SELECT to_regclass('invoice_delivery_events') IS NOT NULL AS delivery_schema \gset
+\if :delivery_schema
+SELECT 'invoice_delivery_events=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n'
+        ORDER BY organization_id,source_mode,invoice_id,revision), ''), 'UTF8')), 'hex')
+    FROM invoice_delivery_events row_data;
+\endif

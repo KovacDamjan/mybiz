@@ -53,6 +53,10 @@ jobs:
         env:
           DB_PASSWORD: ci-ephemeral-only
         run: docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 < scripts/test-tax-filing-archive.sql
+      - name: Verify the manual delivery ledger in PostgreSQL
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 < scripts/test-delivery-ledger.sql
       - name: Verify isolation of official numbering
         env:
           DB_PASSWORD: ci-ephemeral-only

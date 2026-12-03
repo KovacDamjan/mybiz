@@ -52,3 +52,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - Catalog actions now [duplicate to an unsaved copy and show exact price history](CATALOG_HISTORY.md), with improved search and archive filtering. Catalog edits and copies do not change previously saved invoice lines.
 
 - Partners now expose [linked invoices, quotes, contracts, payments and supplier invoices](PARTNER_RECORDS.md). The panel retains archive and TEST distinctions and does not issue, send or pay anything.
+
+- TEST invoices support an [append-only manual delivery record](INVOICE_DELIVERY.md), including acknowledged receipt and a reasoned correction. Booked rehearsal is separately gated; no messages are sent.

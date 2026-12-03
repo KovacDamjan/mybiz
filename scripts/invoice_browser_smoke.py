@@ -126,6 +126,32 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("dialog[open] > button")
             eventually(dismissed_and_focused)
             print("Browser review passed: Slovenian desktop, English 390px, accessible label, Escape and focus return")
+            if rehearsal:
+                click(f"#invoice-drafts [data-document-id='{credit_source}']")
+                eventually(lambda: js("return document.querySelector('#invoice-delivery-current')?.textContent.includes('No entry recorded');"))
+                assert js("return document.querySelector('#invoice-delivery-form button').disabled && document.querySelector('#invoice-delivery').textContent.includes('neither sends');")
+                type_text("#delivery-evidence","Synthetic manual evidence")
+                click("#delivery-confirm")
+                click("#invoice-delivery-form button[type=submit]")
+                eventually(lambda: js("return document.querySelector('#invoice-delivery-current strong')?.textContent==='Sending recorded';"))
+                click("#delivery-kind option[value=ACKNOWLEDGED]")
+                type_text("#delivery-evidence","Synthetic acknowledgment")
+                click("#delivery-confirm")
+                click("#invoice-delivery-form button[type=submit]")
+                eventually(lambda: js("return document.querySelector('#invoice-delivery-current strong')?.textContent==='Receipt acknowledged in record';"))
+                click("#delivery-correct")
+                type_text("#delivery-evidence","Synthetic correction")
+                click("#delivery-confirm")
+                click("#invoice-delivery-form button[type=submit]")
+                eventually(lambda: js("return document.querySelector('#invoice-delivery [data-delivery-kind=ACKNOWLEDGED]')?.textContent.includes('Corrected');"))
+                click("#locale option[value='sl']")
+                eventually(lambda: js("return document.querySelector('#invoice-delivery-current strong')?.textContent==='Pošiljanje evidentirano';"))
+                assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+                click("#locale option[value='en']")
+                print("Browser delivery record passed: manual check, sending, acknowledgment and correction on bilingual mobile layout")
+            else:
+                assert js("return !document.querySelector('#invoice-delivery');")
+
 
             click("nav a[href='#quotes']")
             eventually(lambda: js("return document.querySelector('#invoice-drafts').closest('[hidden]') !== null;"))
@@ -469,6 +495,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             print("Browser tax calendar passed: confirm profile, review adjusted due date, mark locally, choose annual due year, bilingual mobile layout")
             def partner_records(who):
                 click("nav a[href='#partners']")
+                eventually(lambda: js("return document.querySelector('#partners-workspace')?.closest('[hidden]')===null;"))
                 click(f"[data-partner-id='{linked[who]}'] [data-partner-action=activity]")
                 eventually(lambda: js("return document.querySelector('#partner-activity-heading')?.textContent==='Povezani zapisi';"))
 
