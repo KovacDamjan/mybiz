@@ -8,6 +8,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
@@ -31,6 +32,12 @@ class InvoicePdfRenderer {
     private static final Labels SAMPLE_EN = new Labels("INVOICE SAMPLE","Not a valid invoice","Issue date","","Due date",
         "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Amount due","Notes","Page");
 
+    private static final Labels QUOTE_SL = new Labels("PONUDBA","Informativna ponudba, ni račun","Datum ponudbe","","Velja do",
+        "Ponudnik","Kupec","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na ponudbo","Skupaj","Opombe","Stran");
+    private static final Labels QUOTE_EN = new Labels("QUOTE","This quote is not an invoice","Quote date","","Valid through",
+        "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Quote discount","Total","Notes","Page");
+    private enum Kind { TEST, BOOKED_SAMPLE, QUOTE }
+
     InvoicePdfRenderer(ObjectMapper json) { this.json=json; }
 
     record Document(String filename, byte[] bytes) {}
@@ -43,7 +50,7 @@ class InvoicePdfRenderer {
         var number=value(data,"number");
         if (!"TEST".equals(value(data,"mode")) || !number.matches("TEST-[0-9]{4}-[0-9]+"))
             throw new IllegalArgumentException("Only a test invoice snapshot can be rendered");
-        return render(data,number,sl?SL:EN,sl,false);
+        return render(data,number,number,sl?SL:EN,sl,Kind.TEST);
     }
 
     record BookedData(int year,long sequence,LocalDate issuedOn,long vatAttestationId,String snapshot) {}
@@ -60,27 +67,38 @@ class InvoicePdfRenderer {
             || !data.path("lines").isArray() || data.path("lines").isEmpty() || data.has("number")
             || value(data,"serviceDate").isBlank() || value(data,"dueDate").isBlank())
             throw new IllegalArgumentException("Only a supported, matching booked snapshot can be rendered as a sample");
-        return render(data,"SAMPLE-"+booked.year()+"-"+booked.sequence(),sl?SAMPLE_SL:SAMPLE_EN,sl,true);
+        var number="SAMPLE-"+booked.year()+"-"+booked.sequence();
+        return render(data,number,number,sl?SAMPLE_SL:SAMPLE_EN,sl,Kind.BOOKED_SAMPLE);
     }
 
-    private Document render(JsonNode data,String number,Labels t,boolean sl,boolean bookedSample) throws IOException {
+    Document renderQuote(String snapshot,UUID id,long version,boolean sl) throws IOException {
+        var data=json.readTree(snapshot);
+        if(!"QUOTE".equals(value(data,"mode"))||version<1||!data.path("lines").isArray()||data.path("lines").isEmpty()
+            ||value(data,"quoteDate").isBlank()||value(data,"validThrough").isBlank()||data.has("number"))
+            throw new IllegalArgumentException("Only a saved quote snapshot can be rendered");
+        var name=(sl?"ponudba-":"quote-")+id.toString().substring(0,8)+"-v"+version;
+        return render(data,"",name,sl?QUOTE_SL:QUOTE_EN,sl,Kind.QUOTE);
+    }
+
+    private Document render(JsonNode data,String number,String filename,Labels t,boolean sl,Kind kind) throws IOException {
         try (var doc=new PDDocument(); var bytes=new ByteArrayOutputStream();
              var fontFile=InvoicePdfRenderer.class.getResourceAsStream("/fonts/mybiz-test-sans.ttf")) {
             if(fontFile==null)throw new IOException("Missing PDF font");
             var font=PDType0Font.load(doc,fontFile);
-            doc.getDocumentInformation().setTitle(t.title()+" "+number);
+            doc.getDocumentInformation().setTitle(number.isEmpty()?t.title():t.title()+" "+number);
             doc.getDocumentInformation().setCreator("MyBiz");
             doc.getDocumentCatalog().setLanguage(sl?"sl-SI":"en");
             try(var layout=new Layout(doc,font,t,number)) {
-                layout.body(t.issued()+": "+date(data,"issuedOn",sl)+"    "+t.due()+": "+date(data,"dueDate",sl));
-                if(!bookedSample)layout.body(t.draftDate()+": "+date(data,"draftDate",sl));
-                if(!value(data,"serviceDate").isBlank())
+                layout.body(t.issued()+": "+date(data,kind==Kind.QUOTE?"quoteDate":"issuedOn",sl)
+                    +"    "+t.due()+": "+date(data,kind==Kind.QUOTE?"validThrough":"dueDate",sl));
+                if(kind==Kind.TEST)layout.body(t.draftDate()+": "+date(data,"draftDate",sl));
+                if(kind!=Kind.QUOTE&&!value(data,"serviceDate").isBlank())
                     layout.body((sl?"Datum opravljene storitve":"Service date")+": "+date(data,"serviceDate",sl));
                 layout.heading(t.seller());
                 party(layout,data.path("seller"),t);
                 layout.heading(t.buyer());
                 party(layout,data.path("buyer"),t);
-                if(bookedSample) {
+                if(kind==Kind.BOOKED_SAMPLE) {
                     layout.body(sl?"Plačilo: bančno nakazilo":"Payment: bank transfer");
                     layout.body(sl?"DDV: oprostitev za male davčne zavezance (status v posnetku)"
                         :"VAT: small-business exemption (snapshot status)");
@@ -105,7 +123,7 @@ class InvoicePdfRenderer {
                 }
             }
             doc.save(bytes);
-            return new Document(number+(sl?"-sl":"-en")+".pdf",bytes.toByteArray());
+            return new Document(filename+(sl?"-sl":"-en")+".pdf",bytes.toByteArray());
         }
     }
 
@@ -152,7 +170,7 @@ class InvoicePdfRenderer {
             stream.setNonStrokingColor(.06f,.15f,.23f);
             stream.addRect(0,TOP-110,PDRectangle.A4.getWidth(),110);
             stream.fill();
-            String header=t.title()+" · "+number;
+            String header=number.isEmpty()?t.title():t.title()+" · "+number;
             float headerSize=Math.min(22,WIDTH*1000/font.getStringWidth(header));
             text(header,headerSize,LEFT,TOP-53,1,1,1);
             text(t.warning(),12,LEFT,TOP-79,.76f,.89f,.89f);

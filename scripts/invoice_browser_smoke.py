@@ -132,6 +132,15 @@ def verify_final_review(base, username, password, buyer, issue_date, rehearsal):
             click("//section[@id='quotes']//form//select[not(@required)]/option[contains(.,'Test product')]", "xpath")
             click("#quotes button[type=submit]")
             eventually(lambda: js("return [...document.querySelectorAll('#quotes [role=status]')].some(e=>e.textContent==='Quote saved.');"))
+            inline = call("POST", root+"/execute/async", {"script": """
+                const done=arguments[arguments.length-1];
+                const links=[...document.querySelectorAll('#quotes .quote-pdf-actions a')];
+                Promise.all(links.map(a=>fetch(a.href).then(r=>[r.status,r.headers.get('content-type'),r.headers.get('content-disposition')])))
+                    .then(done).catch(e=>done([String(e)]));
+            """, "args":[]})
+            assert len(inline)==2 and all(r[0]==200 and r[1].startswith("application/pdf") for r in inline), inline
+            assert inline[0][2].startswith("inline;") and inline[1][2].startswith("attachment;"), inline
+            print("Browser quote PDF passed: preview and download return the saved English PDF")
             click("//section[@id='quotes']//form//button[normalize-space(.)='Create invoice draft']", "xpath")
             click("#quotes a[href^='#invoice-drafts/']")
             eventually(lambda: js("return document.querySelector('#invoice-drafts fieldset fieldset textarea')?.value==='Browser quote consultation';"))

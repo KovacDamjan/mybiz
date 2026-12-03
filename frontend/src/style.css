@@ -35,3 +35,6 @@ main{min-width:0}
 nav a{color:inherit}
 nav .sales-subnav{display:block;margin:.4rem 0 0 .75rem}
 #quotes,#invoice-drafts{scroll-margin-block-start:1rem}
+
+.quote-pdf-actions{display:flex;flex-wrap:wrap;gap:.5rem}.quote-pdf-actions a{display:inline-flex;align-items:center;padding:.5rem .85rem;border:1px solid currentColor;border-radius:.5rem;color:inherit;text-underline-offset:.2em}
+#quotes .invoice-preview{margin-block:1rem;padding:1rem;border:1px solid #8797a5;border-radius:.65rem}

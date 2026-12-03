@@ -5,6 +5,8 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import json
 import os
+import shutil
+import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -37,7 +39,8 @@ def req(path, expected=200, method="GET", body=None, csrf=False, form=False):
             if response.headers.get_content_type() == "application/pdf":
                 assert status == expected
                 assert data.startswith(b"%PDF-")
-                assert response.headers["Content-Disposition"].startswith("attachment;")
+                expected_disposition = "inline;" if "/quotes/" in path and "download=true" not in path else "attachment;"
+                assert response.headers["Content-Disposition"].startswith(expected_disposition)
                 assert "no-store" in response.headers["Cache-Control"]
                 return data
     except urllib.error.HTTPError as error:
@@ -116,6 +119,33 @@ quote_changed = {**quote, "version": 1, "lines": list(reversed(quote["lines"]))}
 changed_quote = req(quote_path, 200, "PUT", quote_changed, csrf=True)
 assert changed_quote["version"] == 2 and changed_quote["lines"][0]["description"] == "Manual\nsecond line"
 req(quote_path, 409, "PUT", quote_changed, csrf=True)
+pdf_path = quote_path + "/pdf?version=2"
+sl_quote_pdf = req(pdf_path + "&locale=sl")
+assert req(pdf_path + "&locale=en&download=true") != sl_quote_pdf
+req(quote_path + "/pdf?version=1", 409)
+req(pdf_path + "&locale=unsupported", 400)
+req(quotes + "/" + str(uuid.uuid4()) + "/pdf?version=1", 404)
+req(f"/api/v1/organizations/{other_org}/quotes/{quote_id}/pdf?version=2", 403)
+assert changed_quote["buyer_name"] == "Test Customer"
+buyer_profile = {"country":"SI","kind":"CUSTOMER","paymentDays":10,"discount":"0","active":True}
+req(api + "/partners/" + partner_id, 200, "PUT", {**buyer_profile,"name":"Changed quote customer"}, csrf=True)
+assert req(quote_path)["buyer_name"] == "Test Customer"
+assert next(row for row in req(quotes) if row["id"] == quote_id)["partner_name"] == "Test Customer"
+old_company=req(api)
+company_keys={"legalName":"legal_name","address":"address","postalCode":"postal_code","city":"city",
+              "taxNumber":"tax_number","registrationNumber":"registration_number","iban":"iban"}
+restore_company={field:old_company[column] for field,column in company_keys.items()}
+req(api, 200, "PUT", {**restore_company,"legalName":"Changed quote supplier"}, csrf=True)
+new_quote_pdf = req(pdf_path)
+if shutil.which("pdftotext"):
+    def pdf_text(blob):
+        return subprocess.check_output(["pdftotext", "-", "-"], input=blob).decode()
+    assert "Test Customer" in pdf_text(sl_quote_pdf) and old_company["legal_name"] in pdf_text(sl_quote_pdf)
+    assert "1,55 EUR" in pdf_text(sl_quote_pdf)
+    assert pdf_text(new_quote_pdf) == pdf_text(sl_quote_pdf)
+req(api + "/partners/" + partner_id, 200, "PUT", {**buyer_profile,"name":"Test Customer"}, csrf=True)
+req(api, 200, "PUT", restore_company, csrf=True)
+print("Quote PDF passed: inline/download, locale, saved version, tenant scope and frozen buyer and seller")
 req(quote_path + "/convert", 409, "POST", {"version": 1}, csrf=True)
 req(quote_path + "/convert", 400, "POST", {"version": 0}, csrf=True)
 for dates in [
