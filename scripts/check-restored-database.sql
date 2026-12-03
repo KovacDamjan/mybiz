@@ -1,0 +1,50 @@
+-- A compact, non-identifying fingerprint for CI comparisons and backup rehearsals.
+-- Digest ordered rows only for small critical ledgers; attachment payloads are
+-- hashed individually and never printed. This is not a general-purpose DB diff.
+SET TIME ZONE 'UTC';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM flyway_schema_history WHERE success AND version='20')
+       OR EXISTS (SELECT 1 FROM flyway_schema_history WHERE NOT success) THEN
+        RAISE EXCEPTION 'Missing or unsuccessful MyBiz database migration';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.role='OWNER' AND u.enabled) THEN
+        RAISE EXCEPTION 'Expected at least one enabled MyBiz owner';
+    END IF;
+    IF EXISTS (SELECT 1 FROM expense_attachments WHERE encode(sha256(payload),'hex') IS DISTINCT FROM sha256)
+       OR EXISTS (SELECT 1 FROM tax_filing_archive_files WHERE encode(sha256(payload),'hex') IS DISTINCT FROM sha256) THEN
+        RAISE EXCEPTION 'Restored attachment bytes fail the stored checksum';
+    END IF;
+END;
+$$;
+
+SELECT 'flyway=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(f)::text, E'\n' ORDER BY installed_rank), ''), 'UTF8')), 'hex')
+    FROM flyway_schema_history f;
+SELECT 'owners=' || count(*) FROM memberships WHERE role='OWNER';
+SELECT 'official_invoices=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,draft_id), ''), 'UTF8')), 'hex')
+    FROM official_invoices row_data;
+SELECT 'test_issuances=' || count(*) FROM test_invoice_issuances;
+SELECT 'payments=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,id), ''), 'UTF8')), 'hex')
+    FROM payment_receipts row_data;
+SELECT 'allocations=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,payment_id,request_id,invoice_id), ''), 'UTF8')), 'hex')
+    FROM payment_allocations row_data;
+SELECT 'fixed_asset_movements=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,asset_id,sequence), ''), 'UTF8')), 'hex')
+    FROM fixed_asset_movements row_data;
+SELECT 'tax_review_revisions=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,tax_year,revision), ''), 'UTF8')), 'hex')
+    FROM annual_tax_review_revisions row_data;
+SELECT 'tax_filings=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,tax_year,id), ''), 'UTF8')), 'hex')
+    FROM tax_filing_archive row_data;
+SELECT 'expense_files=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(sha256, E'\n' ORDER BY organization_id,expense_id,id), ''), 'UTF8')), 'hex')
+    FROM expense_attachments;
+SELECT 'tax_files=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(sha256, E'\n' ORDER BY organization_id,tax_year,filing_id,slot), ''), 'UTF8')), 'hex')
+    FROM tax_filing_archive_files;

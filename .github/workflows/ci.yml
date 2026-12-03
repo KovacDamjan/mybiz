@@ -76,6 +76,13 @@ jobs:
           export MYBIZ_PDF_DB_URL="jdbc:postgresql://$db_host:5432/mybiz"
           export MYBIZ_PDF_DB_PASSWORD="$DB_PASSWORD"
           mvn -B -f backend/pom.xml -Dtest=BookedInvoicePdfTest#rendersTheSamePdfContentAfterBuyerAndSellerProfilesChange test
+      - name: Rehearse a backup and isolated restore
+        if: matrix.test_issuance == 'true'
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: |
+          source_db="$(docker compose ps -q db)"
+          MYBIZ_BACKUP_RELEASE="$GITHUB_SHA" sh scripts/test-backup-restore.sh "$source_db"
       - name: Verify the automatic recurring draft worker
         if: matrix.test_issuance == 'true'
         env:

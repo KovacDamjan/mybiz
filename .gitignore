@@ -15,3 +15,7 @@
 data/
 backups/
 logs/
+mybiz.dump
+mybiz.dump.sha256
+.mybiz-backup.*/
+mybiz-20*T*Z-*/

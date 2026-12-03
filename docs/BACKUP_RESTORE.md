@@ -1,0 +1,39 @@
+# MyBiz backup and recovery rehearsal
+
+The PostgreSQL 17 database contains the business data and all current attachments, including expense files, filed-return copies and XML receipts. The scripts use one consistent database snapshot, not a copy of a running PostgreSQL data directory. See the [PostgreSQL backup](https://www.postgresql.org/docs/17/app-pgdump.html) and [restore](https://www.postgresql.org/docs/17/app-pgrestore.html) manuals.
+
+## Produce a backup
+
+From the checkout for the deployed version, using a local Docker context that you have verified is the intended host:
+
+```sh
+docker context show
+docker ps --filter label=com.docker.compose.service=db --format '{{.ID}} {{.Names}}'
+sh scripts/backup-database.sh <mybiz-db-container-id> <private-backup-directory>
+```
+
+Choose the exact MyBiz DB ID shown in **the intended stack** in Portainer. The script confirms a MyBiz PostgreSQL 17 schema, makes a compressed archive without cluster roles or privileges, checks that the archive can be listed, and publishes it as a new directory. Its output path contains:
+- `mybiz.dump`: the private archive, including attachment bytes and password hashes.
+- `mybiz.dump.sha256`: checksum of the dump.
+- `metadata.txt`: date in UTC, PostgreSQL major version and an optional `MYBIZ_BACKUP_RELEASE` label. Set this label to the deployed commit or release. It is not a secret.
+
+The backup is readable only by the operator by default, but **not encrypted by these scripts**. Use a protected storage location, an encrypted off-device copy, and a reviewed retention policy. Copy all three files together. SHA-256 detects corruption; it does not authenticate a backup supplied by an untrusted source. Keep the approved configuration, image digests, secrets and TLS recovery materials separately; they are not included. Do not copy real data to GitHub or public storage. Automating rotation/scheduling on the real host is a separate approved deployment step.
+
+## Rehearse a restore safely
+
+Run outside the NAS on a trusted Docker host with the `postgres:17-alpine` image already present:
+
+```sh
+sh scripts/verify-restore.sh <trusted-backup-directory>
+```
+
+These scripts refuse remote Docker contexts to avoid streaming confidential data off-host. The restore check also refuses a damaged archive before using Docker. It creates its own temporary PostgreSQL 17 container with no network, published ports, host-mounted storage or NAS secrets, restores into its fresh database and then removes it and its temporary volume. It has **no option to restore into an existing database**. Use only a dump you trust: PostgreSQL restores database definitions, not only plain records. Returned summaries include schema history and counters, and the check recomputes the original bytes' SHA-256 for every expense and tax attachment. A live app is not started in the isolated container.
+
+The CI rehearsal takes a backup of the disposable synthetic dataset, compares source and restored schema/ledger summaries, checks nonempty archives and exact attachment digests, and demonstrates that a corrupted archive is rejected. This is evidence for the development setup, not an actual Synology recovery.
+
+## Actual recovery or rollback (deliberately not automated)
+
+1. Stop MyBiz writes and retain the original data volume untouched. Record the current and target release, image digests and database version. Keep and verify a recovery-point backup. Restore a PostgreSQL backup to a **new empty volume** using the compatible major version, not over the failing original.
+2. Recover archived secrets/TLS materials from their separate protected store. Restore outside the NAS first; compare counts, log in with the existing owner, open representative business documents, and confirm the exact attachment digests. Do not start a build against the only copy of a restored database if it could migrate the schema irreversibly.
+3. Only after owner review, point the one approved Portainer stack at the replacement volume and matching images. Recheck login, secure cookies, document download and reboot persistence. Retain the previous volume and reviewed backup until recovery is accepted. Do not run `docker compose down -v` on the real stack.
+4. Rolling back application code after a schema upgrade is not assumed to be safe. Use the reviewed previous image **and its compatible database snapshot** unless the migration was separately validated as backwards-compatible. This can lose records created after that recovery point; obtain explicit approval before switching or discarding data.
