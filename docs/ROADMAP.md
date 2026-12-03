@@ -46,3 +46,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - UPN QR now has an [internal encoder and vector PDF proof](UPN_QR.md), with exact byte, checksum, invalid-input and PDF decoding tests. Booking integration, final invoice placement and bank-reader acceptance are still required; no payment code appears on downloadable documents.
 
 - Annual FURS review can now record explicit no-income evidence or individually sourced A/B/C rows for the local Annex 16 working review, with exact subtotals and earlier revisions unchanged. No tax calculation or filing export is enabled.
+
+- The service catalog now has [CSV import and export](CATALOG_CSV.md) with a checked preview, bounded exact data, and all-or-none inserts. Existing service codes are never overwritten.

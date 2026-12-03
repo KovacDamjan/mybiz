@@ -365,6 +365,33 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelector('#tax-disclosure-total').textContent==='10,25 EUR' && document.querySelector('[data-disclosure=id]').value==='10000001';")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser annual tax review passed: choose separate year, save partial and reviewed inputs, inspect protected history, and switch language on mobile")
+            click("nav a[href='#catalog']")
+            click("#catalog-csv-open")
+            assert js("return document.querySelector('#catalog-csv-heading').textContent==='Prenos šifranta storitev';")
+            available_units = call("POST", root+"/execute/async", {"script": """
+                const done=arguments[arguments.length-1];
+                fetch('/api/v1/auth/me').then(r=>r.json()).then(m=>
+                  fetch('/api/v1/organizations/'+m.organizations[0].id+'/units')).then(r=>r.json())
+                  .then(rows=>done(rows.map(x=>x.symbol))).catch(()=>done([]));
+            """, "args":[]})
+            assert available_units
+            from catalog_csv_smoke import csv_bytes
+            with tempfile.TemporaryDirectory() as tmp:
+                csv_path=Path(tmp)/"services.csv"
+                csv_path.write_bytes(csv_bytes(["MOBILE-CSV","Čas za storitev","Vzorčni opis","",
+                                                 available_units[0],"10.1234","0","true"]))
+                type_text("#catalog-csv-file",str(csv_path))
+                click("#catalog-csv-preview")
+                eventually(lambda: js("return document.querySelector('#catalog-csv-result')?.textContent.includes('10,1234 EUR');"))
+                assert js("return ![...document.querySelectorAll('.catalog-list')].filter(x=>!x.closest('#catalog-csv-result')).some(x=>x.textContent.includes('MOBILE-CSV'));")
+                click("#catalog-csv-import")
+                eventually(lambda: js("return document.querySelector('#catalog-csv-imported')?.textContent==='Dodanih storitev: 1';"))
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('#catalog-csv-heading').textContent==='Transfer service catalog';"))
+            assert js("return [...document.querySelectorAll('.catalog-list')].some(x=>x.textContent.includes('MOBILE-CSV'));")
+            print("Browser catalog CSV passed: file selection, Slovenian preview, explicit import and English view on 390px")
+            click("nav a[href='#tax-review']")
             click("#locale option[value='en']")
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Annual FURS review';"))
             click("//section[@id='tax-review']//button[normalize-space(.)='Open filed returns archive']", "xpath")

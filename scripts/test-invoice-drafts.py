@@ -19,13 +19,15 @@ http = urllib.request.build_opener(
 )
 
 
-def req(path, expected=200, method="GET", body=None, csrf=False, form=False):
-    headers = {}
+def req(path, expected=200, method="GET", body=None, csrf=False, form=False, csv_body=False, extra_headers=None):
+    headers = dict(extra_headers or {})
     if csrf:
         token = req("/api/v1/auth/csrf")
         headers[token["headerName"]] = token["token"]
     if body is not None:
-        if form:
+        if csv_body:
+            headers["Content-Type"] = "text/csv"
+        elif form:
             body = urllib.parse.urlencode(body).encode()
             headers["Content-Type"] = "application/x-www-form-urlencoded"
         else:
@@ -37,6 +39,10 @@ def req(path, expected=200, method="GET", body=None, csrf=False, form=False):
             status, data = response.status, response.read()
             if "/official-preview?" in path and status == 200:
                 assert "no-store" in response.headers["Cache-Control"]
+            if response.headers.get_content_type() == "text/csv":
+                assert status == expected and "no-store" in response.headers["Cache-Control"]
+                assert response.headers["Content-Disposition"].startswith("attachment;")
+                return data
             if response.headers.get_content_type() == "application/pdf":
                 assert status == expected
                 assert data.startswith(b"%PDF-")
@@ -46,7 +52,7 @@ def req(path, expected=200, method="GET", body=None, csrf=False, form=False):
                 return data
     except urllib.error.HTTPError as error:
         status, data = error.code, error.read()
-    assert status == expected, (method, path, status, expected, data[:200])
+    assert status in (expected if isinstance(expected, tuple) else (expected,)), (method, path, status, expected, data[:200])
     return json.loads(data) if status == 200 and data else None
 
 
@@ -423,6 +429,9 @@ from asset_smoke import verify_assets
 verify_assets(req, api, other_org, asset_expense)
 from annual_report_smoke import verify_annual_report
 verify_annual_report(req, http, base, api, other_org, partner_id)
+from catalog_csv_smoke import verify_catalog_csv
+verify_catalog_csv(req, api, other_org, unit_id, product["code"])
+
 from tax_review_smoke import verify_tax_review
 verify_tax_review(req, base, api, other_org)
 from tax_archive_smoke import verify_tax_archive
