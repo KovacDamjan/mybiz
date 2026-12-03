@@ -312,3 +312,22 @@ button.icon-button:disabled{opacity:.42}
 .report-meter i{display:block;height:100%;background:var(--series);border-radius:8px}
 @media(max-width:620px){.report-metrics{grid-template-columns:1fr;gap:7px}.report-metric{border-top:1px solid var(--line);border-left:3px solid var(--series)}.report-months :is(th,td){padding-inline:3px}.report-months table{font-size:.73rem}}
 @media(min-width:781px){.sidebar nav{min-height:0;overflow:auto}}
+
+.tax-workspace{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.9fr);gap:12px;align-items:start}
+.tax-workspace .paper-card{min-width:0;overflow-wrap:anywhere}
+.tax-workspace label:not(.tax-confirm){display:grid;gap:4px;color:var(--muted);font-size:.77rem;font-weight:700}
+.tax-cluster{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.tax-cluster h3{margin:0;font-size:.95rem}
+.tax-cluster p,.tax-rail p{font-size:.8rem;color:var(--muted)}
+.tax-confirm{display:flex;align-items:flex-start;gap:6px;font-size:.82rem}
+.tax-confirm input{flex:none}
+.tax-rail{display:grid;gap:12px}
+.tax-blockers{padding-inline-start:1.2rem;margin:0;font-size:.81rem}
+.tax-blockers li+li{margin-top:5px}
+.tax-history{list-style:none;padding:0;display:grid;gap:5px;margin:0}
+.tax-history .document-row{grid-template-columns:minmax(0,1fr) minmax(0,42%);font-size:.78rem}
+.tax-history .document-row span{display:grid;gap:2px;min-width:0}
+.tax-history .document-row small{color:var(--muted)}
+.tax-history .document-row span:last-child{text-align:right}
+.tax-rail .document-pagination{flex-wrap:wrap}
+@media(max-width:820px){.tax-workspace{grid-template-columns:minmax(0,1fr)}}

@@ -15,4 +15,10 @@ Owner priority, 3 December 2026: support the annual **DDD-DDD / DohDej** workflo
 - [eDavki XML schema registry](https://edavki.durs.si/EDavkiPortal/openportal/pages/technicals/FormsXml.aspx), lists DDD-DDD v11 for periods through 31 December 2026 as checked; re-verify the relevant year and form before implementation and acceptance.
 - [AJPES reporting scope](https://www.ajpes.si/Letna_porocila/Predlozitev/Podjetniki/Predpisi): the AJPES annual accounts filing is not the normirani sole proprietor's DDD-DDD requirement.
 
-No annual return, tax computation or XML import is implemented or verified by this document.
+## Implemented working review
+
+The **FURS** workspace stores year-specific inputs. Choose the selected period, explicitly provide method and insurance status, record accounting revenue with its source, an optional reconciliation adjustment with its explanation, and separate assessed advances, paid advances, and contributions. Zero is explicit; blank means unknown. The internal report is never used to prefill amounts.
+
+The owner can save an incomplete draft, including a partial year or a different regime, but those cases cannot be marked reviewed. To mark inputs reviewed, the supported regular-year profile and sources must be present and explicitly confirmed. Every save creates an append-only version; concurrent stale writes are rejected and older revisions are read-only. This is a local review, not evidence that the tax profile or figures have been accepted by FURS.
+
+No annual return, tax computation, deadline automation, filing receipt archive, or XML import is implemented by this workspace. The official law and eDavki acceptance gates above still apply.

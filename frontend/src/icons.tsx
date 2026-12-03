@@ -1,6 +1,7 @@
 const paths={
  overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  quote:'M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h4',
+ tax:'M5 3h10l4 4v14H5z M14 3v5h5 M9 12h6 M9 16h6 M9 8h2',
  report:'M4 20h16 M6 16v-4h3v4z M11 16V9h3v7z M16 16V5h3v11z',
  asset:'m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z M4 7.5l8 4.5 8-4.5 M12 12v9 M8 5.25l8 4.5v4',
  expense:'M5 3l2 2 2-2 2 2 2-2 2 2 2-2 2 2v16l-2-2-2 2-2-2-2 2-2-2-2 2-2-2z M8 9h8 M8 13h8 M8 17h4',

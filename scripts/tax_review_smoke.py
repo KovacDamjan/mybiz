@@ -1,0 +1,88 @@
+"""Authenticated annual tax-input review checks, using a disposable DB."""
+from concurrent.futures import ThreadPoolExecutor
+import urllib.error
+import urllib.request
+from uuid import uuid4
+
+
+def verify_tax_review(req, base, api, other_org):
+    root = api + "/tax/annual-review/2025"
+    revisions = root + "/revisions/"
+    expected = {"schemaVersion": 1, "periodStart": "2025-01-01", "periodEnd": "2025-12-31",
+                "regime": "NORMIRANI", "insurance": "PART_TIME",
+                "accountingRevenue": "14400.01", "revenueSource": "Synthetic approved revenue summary",
+                "adjustment": "-10.05", "adjustmentSource": "Synthetic adjustment memo",
+                "advancesAssessed": "30.01", "advancesPaid": "29.98", "contributionsRecorded": "0",
+                "reconciliationSource": "Synthetic eKartica and contribution check"}
+
+    def new():
+        return revisions + str(uuid4())
+
+    empty = req(root)
+    assert empty["revision"] == 0 and not empty["filingAvailable"]
+    assert empty["inputs"]["accountingRevenue"] is None and empty["inputs"]["regime"] == "UNCONFIRMED"
+    assert empty["inputs"]["periodStart"] == "2025-01-01"
+    assert set(empty["reviewBlockers"]) == {"NORMIRANI_REQUIRED", "PART_TIME_REQUIRED",
+                                           "REVENUE_AND_SOURCE_REQUIRED", "RECONCILIATION_REQUIRED"}
+    assert req(root + "/history")["items"] == []
+    req(root + "?revision=0", 400)
+    req(root + "?revision=1", 404)
+    req(api + "/tax/annual-review/10000", 400)
+    req(root + "/history?before=0", 400)
+    req(root + "/csv", 404)
+    req(root + "/xml", 404)
+    absent = f"/api/v1/organizations/{other_org}/tax/annual-review/2025"
+    req(absent, 403)
+    req(absent + "/history", 403)
+    try:
+        urllib.request.urlopen(base + root, timeout=10)
+        raise AssertionError("Anonymous annual tax data access")
+    except urllib.error.HTTPError as error:
+        assert error.code == 401, error.code
+
+    full = {"expectedRevision": 0, "reviewed": True, "inputs": expected}
+    req(new(), 403, "PUT", full)
+    req(absent + "/revisions/" + str(uuid4()), 403, "PUT", full, csrf=True)
+    for malformed in [{"schemaVersion": 2}, {"accountingRevenue": "1.001"}, {"advancesPaid": "-0.01"},
+                      {"advancesAssessed": "1E+9"}, {"periodStart": "2024-12-31"}, {"periodEnd": "2025-01-00"},
+                      {"revenueSource": " " + "x" * 401}, {"reconciliationSource": "test\x00"}]:
+        req(new(), 400, "PUT", {**full, "inputs": {**expected, **malformed}}, csrf=True)
+
+    for missing in [{"periodStart": "2025-02-01"}, {"regime": "OTHER"}, {"insurance": "OTHER_OR_CHANGED"},
+                    {"revenueSource": ""}, {"adjustmentSource": ""}, {"advancesPaid": None}]:
+        req(new(), 422, "PUT", {**full, "inputs": {**expected, **missing}}, csrf=True)
+
+    partial = {"expectedRevision": 0, "reviewed": False, "inputs": {
+        **expected, "periodStart": "2025-02-01", "accountingRevenue": None}}
+    key = new()
+
+    def retry(_):
+        return req(key, 200, "PUT", partial, csrf=True)
+
+    with ThreadPoolExecutor(max_workers=4) as threads:
+        saved = list(threads.map(retry, range(5)))
+    draft = saved[0]
+    assert all(r == draft for r in saved)
+    assert draft["revision"] == 1 and draft["status"] == "DRAFT" and not draft["filingAvailable"]
+    assert set(draft["reviewBlockers"]) == {"REGULAR_YEAR_REQUIRED", "REVENUE_AND_SOURCE_REQUIRED"}
+    req(key, 409, "PUT", {**partial, "inputs": {**partial["inputs"], "accountingRevenue": "1"}}, csrf=True)
+    req(new(), 409, "PUT", full, csrf=True)
+    complete = {**full, "expectedRevision": 1}
+    review_key = new()
+    reviewed = req(review_key, 200, "PUT", complete, csrf=True)
+    assert reviewed["revision"] == 2 and reviewed["status"] == "INPUTS_REVIEWED" and not reviewed["filingAvailable"]
+    assert reviewed["reviewBlockers"] == [] and reviewed["inputs"]["contributionsRecorded"] == "0.00"
+    assert reviewed["inputs"]["adjustment"] == "-10.05" and reviewed["inputs"]["advancesPaid"] == "29.98"
+    assert req(root + "?revision=1") == draft
+    assert req(root) == reviewed
+    assert req(review_key, 200, "PUT", {**complete, "inputs": {**expected, "contributionsRecorded": "0.0"}}, csrf=True) == reviewed
+
+    # Later edits produce a new DRAFT without altering the previously reviewed snapshot.
+    next_draft = req(new(), 200, "PUT", {**complete, "expectedRevision": 2, "reviewed": False,
+        "inputs": {**expected, "revenueSource": "Revised source"}}, csrf=True)
+    assert next_draft["revision"] == 3 and next_draft["status"] == "DRAFT"
+    assert req(root + "?revision=2") == reviewed
+    assert [row["revision"] for row in req(root + "/history")["items"]] == [3, 2, 1]
+    assert [row["revision"] for row in req(root + "/history?before=2")["items"]] == [1]
+    assert req(api + "/tax/annual-review/2024")["revision"] == 0
+    print("Annual tax review passed: separate year, regular scope, exact inputs, readiness, concurrency, immutable revisions and no filing")

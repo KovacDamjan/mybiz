@@ -1,0 +1,214 @@
+import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {csrf} from './auth';
+import {Icon} from './icons';
+import {type Locale} from './i18n';
+
+type Regime='UNCONFIRMED'|'NORMIRANI'|'OTHER';
+type Insurance='UNCONFIRMED'|'PART_TIME'|'OTHER_OR_CHANGED';
+type Status='DRAFT'|'INPUTS_REVIEWED';
+type Inputs={schemaVersion:1;periodStart:string|null;periodEnd:string|null;regime:Regime;insurance:Insurance;
+ accountingRevenue:string|null;revenueSource:string;adjustment:string|null;adjustmentSource:string;advancesAssessed:string|null;
+ advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string};
+type Review={year:number;revision:number;status:Status;inputs:Inputs;reviewBlockers:string[];filingAvailable:boolean;recordedAt:string|null};
+type History={items:{revision:number;status:Status;recordedAt:string}[];nextBefore:number|null};
+const copies={
+ sl:{title:'Letni obračun FURS',eyebrow:'DDD-DDD / DOHDEJ',intro:'Zberi in preveri podatke za letni davčni obračun, ločeno od poslovnega pregleda.',
+ year:'Davčno leto',show:'Prikaži leto',period:'Obdobje in status',start:'Od',end:'Do',regime:'Način ugotavljanja davčne osnove',insurance:'Status zavarovanja za obdobje',
+ unknown:'Še ni potrjeno',norm:'Dejanski prihodki in normirani odhodki',other:'Drugačen način',part:'Popoldanski s.p.',otherInsurance:'Drugačen ali spremenjen status',
+ revenue:'Prihodki in uskladitve',revenueAmount:'Potrjeni prihodki po računovodskih pravilih (EUR)',revenueSource:'Vir zneska prihodkov',adjustment:'Znesek uskladitve (EUR)',
+ adjustmentHelp:'Po potrebi vnesi pozitiven ali negativen znesek in pojasni vir.',adjustmentSource:'Pojasnilo in vir uskladitve',
+ refNote:'MyBiz ne prevzame zneska iz izdanih računov ali prejetih plačil.',reconciliation:'Akontacije in prispevki',
+ assessed:'Odmerjene akontacije (EUR)',paid:'Plačane akontacije (EUR)',contributions:'Evidentirani prispevki (EUR)',reconcileSource:'Vir in opomba k akontacijam in prispevkom',
+ zero:'Če podatki kažejo nič, vpiši 0. Prazno polje pomeni, da podatek še ni vnesen.',
+ noticeTitle:'Delovni pregled, ne uradni obračun',notice:'MyBiz tu ne obračuna davka, ne izdela XML-ja in ne odda obrazca. Oznaka »Podatki pregledani« ni potrditev FURS-a.',
+ readiness:'Kaj še manjka',complete:'Vsi zahtevani podatki za ta delovni pregled so vneseni.',history:'Zgodovina različic',noHistory:'Ni še shranjene različice.',
+ older:'Starejše različice',newer:'Novejše različice',latest:'Odpri zadnjo različico',past:'Starejša različica samo za vpogled.',revision:'Različica',
+ DRAFT:'Osnutek',INPUTS_REVIEWED:'Podatki pregledani',save:'Shrani osnutek',review:'Shrani kot pregledano',
+ confirm:'Preveril sem obdobje, zneske in njihove vire.',saved:'Osnutek je shranjen.',reviewed:'Podatki so shranjeni kot pregledani.',
+ loading:'Nalagam …',retry:'Poskusi znova',error:'Podatkov ni bilo mogoče naložiti ali shraniti.',
+ conflict:'Novejša različica že obstaja. Odpri najnovejšo in preveri svoje spremembe.',invalid:'Preveri obdobje in zneske. Zneski naj imajo največ dve decimalki.',
+ blocked:'Preden označiš podatke kot pregledane, dopolni manjkajoča polja.',discard:'Želiš zavreči neshranjene spremembe?',
+ REGULAR_YEAR_REQUIRED:'Vnesi celo koledarsko leto. Za druga obdobja lahko shraniš osnutek.',NORMIRANI_REQUIRED:'Potrdi normirani način.',
+ PART_TIME_REQUIRED:'Potrdi status popoldanskega s.p. za izbrano obdobje.',REVENUE_AND_SOURCE_REQUIRED:'Vnesi potrjene prihodke in njihov vir.',
+ ADJUSTMENT_SOURCE_REQUIRED:'Dodaj pojasnilo in vir uskladitve.',RECONCILIATION_REQUIRED:'Vnesi odmerjene in plačane akontacije, prispevke in njihov vir.'},
+ en:{title:'Annual FURS review',eyebrow:'DDD-DDD / DOHDEJ',intro:'Collect and review the inputs for the annual tax return, separately from the business overview.',
+ year:'Tax year',show:'Show year',period:'Period and status',start:'From',end:'To',regime:'Tax regime',insurance:'Insurance status for the period',
+ unknown:'Not confirmed',norm:'Actual revenue and flat-rate expenses',other:'Another regime',part:'Part-time sole proprietor',otherInsurance:'Different or changed status',
+ revenue:'Revenue and adjustments',revenueAmount:'Confirmed accounting revenue (EUR)',revenueSource:'Source of accounting revenue',adjustment:'Reconciliation adjustment (EUR)',
+ adjustmentHelp:'If needed, enter a positive or negative amount and explain its source.',adjustmentSource:'Explanation and source of adjustment',
+ refNote:'MyBiz does not copy the amount from invoices or cash receipts.',reconciliation:'Tax advances and contributions',
+ assessed:'Assessed tax advances (EUR)',paid:'Paid tax advances (EUR)',contributions:'Recorded contributions (EUR)',reconcileSource:'Source and note for advances and contributions',
+ zero:'Enter 0 if the records show zero. Leave a field blank only when the amount is not known.',
+ noticeTitle:'Working review, not an official return',notice:'MyBiz does not calculate tax, generate XML or submit a return here. “Inputs reviewed” is not FURS approval.',
+ readiness:'What is missing',complete:'All required inputs for this working review are present.',history:'Revision history',noHistory:'No saved revision yet.',
+ older:'Older revisions',newer:'Newer revisions',latest:'Open latest revision',past:'Older revision, read-only.',revision:'Revision',
+ DRAFT:'Draft',INPUTS_REVIEWED:'Inputs reviewed',save:'Save draft',review:'Save as reviewed',
+ confirm:'I checked the period, figures and their sources.',saved:'Draft saved.',reviewed:'Inputs saved as reviewed.',
+ loading:'Loading…',retry:'Retry',error:'Could not load or save the inputs.',
+ conflict:'A newer revision exists. Open the latest version and review your changes.',invalid:'Check the period and amounts. Use no more than two decimals.',
+ blocked:'Complete the missing inputs before marking them reviewed.',discard:'Discard your unsaved changes?',
+ REGULAR_YEAR_REQUIRED:'Enter a full calendar year. You can save a draft for other periods.',NORMIRANI_REQUIRED:'Confirm the flat-rate expense regime.',
+ PART_TIME_REQUIRED:'Confirm part-time sole proprietor status for the selected period.',REVENUE_AND_SOURCE_REQUIRED:'Enter confirmed accounting revenue and its source.',
+ ADJUSTMENT_SOURCE_REQUIRED:'Add the explanation and source for the adjustment.',RECONCILIATION_REQUIRED:'Enter assessed and paid advances, contributions, and their source.'}
+};
+type CopyKey=keyof typeof copies.sl;
+const yearNow=()=>Number(new Intl.DateTimeFormat('en',{timeZone:'Europe/Ljubljana',year:'numeric'}).format(new Date()));
+const moneyKeys=['accountingRevenue','adjustment','advancesAssessed','advancesPaid','contributionsRecorded'] as const;
+type MoneyKey=typeof moneyKeys[number];
+
+function normalized(v:string|null,signed:boolean){
+ if(!v?.trim())return null;
+ const n=v.trim().replace(',','.');
+ if(!(signed?/^-?\d{1,22}(\.\d{1,2})?$/:/^\d{1,22}(\.\d{1,2})?$/).test(n))throw Error('amount');
+ return n;
+}
+function indicators(year:number,v:Inputs):CopyKey[]{
+ const result:CopyKey[]=[];
+ if(v.periodStart!==year+'-01-01'||v.periodEnd!==year+'-12-31')result.push('REGULAR_YEAR_REQUIRED');
+ if(v.regime!=='NORMIRANI')result.push('NORMIRANI_REQUIRED');
+ if(v.insurance!=='PART_TIME')result.push('PART_TIME_REQUIRED');
+ if(!v.accountingRevenue?.trim()||!v.revenueSource.trim())result.push('REVENUE_AND_SOURCE_REQUIRED');
+ if(v.adjustment&&/[1-9]/.test(v.adjustment)&&!v.adjustmentSource.trim())result.push('ADJUSTMENT_SOURCE_REQUIRED');
+ if(!v.advancesAssessed?.trim()||!v.advancesPaid?.trim()||!v.contributionsRecorded?.trim()||!v.reconciliationSource.trim())result.push('RECONCILIATION_REQUIRED');
+ return result;
+}
+
+export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale;canWrite:boolean;active:boolean}){
+ const t=copies[locale],root='/api/v1/organizations/'+org+'/tax/annual-review/';
+ const [year,setYear]=useState(yearNow),[yearField,setYearField]=useState(()=>String(yearNow()));
+ const [revision,setRevision]=useState<number|null>(null),[loaded,setLoaded]=useState<Review|null>(null),[draft,setDraft]=useState<Inputs|null>(null);
+ const [dirty,setDirty]=useState(false),[ack,setAck]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
+ const [reload,setReload]=useState(0),[pastPages,setPastPages]=useState<number[]>([]);
+ const [history,setHistory]=useState<History|null>(null),[historyError,setHistoryError]=useState(false);
+ const [notice,setNotice]=useState<{key:CopyKey;error?:boolean}|null>(null);
+ const pending=useRef<{signature:string;id:string}|null>(null);
+ const [loadError,setLoadError]=useState(false);
+ const before=pastPages.at(-1);
+ async function read<T>(path:string,signal:AbortSignal):Promise<T>{
+  const r=await fetch(root+path,{cache:'no-store',signal});
+  if(!r.ok)throw Error(String(r.status));return r.json();
+ }
+ useEffect(()=>{
+  if(!active)return;
+  // Returning to this section must not replace an unsaved draft.
+  if(loaded?.year===year&&(revision===null||revision===loaded.revision)&&dirty)return;
+  const abort=new AbortController();setLoading(true);setLoadError(false);
+  read<Review>(String(year)+(revision===null?'':'?revision='+revision),abort.signal)
+   .then(x=>{if(!abort.signal.aborted){setLoaded(x);setDraft(x.inputs);setDirty(false);setAck(false)}})
+   .catch(()=>{if(!abort.signal.aborted){setLoadError(true);setLoaded(null);setDraft(null)}})
+   .finally(()=>{if(!abort.signal.aborted)setLoading(false)});
+  return()=>abort.abort();
+ },[root,active,year,revision,reload]);
+ useEffect(()=>{
+  if(!active)return;
+  const abort=new AbortController();setHistory(null);setHistoryError(false);
+  read<History>(year+'/history'+(before?'?before='+before:''),abort.signal)
+   .then(x=>{if(!abort.signal.aborted)setHistory(x)})
+   .catch(()=>{if(!abort.signal.aborted)setHistoryError(true)});
+  return()=>abort.abort();
+ },[root,active,year,before,reload,loaded?.revision]);
+
+ function leave(){return !dirty||window.confirm(t.discard)}
+ function openRevision(value:number|null){
+  if(busy||!leave())return;
+  setDirty(false);setNotice(null);setAck(false);setRevision(value);setReload(x=>x+1);
+ }
+ function chooseYear(e:FormEvent){
+  e.preventDefault();const n=Number(yearField);
+  if(!Number.isInteger(n)||n<1900||n>9998||!leave())return;
+  setDirty(false);setAck(false);setNotice(null);setRevision(null);setPastPages([]);setYear(n);setReload(x=>x+1);
+ }
+ function patch(values:Partial<Inputs>){if(draft){setDraft({...draft,...values});setDirty(true);setAck(false)}}
+ async function save(e:FormEvent){
+  e.preventDefault();if(!draft||!loaded||busy||revision!==null||!canWrite)return;
+  const submitter=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement|null;
+  const reviewed=submitter?.value==='reviewed';
+  if(reviewed&&!ack)return;
+  const inputs={...draft};
+  try{for(const key of moneyKeys)inputs[key]=normalized(draft[key],key==='adjustment')}
+  catch{setNotice({key:'invalid',error:true});return}
+  const body=JSON.stringify({expectedRevision:loaded.revision,reviewed,inputs});
+  const signature=year+':'+body;
+  const id=pending.current?.signature===signature?pending.current.id:crypto.randomUUID();
+  pending.current={signature,id};
+  setBusy(true);setNotice(null);
+  try{
+   const token=await csrf();
+   const r=await fetch(root+year+'/revisions/'+id,{method:'PUT',cache:'no-store',
+    headers:{[token.headerName]:token.token,'Content-Type':'application/json'},body});
+   if(!r.ok)throw Error(String(r.status));
+   const result:Review=await r.json();setLoaded(result);setDraft(result.inputs);setDirty(false);setAck(false);setPastPages([]);
+   pending.current=null;setNotice({key:reviewed?'reviewed':'saved'});
+  }catch(error){
+   const code=(error as Error).message;
+   setNotice({error:true,key:code==='409'?'conflict':code==='422'?'blocked':code==='400'?'invalid':'error'});
+  }finally{setBusy(false)}
+ }
+ const valid=loaded?.year===year&&!!draft&&!loading;
+ const readonly=revision!==null||!canWrite;
+ const check=valid&&draft?(dirty?indicators(year,draft):loaded!.reviewBlockers as CopyKey[]):[];
+ const editable=valid&&!readonly;
+ const formatHistory=(stamp:string)=>new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{timeZone:'Europe/Ljubljana',
+  dateStyle:'short',timeStyle:'short'}).format(new Date(stamp));
+ const amount=(key:MoneyKey,label:string)=> <label>{label}<input id={'tax-'+key} value={draft?.[key]??''}
+  inputMode="decimal" maxLength={26} onChange={e=>patch({[key]:e.target.value})}/></label>;
+ const reference=(key:'revenueSource'|'adjustmentSource'|'reconciliationSource',label:string)=><label className="expense-wide">{label}
+  <textarea id={'tax-'+key} maxLength={400} rows={2} value={draft?.[key]??''} onChange={e=>patch({[key]:e.target.value})}/></label>;
+ return <section id="tax-review" className="sales-workspace" aria-labelledby="tax-heading">
+  <header className="sales-hero"><div><span className="eyebrow">{t.eyebrow}</span><h1 id="tax-heading">{t.title}</h1><p>{t.intro}</p></div></header>
+  <div className="report-controls"><form onSubmit={chooseYear}>
+   <label htmlFor="tax-year">{t.year}</label><div><input id="tax-year" type="number" min={1900} max={9998} step={1} required
+    inputMode="numeric" disabled={busy} value={yearField} onChange={e=>setYearField(e.target.value)}/>
+    <button className="secondary-button" type="submit" disabled={busy}>{t.show}</button></div></form></div>
+  <aside className="report-notice"><strong>{t.noticeTitle}</strong><p>{t.notice}</p></aside>
+  {notice&&<p className={'feedback '+(notice.error?'error':'success')} role={notice.error?'alert':'status'}>{t[notice.key]}</p>}
+  {loadError?<div className="feedback error"><p role="alert">{t.error}</p>
+   <button className="secondary-button" type="button" onClick={()=>openRevision(null)}>{t.retry}</button></div>
+  :!valid?<p className="loading" role="status">{t.loading}</p>:draft&&loaded&&<div className="tax-workspace">
+   <form id="tax-inputs" className="paper-card" onSubmit={save} aria-label={t.title}>
+    <header className="paper-heading"><div><p>{year}{loaded.revision>0?' · '+t.revision+' '+loaded.revision:''}</p><h2>{t.period}</h2></div>
+     <span className="pill" data-tax-status>{dirty?t.DRAFT:t[loaded.status]}</span></header>
+    {revision!==null&&<p className="credit-test-note">{t.past}</p>}
+    <fieldset className="document-fields" disabled={busy||readonly}>
+     <div className="finance-fields">
+      <label>{t.start}<input id="tax-period-start" type="date" min={year+'-01-01'} max={year+'-12-31'} value={draft.periodStart??''}
+       onChange={e=>patch({periodStart:e.target.value||null})}/></label>
+      <label>{t.end}<input id="tax-period-end" type="date" min={draft.periodStart??year+'-01-01'} max={year+'-12-31'} value={draft.periodEnd??''}
+       onChange={e=>patch({periodEnd:e.target.value||null})}/></label>
+      <label className="expense-wide">{t.regime}<select id="tax-regime" value={draft.regime} onChange={e=>patch({regime:e.target.value as Regime})}>
+       <option value="UNCONFIRMED">{t.unknown}</option><option value="NORMIRANI">{t.norm}</option><option value="OTHER">{t.other}</option></select></label>
+      <label className="expense-wide">{t.insurance}<select id="tax-insurance" value={draft.insurance} onChange={e=>patch({insurance:e.target.value as Insurance})}>
+       <option value="UNCONFIRMED">{t.unknown}</option><option value="PART_TIME">{t.part}</option><option value="OTHER_OR_CHANGED">{t.otherInsurance}</option></select></label>
+     </div>
+     <div className="tax-cluster"><h3>{t.revenue}</h3><p>{t.refNote}</p>
+      <div className="finance-fields">{amount('accountingRevenue',t.revenueAmount)}{reference('revenueSource',t.revenueSource)}
+       {amount('adjustment',t.adjustment)}{reference('adjustmentSource',t.adjustmentSource)}</div><p>{t.adjustmentHelp}</p></div>
+     <div className="tax-cluster"><h3>{t.reconciliation}</h3><p>{t.zero}</p>
+      <div className="finance-fields">{amount('advancesAssessed',t.assessed)}{amount('advancesPaid',t.paid)}
+       {amount('contributionsRecorded',t.contributions)}{reference('reconciliationSource',t.reconcileSource)}</div></div>
+     {editable&&<div className="tax-cluster">
+      <label className="tax-confirm"><input id="tax-confirm" type="checkbox" checked={ack} disabled={check.length>0} onChange={e=>setAck(e.target.checked)}/>{t.confirm}</label>
+      <div className="finance-form-footer"><button className="secondary-button" type="submit" value="draft">{t.save}</button>
+       <button className="primary-button" type="submit" value="reviewed" disabled={!ack||check.length>0}><Icon name="check"/>{t.review}</button></div>
+     </div>}
+    </fieldset>
+   </form>
+   <div className="tax-rail">
+    <div className="paper-card"><header className="paper-heading"><h2>{t.readiness}</h2></header>
+     {check.length?<ul className="tax-blockers">{check.map(k=><li key={k}>{t[k]}</li>)}</ul>:<p>{t.complete}</p>}
+    </div>
+    <div className="paper-card"><header className="paper-heading"><h2>{t.history}</h2></header>
+     {historyError?<p role="alert">{t.error}</p>:!history?<p>{t.loading}</p>:history.items.length?<ul className="tax-history">
+      {history.items.map(x=><li key={x.revision}><button type="button" className="document-row" disabled={busy} onClick={()=>openRevision(x.revision)}>
+       <span><strong>{t.revision} {x.revision}</strong><small>{formatHistory(x.recordedAt)}</small></span><span>{t[x.status]}</span></button></li>)}
+     </ul>:<p>{t.noHistory}</p>}
+     <div className="document-pagination">
+      {revision!==null||notice?.key==='conflict'?<button className="secondary-button" type="button" disabled={busy} onClick={()=>openRevision(null)}>{t.latest}</button>:null}
+      {pastPages.length>0&&<button className="secondary-button" type="button" onClick={()=>setPastPages(p=>p.slice(0,-1))}>{t.newer}</button>}
+      {history?.nextBefore&&<button className="secondary-button" type="button" onClick={()=>setPastPages(p=>[...p,history.nextBefore!])}>{t.older}</button>}
+     </div>
+    </div>
+   </div>
+  </div>}
+ </section>;
+}

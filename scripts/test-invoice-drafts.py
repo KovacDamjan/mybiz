@@ -423,6 +423,8 @@ from asset_smoke import verify_assets
 verify_assets(req, api, other_org, asset_expense)
 from annual_report_smoke import verify_annual_report
 verify_annual_report(req, http, base, api, other_org, partner_id)
+from tax_review_smoke import verify_tax_review
+verify_tax_review(req, base, api, other_org)
 
 if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
     from invoice_browser_smoke import verify_final_review
