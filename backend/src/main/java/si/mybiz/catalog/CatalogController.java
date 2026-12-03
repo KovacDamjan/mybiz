@@ -45,7 +45,7 @@ public class CatalogController {
   access.require(p,org,true);found(db.update("insert into units(id,organization_id,name,symbol,active) values(?,?,?,?,?) on conflict(id) do update set name=excluded.name,symbol=excluded.symbol,active=excluded.active where units.organization_id=excluded.organization_id",id,org,value(u.name(),80,true),value(u.symbol(),20,true),u.active()));
  }
  @GetMapping("/products") public List<Map<String,Object>> products(Principal p,@PathVariable UUID org){
-  access.require(p,org,false);return db.queryForList("select id,code,name,description,category_id,unit_id,price,discount,active from products where organization_id=? order by code",org);
+  access.require(p,org,false);return db.queryForList("select id,code,name,description,category_id,unit_id,price,discount,price::text as price_text,discount::text as discount_text,active from products where organization_id=? order by code",org);
  }
  @PutMapping("/products/{id}") @Transactional public void product(Principal p,@PathVariable UUID org,@PathVariable UUID id,@RequestBody Product s){
   access.require(p,org,true);

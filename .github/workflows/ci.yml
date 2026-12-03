@@ -14,11 +14,20 @@ jobs:
         run: docker compose up -d --build
         env:
           DB_PASSWORD: ci-ephemeral-only
+          MYBIZ_OWNER_USERNAME: ci-owner
+          MYBIZ_OWNER_PASSWORD: ci-ephemeral-owner-only
+          MYBIZ_ORGANIZATION_NAME: CI Test Organization
+          MYBIZ_SECURE_COOKIE: "false"
       - name: Smoke test
         run: |
           curl --fail --retry 30 --retry-all-errors --retry-delay 3 http://127.0.0.1:8088/health
           curl --fail http://127.0.0.1:8088/api/v1/status | grep MyBiz
           curl --fail http://127.0.0.1:8088/ | grep MyBiz
+      - name: Invoice draft smoke test
+        env:
+          MYBIZ_OWNER_USERNAME: ci-owner
+          MYBIZ_OWNER_PASSWORD: ci-ephemeral-owner-only
+        run: python3 scripts/test-invoice-drafts.py
       - name: Logs
         if: failure()
         run: docker compose logs
