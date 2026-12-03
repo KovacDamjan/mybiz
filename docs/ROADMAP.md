@@ -64,3 +64,10 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   and checks the cap per original line using the selected saved versions.
   Next: transactional posted-history safeguards and a reversible test fixture
   before enabling any real credit-note operation.
+
+- The [credit posting rehearsal](CREDIT_NOTE_DRAFTS.md#posting-rehearsal)
+  proves lock contention, stale review rejection, idempotency and cumulative
+  amounts in disposable PostgreSQL. There is still no production posting
+  path, balance or tax adjustment. Continue the other open user
+  workflows while the statutory and reconciliation release gates remain
+  separate.

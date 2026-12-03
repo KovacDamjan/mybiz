@@ -28,3 +28,35 @@ transaction or adjust debts or tax. It has no production ledger of prior
 credits to consult and does not account for corrections made outside MyBiz.
 Before enabling posting, use a locked immutable ledger, include prior posted
 credits and distinguish adjustments from payments and refunds.
+
+## Posting rehearsal
+
+The SQL prototype and its runner live under `scripts/`, outside the
+application artifact, HTTP routes, Compose deployment and Flyway migrations.
+CI creates a fresh PostgreSQL database named `mybiz_credit_rehearsal`, loads
+synthetic invoices there and destroys that database at the end. The runner
+will not run against the application database, and CI checks that the
+rehearsal schema and rows never enter it.
+
+The prototype locks the scoped original invoice before the draft, reads
+the latest posting history and requires an unchanged draft version and
+review fingerprint. A competing transaction waits for the source lock,
+then must use a new review if another posting was accepted. An exact retry
+of the same reviewed draft returns the original immutable snapshot. The
+snapshot retains the original reference, changed lines and amount. A second
+draft using the remaining half of a €1.55 invoice contributes €0.77 after
+the first recorded €0.78. No draft can exceed the remaining quantity on
+an individual line or claim an already used cent.
+
+One scenario rolls back the complete sequence. The concurrency scenarios
+commit synthetic rows inside the disposable database only so another
+session can see them after waiting on a real PostgreSQL lock. Credits
+reduce the net amount owed in the projection. Existing received money
+does not change: a possible overpayment is shown separately, never
+treated as a refund or used to change allocations.
+
+Before live issuance: validate the supported document and legal
+presentation, integrate with the real immutable invoice and payments
+ledger, verify refund and reconciliation behavior, and define the
+applicable audit trail and approval. The prototype is not a migration or
+a setting that can turn on real posting.

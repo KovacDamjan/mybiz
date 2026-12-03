@@ -86,6 +86,15 @@ jobs:
           export MYBIZ_PDF_DB_URL="jdbc:postgresql://$db_host:5432/mybiz"
           export MYBIZ_PDF_DB_PASSWORD="$DB_PASSWORD"
           mvn -B -f backend/pom.xml -Dtest=CreditBatchAmountsTest,RasterLogoTest,BookedInvoicePdfTest#rendersTheSamePdfContentAfterBuyerAndSellerProfilesChange test
+      - name: Rehearse credit posting in a disposable PostgreSQL database
+        if: matrix.test_issuance == 'true'
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: |
+          docker compose exec -T db createdb -U mybiz mybiz_credit_rehearsal
+          trap 'docker compose exec -T db dropdb -U mybiz --if-exists --force mybiz_credit_rehearsal' EXIT
+          python3 scripts/rehearse-credit-posting.py docker compose exec -T db psql -U mybiz -d mybiz_credit_rehearsal
+          docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select to_regnamespace('credit_rehearsal') is null and not exists(select 1 from official_invoices)" | grep -Fx t
       - name: Verify the automatic recurring draft worker
         if: matrix.test_issuance == 'true'
         env:
