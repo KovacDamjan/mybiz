@@ -10,6 +10,9 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -76,6 +79,60 @@ public class CreditNoteDraftController {
             where c.organization_id=? order by c.updated_at desc,c.id limit 25 offset ?
             """.formatted(reference(mode,"i."),table(mode),mode==Mode.TEST?"test_source_id":"official_source_id"),
             (rs,row)->new Row(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getString(5),rs.getLong(6)),org,page*25);
+    }
+
+    public record BatchDraft(UUID id,long version,String reason,String amount) {}
+    public record BatchPage(List<BatchDraft> rows,boolean hasNext) {}
+    public record BatchSelection(UUID id,Long version) {}
+    public record BatchRequest(Mode mode,List<BatchSelection> drafts) {}
+
+    @GetMapping("/sources/{id}/drafts")
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public ResponseEntity<BatchPage> batchDrafts(Principal user,@PathVariable UUID org,
+            @PathVariable UUID id,@RequestParam Mode mode,@RequestParam(defaultValue="0") int page) {
+        access.require(user,org,false);
+        checkPage(page);
+        loadSource(org,id,mode);
+        var result=db.query("""
+            select id,version,reason,credit_total::text from credit_note_drafts
+            where organization_id=? and %s=? order by updated_at desc,id limit 21 offset ?
+            """.formatted(mode==Mode.TEST?"test_source_id":"official_source_id"),
+            (rs,n)->new BatchDraft(rs.getObject(1,UUID.class),rs.getLong(2),rs.getString(3),rs.getString(4)),org,id,page*20);
+        return noStore(new BatchPage(result.subList(0,Math.min(20,result.size())),result.size()>20));
+    }
+
+    @PostMapping("/sources/{id}/batch-preview")
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public ResponseEntity<CreditBatchAmounts.Preview> batchPreview(Principal user,@PathVariable UUID org,
+            @PathVariable UUID id,@RequestBody BatchRequest request) {
+        access.require(user,org,false);
+        if(request.mode()==null||request.drafts()==null||request.drafts().isEmpty()||request.drafts().size()>10)throw bad();
+        var original=loadSource(org,id,request.mode()).lines();
+        var seen=new HashSet<UUID>();
+        var candidates=new ArrayList<CreditBatchAmounts.Candidate>();
+        for(var selection:request.drafts()) {
+            if(selection==null||selection.id()==null||selection.version()==null||selection.version()<1||!seen.add(selection.id()))throw bad();
+            var head=head(org,selection.id(),false);
+            if(!java.util.Objects.equals(id,request.mode()==Mode.TEST?head.testId():head.officialId()))throw missing();
+            if(head.version()!=selection.version())throw conflict();
+            var quantities=new java.util.LinkedHashMap<Integer,BigDecimal>();
+            db.query("""
+                select source_position,credited_quantity from credit_note_draft_lines
+                where organization_id=? and credit_draft_id=? order by source_position
+                """,(RowCallbackHandler)rs->{
+                    quantities.put(rs.getInt(1),rs.getBigDecimal(2));
+                },org,selection.id());
+            candidates.add(new CreditBatchAmounts.Candidate(selection.id(),quantities));
+        }
+        try {
+            return noStore(CreditBatchAmounts.preview(original,candidates));
+        } catch(IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Invalid stored correction lines");
+        }
+    }
+
+    private static <T> ResponseEntity<T> noStore(T value){
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(value);
     }
 
     @GetMapping("/{id}")

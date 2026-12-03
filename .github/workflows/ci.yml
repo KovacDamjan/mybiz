@@ -85,7 +85,7 @@ jobs:
           db_host="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$db_container")"
           export MYBIZ_PDF_DB_URL="jdbc:postgresql://$db_host:5432/mybiz"
           export MYBIZ_PDF_DB_PASSWORD="$DB_PASSWORD"
-          mvn -B -f backend/pom.xml -Dtest=RasterLogoTest,BookedInvoicePdfTest#rendersTheSamePdfContentAfterBuyerAndSellerProfilesChange test
+          mvn -B -f backend/pom.xml -Dtest=CreditBatchAmountsTest,RasterLogoTest,BookedInvoicePdfTest#rendersTheSamePdfContentAfterBuyerAndSellerProfilesChange test
       - name: Verify the automatic recurring draft worker
         if: matrix.test_issuance == 'true'
         env:

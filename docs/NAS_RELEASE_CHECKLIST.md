@@ -1,0 +1,29 @@
+# MyBiz: pogoji za prvo namestitev na Synology
+
+**Stanje 3. 12. 2026: razvojna različica, še ne za poslovno uporabo.**
+Cilj je ena namestitev v Portainerju, en lastnik, ena trajna baza in dostop
+prek zasebnega HTTPS. Lastnik namestitev izvede sam. Preizkusi z vzorčnimi
+podatki, obnovitev in preizkus uvoza v eDavke ne zahtevajo drugega strežniškega
+okolja na Synologyju.
+
+| Pred izdajo | Preverljiv pogoj |
+| --- | --- |
+| Računi in popravki | Potrjena pravila za podprte domače račune, jasen sklic dobropisa na izvirnik in spremenjene postavke, nespremenljivost po izdaji, števec ter sočasni poskusi in ponovitve. Skupni pregled osnutkov dobropisov še ne knjiži. Preveriti je treba kumulativni limit tudi proti že knjiženim dobropisom ter učinek na odprte postavke in vračila. |
+| Plačilni podatki in dostava | Usklajeni prejemnik, referenca in znesek na PDF-ju ter uspešno odčitavanje UPN z zaslona in izpisa z vzorčnimi podatki. Ločeno odobriti morebitni poštni račun in preizkus dejanske dostave; lokalni test ne pošilja zunaj. |
+| Letni DDD-DDD | Obrazec za potrjeno davčno obdobje, neodvisno preverjen izračun, priloge in usklajen vir prihodkov. Za XML: uporabiti shemo za zadevno obdobje in dokazati uvoz sintetičnega vzorca v uradnem testnem okolju, brez dejanske oddaje. |
+| Namestitveni paket | Določena različica in nespremenljivi identifikatorji slik za Synology, ena definicija Compose, zasebne skrivnosti, svež preizkus varnostne kopije in neodvisne obnove. Ponoviti osnovne preizkuse dostopnosti in uporabnosti pred izdajo. |
+| Potrditev po namestitvi | Lastnik po [vodniku](DEPLOYMENT.md) preveri zasebni HTTPS, prijavo in TOTP, trajnost podatkov po ponovnem zagonu, kopijo zunaj NAS-a in postopek za vrnitev na prejšnjo različico. Šele nato začne uporabljati prave podatke. |
+
+[Seznam zahtev in dokazil](ACCEPTANCE.md) ostaja merilo za celotno izdajo;
+ta tabela opredeljuje zaporedje zaključnih preverjanj in ne oži obsega.
+
+## Odvisnost pri eDavkih
+
+V [uradnem seznamu shem](https://edavki.durs.si/EdavkiPortal/OpenPortal/Pages/Technicals/FormsXml.aspx)
+je bila 3. 12. 2026 za DDD-DDD navedena shema v11 z zadnjim podprtim datumom
+obdobja 31. 12. 2026. Te sheme ne smemo samodejno uporabiti za leto 2027.
+[FURS](https://www.gov.si/novice/2026-10-16-ugotavljanje-davcne-osnove-z-normiranimi-odhodki-v-letu-2026-v-povezavi-z-interventivnim-zakonom-ziurs/)
+opozarja, da bi ob uveljavitvi ZIURS njegove določbe vplivale tudi na leto
+2026. Pred sprostitvijo pravila za zadevno leto ponovno preverimo veljavno
+besedilo in navodila. Zbiranje podlag, uskladitve in interna poročila lahko
+napredujejo ločeno; niso dokaz pripravljenosti uradnega obračuna.

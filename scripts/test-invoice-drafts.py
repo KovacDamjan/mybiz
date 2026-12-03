@@ -379,11 +379,37 @@ if cfg["testIssuance"]:
     req(correction_path,409,"PUT",{**full,"version":2,"sourceId":str(uuid.uuid4())},csrf=True)
     assert req(correction_path) == saved_credit
     assert req(credits + "?mode=TEST")[0]["id"] == correction_id and req(credits) == []
+    halves = [str(uuid.uuid4()),str(uuid.uuid4())]
+    for index,half in enumerate(halves,1):
+        assert req(credits + "/" + half,200,"PUT",{**note,"reason":f"Batch sample half {index}"},csrf=True)["creditTotal"] == "0.78"
+    source_root = credits + "/sources/" + credit_test_source
+    page = req(source_root + "/drafts?mode=TEST")
+    assert not page["hasNext"] and {row["id"] for row in page["rows"]} == {correction_id,*halves}
+    assert req(source_root + "/drafts?mode=TEST&page=1") == {"rows":[],"hasNext":False}
+    batch = {"mode":"TEST","drafts":[{"id":half,"version":1} for half in halves]}
+    batch_url = source_root + "/batch-preview"
+    req(batch_url,403,"POST",batch)
+    req(batch_url,404,"POST",{**batch,"mode":"OFFICIAL"},csrf=True)
+    req(f"/api/v1/organizations/{other_org}/credit-note-drafts/sources/{credit_test_source}/batch-preview",403,"POST",batch,csrf=True)
+    req(batch_url,404,"POST",{**batch,"drafts":[{"id":str(uuid.uuid4()),"version":1}]},csrf=True)
+    req(batch_url,409,"POST",{**batch,"drafts":[{"id":correction_id,"version":1}]},csrf=True)
+    req(batch_url,400,"POST",{**batch,"drafts":[batch["drafts"][0]]*2},csrf=True)
+    checked = req(batch_url,200,"POST",batch,csrf=True)
+    assert checked["result"] == "WITHIN_LIMIT" and checked["total"] == "1.55" and checked["remaining"] == "0.00"
+    assert checked["credits"] == [{"id":halves[0],"amount":"0.78"},{"id":halves[1],"amount":"0.77"}]
+    assert req(batch_url,200,"POST",batch,csrf=True) == checked
+    capped = req(batch_url,200,"POST",{**batch,"drafts":batch["drafts"]+[{"id":correction_id,"version":2}]},csrf=True)
+    assert capped["result"] == "OVER_QUANTITY" and capped["rejectedDraft"] == correction_id
+    assert capped["sourcePosition"] == 0 and not capped["credits"] and capped["total"] is None
+    assert req(correction_path) == saved_credit
     assert req(credit_test_draft + "/test-issuance") == original_credit_snapshot
-    print("Credit draft passed: linked TEST snapshot, partial/full amounts, immutable source, versions, CSRF and tenant scope")
+    print("Credit draft and combined review passed: exact cumulative cents, no posting, frozen drafts, limits, retries, CSRF and scope")
 else:
     req(credits + "/sources?mode=TEST",404)
     req(credits + "?mode=TEST",404)
+    source_root = credits + "/sources/" + pre_path.rsplit("/",1)[-1]
+    req(source_root+"/drafts?mode=TEST",404)
+    req(source_root+"/batch-preview",404,"POST",{"mode":"TEST","drafts":[{"id":str(uuid.uuid4()),"version":1}]},csrf=True)
     print("TEST credit mode is disabled")
 finance = api + "/finance"
 assert req(finance + "/capabilities")["testSources"] == cfg["testIssuance"]

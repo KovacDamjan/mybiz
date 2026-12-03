@@ -1,6 +1,7 @@
 import {useEffect,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
+import {CreditBatch} from './credit-batch';
 import {type Locale} from './i18n';
 
 type Mode='OFFICIAL'|'TEST';
@@ -159,5 +160,9 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
     <small>{t.noEffect}</small>
    </div></div>
   </div>}
+  {editing&&editing.version>0&&!dirty&&<CreditBatch key={editing.id+':'+editing.version}
+   root={root} source={editing.source.invoice.id} mode={editing.source.mode} locale={locale}
+   current={{id:editing.id,version:editing.version,reason:editing.reason,amount:total===null?'0.00':(total/100n).toString()+'.'+(total%100n).toString().padStart(2,'0')}}
+   format={value=>money(units(value,2),locale)}/>}
  </section>;
 }

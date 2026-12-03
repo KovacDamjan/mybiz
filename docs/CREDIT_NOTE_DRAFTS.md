@@ -7,3 +7,24 @@ The editor reads the immutable source invoice, including its buyer, issue date, 
 The current draft calculation supports domestic EUR bank-transfer snapshots (the currently supported exempt status for official sources). It allocates the original document discount by differences of cumulative rounded line totals; selecting all original quantities reproduces the original amount exactly. Partial quantities within a line are prorated against that line's net maximum. Duplicate line selections, out-of-range quantities, and totals of zero are rejected. This is a calculation for a single draft, not a balance reservation; before activating issuance, reconcile cumulative posted credits with remaining quantity and amount and enforce this atomically.
 
 The linkage is consistent with the distinction drawn by [ZDDV-1, Article 81](https://pisrs.si/Pis.web/pregledPredpisa?id=ZAKO4701) between an original invoice and a document that unambiguously amends it. This is not a compliance determination for issuing a correction. Posting, tax evidence, numbering, sending and coverage of other tax regimes remain separate release gates.
+
+## Combined review of saved drafts
+
+Open a saved credit draft and choose **Preveri več osnutkov / Check multiple
+drafts**. Select up to ten saved drafts for the same original, in the order
+you want to simulate them. The review starts from zero simulated credits.
+It reads the explicit saved versions in one read-only database transaction
+and rejects a stale version, duplicate selection or a different source.
+
+For each line, the proposed amount is the difference of the rounded cumulative
+entitlement before and after that selection. For example, two halves of €1.55
+are €0.78 and €0.77, not €0.78 twice. Quantities are capped on each line even
+when value remains on other lines. A proposed zero-value credit or a quantity
+over the cap rejects the entire simulation. Order can move a cent between
+drafts, but not change the total for an accepted fixed set of quantities.
+
+The preview does not reserve anything, edit drafts, assign numbers, post a
+transaction or adjust debts or tax. It has no production ledger of prior
+credits to consult and does not account for corrections made outside MyBiz.
+Before enabling posting, use a locked immutable ledger, include prior posted
+credits and distinguish adjustments from payments and refunds.

@@ -1,0 +1,13 @@
+.credit-batch{margin-top:16px;min-width:0}
+.credit-batch fieldset{margin:0;padding:0;border:0;min-width:0}
+.credit-batch-options,.credit-batch-selected ol{padding:0;list-style:none}
+.credit-batch-options li,.credit-batch-selected li,.credit-batch-result dl>div{border-bottom:1px solid #e3ebe5}
+.credit-batch-options label,.credit-batch-selected li,.credit-batch-result dl>div{
+ display:flex;align-items:center;gap:10px;padding:8px 0;justify-content:space-between;
+}
+.credit-batch-options label{justify-content:flex-start}
+.credit-batch-options input[type=checkbox]{width:auto;min-width:1em;accent-color:#246548}
+.credit-batch-options span,.credit-batch-selected li span,.credit-batch-result dt{min-width:0;overflow-wrap:anywhere;flex:1}
+.credit-batch-options small,.credit-batch-result dd{white-space:nowrap;margin:0}
+.credit-batch-selected ol{counter-reset:credits}
+.credit-batch-selected li::before{counter-increment:credits;content:counter(credits) "."}

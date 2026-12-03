@@ -58,3 +58,9 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - The [SMTP rehearsal](SMTP_REHEARSAL.md) verifies the authenticated TEST PDF as an exact bilingual attachment in an in-memory loopback sink. Rejection and ambiguous timeout do not trigger retries. No mail client or send path is enabled in the application.
 
 - [Company branding](DOCUMENT_BRANDING.md) adds an optional normalized PNG/JPEG logo to saved quote, TEST invoice and booked sample PDFs. Old documents retain their captured logo after replacement or removal. [Branding checks](../scripts/branding_smoke.py) cover scoped upload, bilingual browser use, PDF rendering and restore evidence. Next: linked credit-note confirmation and a rollback-only posting rehearsal; no live invoice or credit-note issuance.
+
+- [Combined credit review](CREDIT_NOTE_DRAFTS.md) checks several saved drafts
+  on the same invoice without posting. It apportions cumulative exact cents
+  and checks the cap per original line using the selected saved versions.
+  Next: transactional posted-history safeguards and a reversible test fixture
+  before enabling any real credit-note operation.

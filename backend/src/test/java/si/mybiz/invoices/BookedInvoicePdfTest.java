@@ -266,6 +266,20 @@ class BookedInvoicePdfTest {
                 CreditNoteDraftController.Mode.OFFICIAL,draft,"Vzorec delnega dobropisa",
                 java.util.List.of(new CreditNoteDraftController.Selection(0,new java.math.BigDecimal("0.5")))));
             assertEquals("5.00",credited.creditTotal());
+            var otherHalf=UUID.randomUUID();
+            assertEquals("5.00",credits.save(owner,org,otherHalf,new CreditNoteDraftController.Save(0L,
+                CreditNoteDraftController.Mode.OFFICIAL,draft,"Remaining half",
+                java.util.List.of(new CreditNoteDraftController.Selection(0,new java.math.BigDecimal("0.5"))))).creditTotal());
+            var pack=new CreditNoteDraftController.BatchRequest(CreditNoteDraftController.Mode.OFFICIAL,
+                java.util.List.of(new CreditNoteDraftController.BatchSelection(creditId,1L),
+                    new CreditNoteDraftController.BatchSelection(otherHalf,1L)));
+            var reviewed=credits.batchPreview(viewer,org,draft,pack);
+            assertEquals("no-store",reviewed.getHeaders().getCacheControl());
+            assertEquals("10.00",reviewed.getBody().total());
+            assertEquals("0.00",reviewed.getBody().remaining());
+            assertEquals(2,credits.batchDrafts(viewer,org,draft,CreditNoteDraftController.Mode.OFFICIAL,0).getBody().rows().size());
+            assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->credits.batchPreview(owner,other,draft,pack)).getStatusCode());
             assertEquals(CreditNoteDraftController.Mode.OFFICIAL,credited.source().mode());
             assertEquals(draft,credited.source().invoice().id());
             assertEquals("Zaklenjeni kupec Šumnik",credited.source().invoice().buyer());
