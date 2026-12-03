@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
 import {FilingArchive} from './filing-archive';
+import {RevenueEvidence,evidenceWireTotal,type RevenueItem} from './revenue-evidence';
 import {type Locale} from './i18n';
 
 type Regime='UNCONFIRMED'|'NORMIRANI'|'OTHER';
@@ -9,7 +10,7 @@ type Insurance='UNCONFIRMED'|'PART_TIME'|'OTHER_OR_CHANGED';
 type Status='DRAFT'|'INPUTS_REVIEWED';
 type Inputs={schemaVersion:1;periodStart:string|null;periodEnd:string|null;regime:Regime;insurance:Insurance;
  accountingRevenue:string|null;revenueSource:string;adjustment:string|null;adjustmentSource:string;advancesAssessed:string|null;
- advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string};
+ advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string;revenueItems?:RevenueItem[]};
 type Review={year:number;revision:number;status:Status;inputs:Inputs;reviewBlockers:string[];filingAvailable:boolean;recordedAt:string|null};
 type History={items:{revision:number;status:Status;recordedAt:string}[];nextBefore:number|null};
 const copies={
@@ -27,10 +28,10 @@ const copies={
  DRAFT:'Osnutek',INPUTS_REVIEWED:'Podatki pregledani',save:'Shrani osnutek',review:'Shrani kot pregledano',
  confirm:'Preveril sem obdobje, zneske in njihove vire.',saved:'Osnutek je shranjen.',reviewed:'Podatki so shranjeni kot pregledani.',
  loading:'Nalagam …',retry:'Poskusi znova',error:'Podatkov ni bilo mogoče naložiti ali shraniti.',
- conflict:'Novejša različica že obstaja. Odpri najnovejšo in preveri svoje spremembe.',invalid:'Preveri obdobje in zneske. Zneski naj imajo največ dve decimalki.',
+ conflict:'Različica se je spremenila ali je izbrani račun že v pregledu drugega leta. Preveri zadnjo različico in izbrane račune.',invalid:'Preveri obdobje in zneske. Zneski naj imajo največ dve decimalki.',
  blocked:'Preden označiš podatke kot pregledane, dopolni manjkajoča polja.',discard:'Želiš zavreči neshranjene spremembe?',
  REGULAR_YEAR_REQUIRED:'Vnesi celo koledarsko leto. Za druga obdobja lahko shraniš osnutek.',NORMIRANI_REQUIRED:'Potrdi normirani način.',
- PART_TIME_REQUIRED:'Potrdi status popoldanskega s.p. za izbrano obdobje.',REVENUE_AND_SOURCE_REQUIRED:'Vnesi potrjene prihodke in njihov vir.',
+ PART_TIME_REQUIRED:'Potrdi status popoldanskega s.p. za izbrano obdobje.',REVENUE_AND_SOURCE_REQUIRED:'Vnesi potrjene prihodke in njihov vir.',REVENUE_ITEMS_MISMATCH:'Seštevek podlage se mora ujemati s potrjenimi prihodki.',
  ADJUSTMENT_SOURCE_REQUIRED:'Dodaj pojasnilo in vir uskladitve.',RECONCILIATION_REQUIRED:'Vnesi odmerjene in plačane akontacije, prispevke in njihov vir.'},
  en:{title:'Annual FURS review',eyebrow:'DDD-DDD / DOHDEJ',intro:'Collect and review the inputs for the annual tax return, separately from the business overview.',
  archiveLink:'Open filed returns archive',year:'Tax year',show:'Show year',period:'Period and status',start:'From',end:'To',regime:'Tax regime',insurance:'Insurance status for the period',
@@ -46,10 +47,10 @@ const copies={
  DRAFT:'Draft',INPUTS_REVIEWED:'Inputs reviewed',save:'Save draft',review:'Save as reviewed',
  confirm:'I checked the period, figures and their sources.',saved:'Draft saved.',reviewed:'Inputs saved as reviewed.',
  loading:'Loading…',retry:'Retry',error:'Could not load or save the inputs.',
- conflict:'A newer revision exists. Open the latest version and review your changes.',invalid:'Check the period and amounts. Use no more than two decimals.',
+ conflict:'The revision changed, or a selected invoice is already in a different reviewed year. Check your revision and selected invoices.',invalid:'Check the period and amounts. Use no more than two decimals.',
  blocked:'Complete the missing inputs before marking them reviewed.',discard:'Discard your unsaved changes?',
  REGULAR_YEAR_REQUIRED:'Enter a full calendar year. You can save a draft for other periods.',NORMIRANI_REQUIRED:'Confirm the flat-rate expense regime.',
- PART_TIME_REQUIRED:'Confirm part-time sole proprietor status for the selected period.',REVENUE_AND_SOURCE_REQUIRED:'Enter confirmed accounting revenue and its source.',
+ PART_TIME_REQUIRED:'Confirm part-time sole proprietor status for the selected period.',REVENUE_AND_SOURCE_REQUIRED:'Enter confirmed accounting revenue and its source.',REVENUE_ITEMS_MISMATCH:'The evidence total must match confirmed revenue.',
  ADJUSTMENT_SOURCE_REQUIRED:'Add the explanation and source for the adjustment.',RECONCILIATION_REQUIRED:'Enter assessed and paid advances, contributions, and their source.'}
 };
 type CopyKey=keyof typeof copies.sl;
@@ -69,6 +70,10 @@ function indicators(year:number,v:Inputs):CopyKey[]{
  if(v.regime!=='NORMIRANI')result.push('NORMIRANI_REQUIRED');
  if(v.insurance!=='PART_TIME')result.push('PART_TIME_REQUIRED');
  if(!v.accountingRevenue?.trim()||!v.revenueSource.trim())result.push('REVENUE_AND_SOURCE_REQUIRED');
+ const items=v.revenueItems??[];
+ const total=evidenceWireTotal(items);
+ const revenue=v.accountingRevenue??'';
+ if(items.length&&(!total||evidenceWireTotal([{...items[0],amount:revenue}])!==total))result.push('REVENUE_ITEMS_MISMATCH');
  if(v.adjustment&&/[1-9]/.test(v.adjustment)&&!v.adjustmentSource.trim())result.push('ADJUSTMENT_SOURCE_REQUIRED');
  if(!v.advancesAssessed?.trim()||!v.advancesPaid?.trim()||!v.contributionsRecorded?.trim()||!v.reconciliationSource.trim())result.push('RECONCILIATION_REQUIRED');
  return result;
@@ -128,7 +133,10 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
   const reviewed=submitter?.value==='reviewed';
   if(reviewed&&!ack)return;
   const inputs={...draft};
-  try{for(const key of moneyKeys)inputs[key]=normalized(draft[key],key==='adjustment')}
+  try{
+   for(const key of moneyKeys)inputs[key]=normalized(draft[key],key==='adjustment');
+   inputs.revenueItems=(draft.revenueItems??[]).map(x=>x.kind==='EXTERNAL'?{...x,amount:normalized(x.amount,true)??''}:x);
+  }
   catch{setNotice({key:'invalid',error:true});return}
   const body=JSON.stringify({expectedRevision:loaded.revision,reviewed,inputs});
   const signature=year+':'+body;
@@ -187,6 +195,9 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
      <div className="tax-cluster"><h3>{t.revenue}</h3><p>{t.refNote}</p>
       <div className="finance-fields">{amount('accountingRevenue',t.revenueAmount)}{reference('revenueSource',t.revenueSource)}
        {amount('adjustment',t.adjustment)}{reference('adjustmentSource',t.adjustmentSource)}</div><p>{t.adjustmentHelp}</p></div>
+     <RevenueEvidence key={year+':'+(revision??'latest')} root={root+year} locale={locale} readonly={readonly}
+      items={draft.revenueItems??[]} onChange={items=>patch({revenueItems:items})}
+      onUseTotal={total=>patch({accountingRevenue:total})}/>
      <div className="tax-cluster"><h3>{t.reconciliation}</h3><p>{t.zero}</p>
       <div className="finance-fields">{amount('advancesAssessed',t.assessed)}{amount('advancesPaid',t.paid)}
        {amount('contributionsRecorded',t.contributions)}{reference('reconciliationSource',t.reconcileSource)}</div></div>

@@ -19,6 +19,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import si.mybiz.identity.OrganizationAccess;
 import si.mybiz.reports.AnnualReportController;
+import si.mybiz.tax.AnnualTaxReviewController;
 import tools.jackson.databind.ObjectMapper;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -106,6 +107,7 @@ class BookedInvoicePdfTest {
         tx.executeWithoutResult(status->{
             status.setRollbackOnly();
             var today=db.queryForObject("select (clock_timestamp() at time zone 'Europe/Ljubljana')::date",LocalDate.class);
+            var priorService=LocalDate.of(today.getYear()-1,12,31);
             db.update("""
                 insert into organizations(id,legal_name,address,postal_code,city,tax_number,iban)
                 values(?,'Zaklenjeni izdajatelj','Vzorčna ulica 1','1000','Ljubljana','12345678','SI56191000000123438')
@@ -122,7 +124,7 @@ class BookedInvoicePdfTest {
             db.update("""
                 insert into invoice_drafts(id,organization_id,partner_id,invoice_date,service_date,due_date,document_discount,total,version)
                 values(?,?,?,?,?,?,0,10.00,1)
-                """,draft,org,buyer,today,today,today.plusDays(10));
+                """,draft,org,buyer,today,priorService,today.plusDays(10));
             db.update("""
                 insert into invoice_draft_lines(organization_id,draft_id,position,description,unit,quantity,price,discount,amount)
                 values(?,?,0,'Zaklenjena storitev','ura',1,10.00,0,10.00)
@@ -130,7 +132,7 @@ class BookedInvoicePdfTest {
             db.update("""
                 insert into invoice_vat_attestations(organization_id,status,valid_from,valid_through,recorded_by)
                 values(?,'SI_SMALL_BUSINESS_EXEMPT',?,?,?)
-                """,org,today,today,ownerId);
+                """,org,priorService,today,ownerId);
             assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
                 ()->enabled.renderSample(owner,org,draft,true)).getStatusCode());
             var review=db.queryForObject("""
@@ -139,6 +141,28 @@ class BookedInvoicePdfTest {
             var number=db.queryForObject("select sequence_number from book_official_invoice(?,?,1,?,?)",
                 Long.class,org,draft,ownerId,review);
             assertEquals(1L,number);
+            var evidence=new AnnualTaxReviewController(db,access,json);
+            var priorCandidates=evidence.candidates(viewer,org,priorService.getYear(),"",0).getBody();
+            assertNotNull(priorCandidates);
+            var bookedItem=priorCandidates.rows().getFirst();
+            assertEquals(draft,bookedItem.id());
+            assertEquals("10.00",bookedItem.amount());
+            assertEquals(priorService.toString(),bookedItem.serviceOn());
+            assertEquals(today.toString(),bookedItem.issuedOn());
+            assertEquals(bookedItem,evidence.candidates(owner,org,today.getYear(),"",0).getBody().rows().getFirst());
+            assertTrue(evidence.candidates(owner,other,today.getYear(),"",0).getBody().rows().isEmpty());
+
+            var selection=new AnnualTaxReviewController.RevenueItem(AnnualTaxReviewController.RevenueKind.ISSUED_INVOICE,
+                draft,"Not authoritative","999.99","Synthetic reviewed source",null,null);
+            var previousYear=saveEvidence(evidence,owner,org,priorService.getYear(),selection,true);
+            assertEquals("10.00",previousYear.evidenceTotal());
+            assertEquals(bookedItem.reference(),previousYear.inputs().revenueItems().getFirst().reference());
+            assertEquals(bookedItem.serviceOn(),previousYear.inputs().revenueItems().getFirst().serviceOn());
+            assertEquals(HttpStatus.CONFLICT,assertThrows(ResponseStatusException.class,
+                ()->saveEvidence(evidence,owner,org,today.getYear(),selection,true)).getStatusCode());
+            var laterDraft=saveEvidence(evidence,owner,org,today.getYear(),selection,false);
+            assertEquals(AnnualTaxReviewController.Status.DRAFT,laterDraft.status());
+            assertEquals("10.00",laterDraft.evidenceTotal());
             var payments=new PaymentReceiptsController(db,access,new TestInvoiceIssuance(db,false));
             var receiptId=UUID.randomUUID();
             var receipt=new PaymentReceiptsController.OpenReceipt(PaymentReceiptsController.Mode.OFFICIAL,buyer,today,
@@ -207,6 +231,15 @@ class BookedInvoicePdfTest {
         assertEquals(0L,db.queryForObject("select count(*) from official_invoice_sequences where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from credit_note_drafts where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from payment_receipts where organization_id=?",Long.class,org));
+        assertEquals(0L,db.queryForObject("select count(*) from annual_tax_review_revisions where organization_id=?",Long.class,org));
+    }
+
+    private static AnnualTaxReviewController.Review saveEvidence(AnnualTaxReviewController controller,Principal owner,UUID org,
+            int year,AnnualTaxReviewController.RevenueItem item,boolean reviewed) {
+        var input=new AnnualTaxReviewController.Input(1,LocalDate.of(year,1,1),LocalDate.of(year,12,31),
+            AnnualTaxReviewController.Regime.NORMIRANI,AnnualTaxReviewController.Insurance.PART_TIME,
+            "10.00","Synthetic reconciled invoices",null,"","0","0","0","Synthetic confirmed inputs",java.util.List.of(item));
+        return controller.save(owner,org,year,UUID.randomUUID(),new AnnualTaxReviewController.Save(0,reviewed,input)).getBody();
     }
 
     private static String text(InvoicePdfRenderer.Document result) throws IOException {

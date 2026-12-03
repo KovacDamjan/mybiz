@@ -357,3 +357,8 @@ button.icon-button:disabled{opacity:.42}
 .calendar-actions button{min-height:33px;padding:.3rem .5rem;font-size:.73rem}
 .calendar-events .pill{width:max-content;margin-top:3px}
 @media(max-width:680px){.calendar-events li{grid-template-columns:minmax(0,1fr)}.calendar-actions{justify-content:flex-start}.calendar-next{align-items:flex-start}}
+
+.revenue-items{list-style:none;padding:0;margin:0;display:grid;gap:6px}
+.revenue-items small{color:var(--muted)}
+.revenue-items button{justify-self:start}
+.revenue-total{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}

@@ -326,6 +326,14 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#tax-insurance option[value=PART_TIME]")
             type_text("#tax-accountingRevenue", "680,20")
             type_text("#tax-revenueSource", "Sample reconciled revenue")
+            click("//div[@id='revenue-evidence']//button[normalize-space(.)='Add external item']", "xpath")
+            type_text("#revenue-ref-0", "EVIDENCE-24")
+            type_text("#revenue-amount-0", "680,20")
+            type_text("#revenue-note-0", "Sample source outside MyBiz")
+            assert js("return document.querySelector('#revenue-evidence [data-evidence-total]').textContent==='€680.20';")
+            click("//div[@id='revenue-evidence']//button[normalize-space(.)='Use total in revenue field']", "xpath")
+            assert js("return document.querySelector('#tax-accountingRevenue').value==='680.20';")
+
             click("#tax-inputs button[value=draft]")
             eventually(lambda: js("return document.querySelector('#tax-review .feedback.success')?.textContent==='Draft saved.';"))
             type_text("#tax-advancesAssessed", "0")
@@ -337,6 +345,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-inputs [data-tax-status]')?.textContent==='Inputs reviewed';"))
             click("//section[@id='tax-review']//ul[@class='tax-history']//button[contains(.,'Revision 1')]", "xpath")
             eventually(lambda: js("return document.querySelector('#tax-inputs fieldset')?.disabled&&document.querySelector('#tax-advancesPaid')?.value==='';"))
+            assert js("return document.querySelector('#revenue-ref-0').value==='EVIDENCE-24' && document.querySelector('#revenue-evidence [data-evidence-total]').textContent==='€680.20';")
+
             click("//section[@id='tax-review']//button[normalize-space(.)='Open latest revision']", "xpath")
             eventually(lambda: js("return document.querySelector('#tax-advancesPaid')?.value==='12.20';"))
             click("#locale option[value='sl']")

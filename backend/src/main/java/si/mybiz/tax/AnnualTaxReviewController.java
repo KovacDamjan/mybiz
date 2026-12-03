@@ -5,6 +5,8 @@ import java.security.Principal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
@@ -33,11 +35,16 @@ public class AnnualTaxReviewController {
     public enum Regime { UNCONFIRMED,NORMIRANI,OTHER }
     public enum Insurance { UNCONFIRMED,PART_TIME,OTHER_OR_CHANGED }
     public enum Status { DRAFT,INPUTS_REVIEWED }
+    public enum RevenueKind { ISSUED_INVOICE,EXTERNAL }
+    public record RevenueItem(RevenueKind kind,UUID invoiceId,String reference,String amount,String note,
+            String issuedOn,String serviceOn) {}
+    public record SourceInvoice(UUID id,String reference,String buyer,String amount,String issuedOn,String serviceOn) {}
+    public record SourcePage(List<SourceInvoice> rows,boolean hasNext) {}
     public record Input(int schemaVersion,LocalDate periodStart,LocalDate periodEnd,Regime regime,Insurance insurance,
         String accountingRevenue,String revenueSource,String adjustment,String adjustmentSource,
-        String advancesAssessed,String advancesPaid,String contributionsRecorded,String reconciliationSource) {}
+        String advancesAssessed,String advancesPaid,String contributionsRecorded,String reconciliationSource,List<RevenueItem> revenueItems) {}
     public record Save(Integer expectedRevision,Boolean reviewed,Input inputs) {}
-    public record Review(int year,int revision,Status status,Input inputs,List<String> reviewBlockers,boolean filingAvailable,String recordedAt) {}
+    public record Review(int year,int revision,Status status,Input inputs,List<String> reviewBlockers,boolean filingAvailable,String recordedAt,String evidenceTotal) {}
     public record HistoryEntry(int revision,Status status,String recordedAt) {}
     public record HistoryPage(List<HistoryEntry> items,Integer nextBefore) {}
     private record Row(int revision,Status status,Input inputs,String recordedAt) {}
@@ -51,6 +58,20 @@ public class AnnualTaxReviewController {
         Row row=revision==null?latest(org,year):find(org,year,"revision=?",revision);
         if(row==null&&revision!=null)throw missing();
         return privateResponse(result(year,row));
+    }
+
+    @GetMapping("/{year}/revenue-candidates")
+    public ResponseEntity<SourcePage> candidates(Principal user,@PathVariable UUID org,@PathVariable int year,
+            @RequestParam(defaultValue="") String q,@RequestParam(defaultValue="0") int page) {
+        access.require(user,org,false);checkYear(year);
+        if(page<0||page>10000||q.length()>100)throw bad();
+        String needle=q.strip();
+        var rows=db.query(invoiceQuery()+"""
+              and (strpos(lower(s.reference),lower(?))>0 or strpos(lower(s.buyer),lower(?))>0)
+              order by s.issued_on desc,s.invoice_id limit 26 offset ?
+              """,AnnualTaxReviewController::invoice,org,LocalDate.of(year,1,1),LocalDate.of(year+1,1,1),
+            boundary(year),boundary(year+1),needle,needle,page*25);
+        return privateResponse(new SourcePage(rows.subList(0,Math.min(rows.size(),25)),rows.size()>25));
     }
 
     @GetMapping("/{year}/history")
@@ -76,7 +97,7 @@ public class AnnualTaxReviewController {
         access.require(user,org,true);
         checkYear(year);
         if(request.expectedRevision()==null||request.expectedRevision()<0||request.expectedRevision()==Integer.MAX_VALUE||request.reviewed()==null)throw bad();
-        var inputs=normalize(year,request.inputs());
+        var inputs=normalize(org,year,request.inputs());
         var mode=request.reviewed()?Status.INPUTS_REVIEWED:Status.DRAFT;
         if(request.reviewed()&&!blockers(year,inputs).isEmpty())throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
 
@@ -88,6 +109,7 @@ public class AnnualTaxReviewController {
         }
         var current=latest(org,year);
         if((current==null?0:current.revision())!=request.expectedRevision())throw conflict();
+        if(request.reviewed()&&duplicateReviewed(org,year,inputs.revenueItems()))throw conflict();
         int version=request.expectedRevision()+1;
         var actor=db.queryForObject("select id from users where username=?",UUID.class,user.getName());
         db.update("""
@@ -101,7 +123,7 @@ public class AnnualTaxReviewController {
         var rows=db.query("""
             select revision,status,inputs::text,recorded_at from annual_tax_review_revisions
             where organization_id=? and tax_year=? order by revision desc limit 1
-            """,(rs,n)->new Row(rs.getInt(1),Status.valueOf(rs.getString(2)),json.readValue(rs.getString(3),Input.class),
+            """,(rs,n)->new Row(rs.getInt(1),Status.valueOf(rs.getString(2)),readInputs(rs.getString(3)),
                 rs.getObject(4,OffsetDateTime.class).toString()),org,year);
         return rows.isEmpty()?null:rows.getFirst();
     }
@@ -111,7 +133,7 @@ public class AnnualTaxReviewController {
         var rows=db.query("""
             select revision,status,inputs::text,recorded_at from annual_tax_review_revisions
             where organization_id=? and tax_year=? and
-            """+condition,(rs,n)->new Row(rs.getInt(1),Status.valueOf(rs.getString(2)),json.readValue(rs.getString(3),Input.class),
+            """+condition,(rs,n)->new Row(rs.getInt(1),Status.valueOf(rs.getString(2)),readInputs(rs.getString(3)),
                 rs.getObject(4,OffsetDateTime.class).toString()),org,year,argument);
         return rows.isEmpty()?null:rows.getFirst();
     }
@@ -119,20 +141,101 @@ public class AnnualTaxReviewController {
     private static Review result(int year,Row row) {
         if(row==null){
             var empty=new Input(1,LocalDate.of(year,1,1),LocalDate.of(year,12,31),Regime.UNCONFIRMED,Insurance.UNCONFIRMED,
-                null,"",null,"",null,null,null,"");
-            return new Review(year,0,Status.DRAFT,empty,blockers(year,empty),false,null);
+                null,"",null,"",null,null,null,"",List.of());
+            return new Review(year,0,Status.DRAFT,empty,blockers(year,empty),false,null,null);
         }
         // Reviewing inputs is not tax-rule, XSD or eDavki acceptance.
-        return new Review(year,row.revision(),row.status(),row.inputs(),blockers(year,row.inputs()),false,row.recordedAt());
+        return new Review(year,row.revision(),row.status(),row.inputs(),blockers(year,row.inputs()),false,row.recordedAt(),evidenceTotal(row.inputs().revenueItems()));
     }
 
-    private static Input normalize(int year,Input v) {
+    private Input normalize(UUID org,int year,Input v) {
         if(v==null||v.schemaVersion()!=1||v.regime()==null||v.insurance()==null)throw bad();
         if((v.periodStart()!=null&&v.periodStart().getYear()!=year)||(v.periodEnd()!=null&&v.periodEnd().getYear()!=year)
             ||(v.periodStart()!=null&&v.periodEnd()!=null&&v.periodEnd().isBefore(v.periodStart())))throw bad();
         return new Input(1,v.periodStart(),v.periodEnd(),v.regime(),v.insurance(),
             money(v.accountingRevenue(),false),field(v.revenueSource()),money(v.adjustment(),true),field(v.adjustmentSource()),
-            money(v.advancesAssessed(),false),money(v.advancesPaid(),false),money(v.contributionsRecorded(),false),field(v.reconciliationSource()));
+            money(v.advancesAssessed(),false),money(v.advancesPaid(),false),money(v.contributionsRecorded(),false),
+            field(v.reconciliationSource()),normalizeItems(org,year,v.revenueItems()));
+    }
+
+    private Input readInputs(String value) {
+        var input=json.readValue(value,Input.class);
+        if(input.revenueItems()!=null)return input;
+        return new Input(input.schemaVersion(),input.periodStart(),input.periodEnd(),input.regime(),input.insurance(),
+            input.accountingRevenue(),input.revenueSource(),input.adjustment(),input.adjustmentSource(),
+            input.advancesAssessed(),input.advancesPaid(),input.contributionsRecorded(),input.reconciliationSource(),List.of());
+    }
+
+    private List<RevenueItem> normalizeItems(UUID org,int year,List<RevenueItem> items) {
+        if(items==null)return List.of();
+        if(items.size()>120)throw bad();
+        var output=new ArrayList<RevenueItem>();
+        var ids=new HashSet<UUID>();
+        var external=new HashSet<String>();
+        for(var item:items){
+            if(item==null||item.kind()==null)throw bad();
+            String note=field(item.note());
+            if(item.kind()==RevenueKind.ISSUED_INVOICE){
+                if(item.invoiceId()==null||!ids.add(item.invoiceId()))throw bad();
+                var invoice=db.query(invoiceQuery()+" and s.invoice_id=?",AnnualTaxReviewController::invoice,
+                    org,LocalDate.of(year,1,1),LocalDate.of(year+1,1,1),boundary(year),boundary(year+1),item.invoiceId());
+                if(invoice.isEmpty())throw bad();
+                var stored=invoice.getFirst();
+                // The immutable invoice, not the browser, defines the linked amount and dates.
+                output.add(new RevenueItem(RevenueKind.ISSUED_INVOICE,stored.id(),stored.reference(),stored.amount(),note,
+                    stored.issuedOn(),stored.serviceOn()));
+            }else{
+                String reference=field(item.reference());
+                String amount=money(item.amount(),true);
+                if(item.invoiceId()!=null||reference.isBlank()||reference.length()>100||!external.add(reference.toLowerCase(Locale.ROOT))
+                    ||note.isBlank()||amount==null||new BigDecimal(amount).signum()==0)throw bad();
+                output.add(new RevenueItem(RevenueKind.EXTERNAL,null,reference,amount,note,null,null));
+            }
+        }
+        var total=evidenceTotal(output);
+        if(total!=null&&new BigDecimal(total).precision()-2>22)throw bad();
+        return List.copyOf(output);
+    }
+
+    private boolean duplicateReviewed(UUID org,int year,List<RevenueItem> items) {
+        // Check the most recent review in other years. A later unreviewed
+        // draft does not release its reviewed links.
+        for(var item:items){
+            if(item.invoiceId()==null)continue;
+            Boolean used=db.queryForObject("""
+                select exists(select 1 from (
+                    select distinct on(tax_year) inputs from annual_tax_review_revisions
+                    where organization_id=? and tax_year<>? and status='INPUTS_REVIEWED'
+                    order by tax_year,revision desc
+                ) other
+                cross join lateral jsonb_array_elements(
+                    case when jsonb_typeof(other.inputs->'revenueItems')='array'
+                         then other.inputs->'revenueItems' else '[]'::jsonb end) candidate
+                where candidate->>'invoiceId'=?)
+                """,Boolean.class,org,year,item.invoiceId().toString());
+            if(Boolean.TRUE.equals(used))return true;
+        }
+        return false;
+    }
+
+    private static String evidenceTotal(List<RevenueItem> items) {
+        if(items.isEmpty())return null;
+        return items.stream().map(i->new BigDecimal(i.amount())).reduce(BigDecimal.ZERO,BigDecimal::add).setScale(2).toPlainString();
+    }
+
+    private static String boundary(int year){return String.format(Locale.ROOT,"%04d-01-01",year);}
+
+    private static SourceInvoice invoice(java.sql.ResultSet rs,int n) throws java.sql.SQLException {
+        return new SourceInvoice(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getString(6));
+    }
+
+    private static String invoiceQuery(){
+        return """
+            select s.invoice_id,s.reference,s.buyer,s.invoice_total::text,s.issued_on::text,i.snapshot->>'serviceDate'
+            from receivable_sources s join official_invoices i on i.organization_id=s.organization_id and i.draft_id=s.invoice_id
+            where s.organization_id=? and s.source_mode='OFFICIAL' and (
+              (s.issued_on>=? and s.issued_on<?) or (i.snapshot->>'serviceDate'>=? and i.snapshot->>'serviceDate'<?))
+            """;
     }
 
     private static List<String> blockers(int year,Input v) {
@@ -141,6 +244,8 @@ public class AnnualTaxReviewController {
         if(v.regime()!=Regime.NORMIRANI)result.add("NORMIRANI_REQUIRED");
         if(v.insurance()!=Insurance.PART_TIME)result.add("PART_TIME_REQUIRED");
         if(v.accountingRevenue()==null||v.revenueSource().isBlank())result.add("REVENUE_AND_SOURCE_REQUIRED");
+        String evidence=evidenceTotal(v.revenueItems());
+        if(evidence!=null&&!evidence.equals(v.accountingRevenue()))result.add("REVENUE_ITEMS_MISMATCH");
         if(v.adjustment()!=null&&new BigDecimal(v.adjustment()).signum()!=0&&v.adjustmentSource().isBlank())result.add("ADJUSTMENT_SOURCE_REQUIRED");
         if(v.advancesAssessed()==null||v.advancesPaid()==null||v.contributionsRecorded()==null||v.reconciliationSource().isBlank())
             result.add("RECONCILIATION_REQUIRED");

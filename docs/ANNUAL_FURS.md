@@ -19,6 +19,8 @@ Owner priority, 3 December 2026: support the annual **DDD-DDD / DohDej** workflo
 
 The **FURS** workspace stores year-specific inputs. Choose the selected period, explicitly provide method and insurance status, record accounting revenue with its source, an optional reconciliation adjustment with its explanation, and separate assessed advances, paid advances, and contributions. Zero is explicit; blank means unknown. The internal report is never used to prefill amounts.
 
+The [reconciliation aid](REVENUE_RECONCILIATION.md) can retain selected booked invoices and manual external evidence in a revision. The entered accounting revenue remains explicit and must match its evidence total when individual items are present.
+
 The owner can save an incomplete draft, including a partial year or a different regime, but those cases cannot be marked reviewed. To mark inputs reviewed, the supported regular-year profile and sources must be present and explicitly confirmed. Every save creates an append-only version; concurrent stale writes are rejected and older revisions are read-only. This is a local review, not evidence that the tax profile or figures have been accepted by FURS.
 
 The separate [local archive](FILING_ARCHIVE.md) stores copies of already-filed returns and original XML receipts. The separate [obligations calendar](TAX_CALENDAR.md) shows regular dates using the confirmed effective registration date; reminder delivery is not implemented. No annual return generation, tax computation or XML import into eDavki is implemented by this workspace. The official law and eDavki acceptance gates above still apply.
