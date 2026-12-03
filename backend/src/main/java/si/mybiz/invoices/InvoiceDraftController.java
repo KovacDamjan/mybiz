@@ -1,0 +1,139 @@
+package si.mybiz.invoices;
+
+import java.math.BigDecimal;
+import java.security.Principal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+import si.mybiz.identity.OrganizationAccess;
+
+@RestController
+@RequestMapping("/api/v1/organizations/{org}/invoice-drafts")
+public class InvoiceDraftController {
+    private final JdbcTemplate db;
+    private final OrganizationAccess access;
+
+    public InvoiceDraftController(JdbcTemplate db, OrganizationAccess access) {
+        this.db = db;
+        this.access = access;
+    }
+
+    public record Line(UUID productId, String description, String unit, BigDecimal quantity, BigDecimal price, BigDecimal discount) {}
+    public record Draft(Long version, UUID partnerId, LocalDate invoiceDate, LocalDate dueDate,
+                        String notes, BigDecimal documentDiscount, List<Line> lines) {}
+
+    @GetMapping
+    public List<Map<String,Object>> list(Principal user, @PathVariable UUID org,
+                                         @RequestParam(defaultValue="0") int page) {
+        access.require(user, org, false);
+        if (page < 0 || page > 1_000_000) throw bad();
+        return db.queryForList("""
+            select d.id,d.partner_id,p.name as partner_name,d.invoice_date::text as invoice_date,d.due_date::text as due_date,d.total::text as total,d.version
+            from invoice_drafts d join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
+            where d.organization_id=? order by d.updated_at desc,d.id limit 25 offset ?
+            """, org, page * 25);
+    }
+
+    @GetMapping("/{id}")
+    @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
+    public Map<String,Object> get(Principal user, @PathVariable UUID org, @PathVariable UUID id) {
+        access.require(user, org, false);
+        return read(org, id);
+    }
+
+    @PutMapping("/{id}")
+    @Transactional
+    public Map<String,Object> save(Principal user, @PathVariable UUID org, @PathVariable UUID id, @RequestBody Draft draft) {
+        access.require(user, org, true);
+        if (draft.version()==null || draft.version()<0 || draft.partnerId()==null || draft.invoiceDate()==null
+            || draft.dueDate()==null || draft.invoiceDate().getYear()<1900 || draft.dueDate().getYear()>9999
+            || draft.dueDate().isBefore(draft.invoiceDate()) || draft.lines()==null || draft.lines().isEmpty()) throw bad();
+        String notes = field(draft.notes(), 10000, false);
+        BigDecimal discount = decimal(draft.documentDiscount(), 3, 2, false, true);
+        if (db.queryForObject("""
+            select count(*) from business_partners where organization_id=? and id=?
+              and country='SI' and kind in ('CUSTOMER','BOTH')
+            """, Long.class, org, draft.partnerId()) != 1L) throw bad();
+        var rows = new ArrayList<Object[]>(draft.lines().size());
+        var subtotal = BigDecimal.ZERO;
+        for (var line : draft.lines()) {
+            if (line==null) throw bad();
+            var quantity = decimal(line.quantity(), 8, 4, true, false);
+            var price = decimal(line.price(), 12, 4, false, false);
+            var lineDiscount = decimal(line.discount(), 3, 2, false, true);
+            var amount = InvoiceAmounts.line(quantity, price, lineDiscount);
+            rows.add(new Object[]{org,id,rows.size(),line.productId(),field(line.description(),10000,true),
+                field(line.unit(),20,true),quantity,price,lineDiscount,amount});
+            subtotal = subtotal.add(amount);
+        }
+        var total = InvoiceAmounts.discounted(subtotal, discount);
+        if (total.precision()-total.scale()>22) throw bad();
+
+        int changed;
+        if (draft.version()==0) {
+            changed = db.update("""
+                insert into invoice_drafts(id,organization_id,partner_id,invoice_date,due_date,notes,document_discount,total,version)
+                values(?,?,?,?,?,?,?,?,1) on conflict(id) do nothing
+                """, id,org,draft.partnerId(),draft.invoiceDate(),draft.dueDate(),notes,discount,total);
+        } else {
+            changed = db.update("""
+                update invoice_drafts set partner_id=?,invoice_date=?,due_date=?,notes=?,document_discount=?,total=?,
+                    version=version+1,updated_at=now() where organization_id=? and id=? and version=?
+                """, draft.partnerId(),draft.invoiceDate(),draft.dueDate(),notes,discount,total,org,id,draft.version());
+        }
+        if (changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or cannot be saved");
+        db.update("delete from invoice_draft_lines where organization_id=? and draft_id=?",org,id);
+        db.batchUpdate("""
+            insert into invoice_draft_lines(organization_id,draft_id,position,product_id,description,unit,quantity,price,discount,amount)
+            values(?,?,?,?,?,?,?,?,?,?)
+            """, rows);
+        return read(org,id);
+    }
+
+    private Map<String,Object> read(UUID org, UUID id) {
+        var drafts = db.queryForList("""
+            select id,partner_id,invoice_date::text as invoice_date,due_date::text as due_date,notes,
+                document_discount::text as document_discount,total::text as total,version
+            from invoice_drafts where organization_id=? and id=?
+            """,org,id);
+        if (drafts.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var draft = drafts.getFirst();
+        draft.put("lines", db.queryForList("""
+            select product_id,description,unit,quantity::text as quantity,price::text as price,
+                discount::text as discount,amount::text as amount
+            from invoice_draft_lines where organization_id=? and draft_id=? order by position
+            """, org,id));
+        return draft;
+    }
+
+    private static BigDecimal decimal(BigDecimal value,int digits,int scale,boolean positive,boolean percent) {
+        if (value==null || value.scale()<0 || value.scale()>scale || value.precision()-value.scale()>digits
+            || value.signum()<(positive?1:0) || (percent && value.compareTo(BigDecimal.valueOf(100))>0)) throw bad();
+        return value;
+    }
+
+    private static String field(String value,int max,boolean required) {
+        var clean = value==null ? "" : value.strip();
+        if (clean.length()>max || (required && clean.isEmpty())) throw bad();
+        return clean;
+    }
+
+    private static ResponseStatusException bad() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid draft");
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public Map<String,String> conflict() {
+        return Map.of("code","INVOICE_DRAFT_CONSTRAINT");
+    }
+}

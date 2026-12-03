@@ -2,3 +2,8 @@
 .login-form{display:grid;gap:12px;max-width:380px}input,select,button{font:inherit;padding:9px;border-radius:6px;border:1px solid #8797a5}button{cursor:pointer;background:#245b82;color:white}button:disabled{opacity:.55;cursor:default}
 
 .catalog-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.catalog-tabs button[aria-pressed=true]{outline:2px solid currentColor}.catalog-form{display:grid;gap:12px;max-width:640px;margin:16px 0}.catalog-form label{display:grid;gap:5px}.catalog-form input[type=checkbox]{justify-self:start}.catalog-form textarea{font:inherit;min-height:80px}.catalog-list{padding:0;list-style:none}.catalog-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #8797a5}main section+section{margin-top:16px}
+
+.invoice-form fieldset{display:grid;gap:.65rem;min-inline-size:0;margin:.8rem 0;border:1px solid currentColor;border-radius:.4rem;padding:1rem}
+.invoice-form label{display:grid;gap:.25rem}
+.invoice-form :is(input,textarea,select){max-width:100%;box-sizing:border-box}
+.invoice-preview{overflow-wrap:anywhere;white-space:pre-wrap}

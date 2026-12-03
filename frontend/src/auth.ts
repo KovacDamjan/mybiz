@@ -1,5 +1,5 @@
 export type Identity = {username:string;organizations:{id:string;legal_name:string;role:string}[]};
-async function csrf():Promise<{token:string;headerName:string}> {
+export async function csrf():Promise<{token:string;headerName:string}> {
  const r=await fetch('/api/v1/auth/csrf',{cache:'no-store'});
  if(!r.ok)throw Error('csrf');
  return r.json();
