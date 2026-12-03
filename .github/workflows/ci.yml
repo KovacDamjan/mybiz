@@ -18,6 +18,7 @@ jobs:
           MYBIZ_OWNER_PASSWORD: ci-ephemeral-owner-only
           MYBIZ_ORGANIZATION_NAME: CI Test Organization
           MYBIZ_SECURE_COOKIE: "false"
+          MYBIZ_TEST_ISSUANCE: "true"
       - name: Smoke test
         run: |
           curl --fail --retry 30 --retry-all-errors --retry-delay 3 http://127.0.0.1:8088/health
@@ -27,6 +28,7 @@ jobs:
         env:
           MYBIZ_OWNER_USERNAME: ci-owner
           MYBIZ_OWNER_PASSWORD: ci-ephemeral-owner-only
+          MYBIZ_EXPECT_TEST_ISSUANCE: "true"
         run: python3 scripts/test-invoice-drafts.py
       - name: Logs
         if: failure()

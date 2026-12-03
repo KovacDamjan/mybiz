@@ -1,4 +1,5 @@
 """Authenticated invoice smoke test. Use only a disposable database."""
+from concurrent.futures import ThreadPoolExecutor
 import http.cookiejar
 import json
 import os
@@ -84,3 +85,49 @@ req(path, 400, "PUT", {**edited, "version": 2, "partnerId": str(uuid.uuid4())}, 
 req("/api/v1/organizations/" + other_org + "/invoice-drafts/" + draft_id, 403)
 assert req(path)["version"] == 2
 print("Invoice draft smoke passed: CSRF, create, preview totals, catalog independence, reorder, stale write, tenant access")
+
+cfg = req(drafts + "/capabilities")
+expected_test_mode = os.environ.get("MYBIZ_EXPECT_TEST_ISSUANCE")
+if expected_test_mode is not None:
+    assert cfg["testIssuance"] == (expected_test_mode == "true"), cfg
+issue_path = path + "/issue-test"
+if cfg["testIssuance"]:
+    req(issue_path, 403, "POST", {"version": 2})
+    req(issue_path, 409, "POST", {"version": 1}, csrf=True)
+
+    def issue(pair):
+        draft_path, version = pair
+        return req(draft_path + "/issue-test", 200, "POST", {"version": version}, csrf=True)
+
+    # Repeated, concurrent requests against the same draft use exactly one number.
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        repeated = list(pool.map(issue, [(path, 2)] * 8))
+    assert all(value == repeated[0] for value in repeated)
+    first = repeated[0]["test_number"]
+    assert first.startswith("TEST-") and repeated[0]["mode"] == "TEST"
+    snapshot_path = path + "/test-issuance"
+    snapshot = req(snapshot_path)
+    assert snapshot["buyer"]["name"] == "Test Customer"
+    assert snapshot["lines"][0]["description"] == "Manual\nsecond line"
+    assert snapshot["number"] == first and snapshot["total"] == "1.55"
+    req(api + "/partners/" + partner_id, 200, "PUT", {
+        "name": "Renamed Customer", "country": "SI", "kind": "CUSTOMER",
+        "paymentDays": 10, "discount": "0", "active": True,
+    }, csrf=True)
+    assert req(snapshot_path) == snapshot
+    req(path, 409, "PUT", {**edited, "version": 2}, csrf=True)
+    assert req(path)["test_issuance"]["test_number"] == first
+    req(f"/api/v1/organizations/{other_org}/invoice-drafts/{draft_id}/test-issuance", 403)
+
+    more = [drafts + "/" + str(uuid.uuid4()) for _ in range(3)]
+    for target in more:
+        req(target, 200, "PUT", draft, csrf=True)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        issued = list(pool.map(issue, [(target, 1) for target in more]))
+    start = int(first.rsplit("-", 1)[1])
+    assert sorted(int(x["test_number"].rsplit("-", 1)[1]) for x in issued) == [start+1,start+2,start+3]
+    assert req(issue_path, 200, "POST", {"version": 2}, csrf=True)["test_number"] == first
+    print("Test invoice smoke passed: concurrent retries, gap-free allocation, frozen drafts and immutable snapshots")
+else:
+    req(issue_path, 404, "POST", {"version": 2}, csrf=True)
+    print("Test invoice endpoint is disabled")

@@ -21,15 +21,39 @@ import si.mybiz.identity.OrganizationAccess;
 public class InvoiceDraftController {
     private final JdbcTemplate db;
     private final OrganizationAccess access;
+    private final TestInvoiceIssuance issuance;
 
-    public InvoiceDraftController(JdbcTemplate db, OrganizationAccess access) {
+    public InvoiceDraftController(JdbcTemplate db, OrganizationAccess access, TestInvoiceIssuance issuance) {
         this.db = db;
         this.access = access;
+        this.issuance = issuance;
     }
 
     public record Line(UUID productId, String description, String unit, BigDecimal quantity, BigDecimal price, BigDecimal discount) {}
     public record Draft(Long version, UUID partnerId, LocalDate invoiceDate, LocalDate dueDate,
                         String notes, BigDecimal documentDiscount, List<Line> lines) {}
+
+    record IssueRequest(Long version) {}
+
+    @GetMapping("/capabilities")
+    public Map<String,Boolean> capabilities(Principal user, @PathVariable UUID org) {
+        access.require(user,org,false);
+        return Map.of("testIssuance",issuance.enabled());
+    }
+
+    @PostMapping("/{id}/issue-test")
+    public Map<String,Object> issueTest(Principal user, @PathVariable UUID org, @PathVariable UUID id,
+                                        @RequestBody IssueRequest request) {
+        access.require(user,org,true);
+        if (request.version()==null || request.version()<1) throw bad();
+        return issuance.issue(org,id,request.version(),user);
+    }
+
+    @GetMapping(value="/{id}/test-issuance", produces="application/json")
+    public String testSnapshot(Principal user, @PathVariable UUID org, @PathVariable UUID id) {
+        access.require(user,org,false);
+        return issuance.readSnapshot(org,id);
+    }
 
     @GetMapping
     public List<Map<String,Object>> list(Principal user, @PathVariable UUID org,
@@ -37,8 +61,9 @@ public class InvoiceDraftController {
         access.require(user, org, false);
         if (page < 0 || page > 1_000_000) throw bad();
         return db.queryForList("""
-            select d.id,d.partner_id,p.name as partner_name,d.invoice_date::text as invoice_date,d.due_date::text as due_date,d.total::text as total,d.version
+            select d.id,d.partner_id,p.name as partner_name,d.invoice_date::text as invoice_date,d.due_date::text as due_date,d.total::text as total,d.version,t.test_number
             from invoice_drafts d join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
+            left join test_invoice_issuances t on t.organization_id=d.organization_id and t.draft_id=d.id
             where d.organization_id=? order by d.updated_at desc,d.id limit 25 offset ?
             """, org, page * 25);
     }
@@ -57,6 +82,8 @@ public class InvoiceDraftController {
         if (draft.version()==null || draft.version()<0 || draft.partnerId()==null || draft.invoiceDate()==null
             || draft.dueDate()==null || draft.invoiceDate().getYear()<1900 || draft.dueDate().getYear()>9999
             || draft.dueDate().isBefore(draft.invoiceDate()) || draft.lines()==null || draft.lines().isEmpty()) throw bad();
+        if (draft.version()>0 && (issuance.lockDraft(org,id)!=draft.version() || !issuance.summary(org,id).isEmpty()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or was test-issued");
         String notes = field(draft.notes(), 10000, false);
         BigDecimal discount = decimal(draft.documentDiscount(), 3, 2, false, true);
         if (db.queryForObject("""
@@ -112,6 +139,7 @@ public class InvoiceDraftController {
                 discount::text as discount,amount::text as amount
             from invoice_draft_lines where organization_id=? and draft_id=? order by position
             """, org,id));
+        draft.put("test_issuance", issuance.summary(org,id));
         return draft;
     }
 

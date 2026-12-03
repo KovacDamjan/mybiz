@@ -5,3 +5,11 @@ Drafts are for domestic Slovenian customer profiles and EUR only. Owners can cre
 The server rounds each discounted line to two decimals (half up), sums the rounded amounts and rounds after the optional document discount. The preview uses the same calculation with integer arithmetic. Drafts have no invoice number. Issuance, tax treatment, PDF, UPN QR and delivery remain disabled pending implementation and compliance review.
 
 CI runs the Java rounding tests during the backend image build and an authenticated smoke test through the Compose reverse proxy. The smoke test uses synthetic disposable records and checks CSRF, stored totals, line reordering, stale-write rejection and organization access.
+
+## Test issuance
+
+Set `MYBIZ_TEST_ISSUANCE=true` on a disposable development deployment to expose the bilingual test issue button. It is off by default. There is no production issuance endpoint or switch, no PDF or tax clause is generated, and test numbers are clearly labeled `TEST-<year>-<sequence>`. Business dates use Europe/Ljubljana. Never use real customer data for test issuance.
+
+Issuing locks the draft in the same transaction that allocates its organization/year sequence number and stores a snapshot of the parties, lines and totals. Retries for the same draft return its original result; stale versions are rejected on the first attempt. Test-issued drafts no longer accept edits and snapshot rows reject changes or deletion. These records are for development verification, not production receivables or official invoices.
+
+For the future production profile, verify requirements against the effective [ZDDV-1, in particular Articles 81–83 and 94](https://pisrs.si/Pis.web/pregledPredpisa?id=ZAKO4701) and the [VAT implementing regulation](https://pisrs.si/pregledPredpisa?id=PRAV7542) before enabling real numbers, clauses or delivery. Test issuance does not assume that income-tax status implies any particular VAT treatment.
