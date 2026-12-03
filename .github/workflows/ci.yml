@@ -36,6 +36,10 @@ jobs:
           MYBIZ_EXPECT_TEST_ISSUANCE: ${{ matrix.test_issuance }}
           MYBIZ_TEST_BROWSER: "true"
         run: python3 scripts/test-invoice-drafts.py
+      - name: Verify the fixed asset ledger in PostgreSQL
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 < scripts/test-fixed-asset-ledger.sql
       - name: Verify isolation of official numbering
         env:
           DB_PASSWORD: ci-ephemeral-only

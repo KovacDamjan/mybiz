@@ -35,6 +35,8 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
  const [page,setPage]=useState(0),[revision,reload]=useState(0),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
  const [dirty,setDirty]=useState(false);
  const [notice,setNotice]=useState<{key:keyof typeof t;error?:boolean}|null>(null);
+ const dirtyRef=useRef(false);
+ useEffect(()=>{dirtyRef.current=dirty},[dirty]);
  const fileEl=useRef<HTMLInputElement>(null), detailEl=useRef<HTMLDivElement>(null);
  // If a response was lost, reselecting the same file retries the same attachment ID.
  const pending=useRef<{expense:string;key:string;id:string}|null>(null);
@@ -70,6 +72,23 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
   return()=>{clearTimeout(timer);abort.abort()};
  },[root,active,archive,search,category,year,page,revision]);
 
+ useEffect(()=>{
+  if(!active)return;
+  let abort:AbortController|undefined;
+  const followLink=()=>{
+   const match=/^#expenses\/([a-f0-9-]{36})$/i.exec(location.hash);
+   if(!match||dirtyRef.current&&!window.confirm(t.discard))return;
+   abort?.abort();abort=new AbortController();const signal=abort.signal;
+   get<Entry>(root+'/'+match[1],signal).then(entry=>{
+    if(signal.aborted)return;
+    setSelected(entry);setDraft(null);setDirty(false);setArchive(entry.archived);setPage(0);setNotice(null);
+    window.requestAnimationFrame(()=>detailEl.current?.focus());
+   }).catch(()=>{if(!signal.aborted)setNotice({key:'error',error:true})});
+  };
+  followLink();
+  window.addEventListener('hashchange',followLink);
+  return()=>{abort?.abort();window.removeEventListener('hashchange',followLink)};
+ },[active,root,t.discard]);
  function dismiss(){return !dirty||window.confirm(t.discard)}
  function start(entry?:Entry){
   if(!dismiss())return;

@@ -121,3 +121,4 @@ def verify_expenses(req, http, base, api, other_org, customer):
     # Active supplier for the independent Chromium workflow.
     req(api + "/partners/" + fresh(), 200, "PUT", {**partner_body, "name": "Browser Supplier"}, csrf=True)
     print("Expenses passed: exact EUR, versions, duplicate document, filters, tenant and CSRF guards, bounded authenticated attachments and archive")
+    return entry

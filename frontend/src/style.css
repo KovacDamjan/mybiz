@@ -275,3 +275,15 @@ button.icon-button:disabled{opacity:.42}
 .expense-categories form{display:grid;gap:8px;margin-bottom:12px}
 .expense-categories .finance-checkbox{white-space:normal}
 @media(max-width:770px){.expense-workspace{grid-template-columns:minmax(0,1fr)}.expense-placeholder{display:none}.expense-detail:has(.expense-placeholder){display:none}}
+
+.asset-picker{display:grid;gap:7px;border:1px solid var(--line);border-radius:11px;background:var(--soft);padding:10px}
+.asset-picker p,.expense-total-label{font-size:.77rem;color:var(--muted)}
+.asset-picker select{max-width:100%}
+.asset-movements{list-style:none;padding:0;margin:0}
+.asset-movements li{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
+.asset-movements li>div{display:grid;gap:2px;min-width:0}
+.asset-movements li small{color:var(--muted)}
+.asset-movements li>strong{flex:0 1 auto;text-align:right;max-width:43%;font-size:.8rem}
+.asset-movements li a{font-size:.8rem}
+.asset-actions{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:480px){.asset-actions>button{flex:1 1 100%}}

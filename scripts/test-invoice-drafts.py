@@ -418,7 +418,9 @@ else:
     req(finance + "/receipts?mode=TEST",404)
     print("TEST finance mode is disabled")
 from expense_smoke import verify_expenses
-verify_expenses(req, http, base, api, other_org, partner_id)
+asset_expense = verify_expenses(req, http, base, api, other_org, partner_id)
+from asset_smoke import verify_assets
+verify_assets(req, api, other_org, asset_expense)
 
 if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
     from invoice_browser_smoke import verify_final_review
