@@ -16,3 +16,13 @@ Target: one MyBiz stack, one persistent PostgreSQL database and one owner on the
 - Before importing real records, check login/logout, secure cookies, backups, sample attachment round-trip, health status, and access after an approved restart. Record the volume name and where backup copies are kept. Send the owner the tested private URL and a short operating checklist.
 
 Use the documented [backup and recovery runbook](BACKUP_RESTORE.md) before an upgrade. No live restore, deletion, port opening or deployment is part of development verification.
+
+## Preizkus paketa brez prevajanja na NAS-u
+
+CI uporabi točno preizkušene slike za paket [Portainer](PORTAINER_PACKAGE.md).
+Sestavi en stack z lokalnimi slikami, zunanjim trajnim volumnom in spletnim
+vhodom le na loopback. Za trajnost podatkov v ločenem CI preizkusu odstrani
+in ponovno ustvari celoten stack brez začetnih prijavnih skrivnosti, nato
+preveri prijavo prek zaupanja vrednega HTTPS, osnutek in izolirano obnovo.
+Paket CI je označen izključno za preizkus; končna predaja zahteva vse
+[pogoje za izdajo](NAS_RELEASE_CHECKLIST.md) in preveritev na lastnikovem NAS-u.

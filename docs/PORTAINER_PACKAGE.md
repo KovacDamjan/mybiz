@@ -1,0 +1,62 @@
+# MyBiz: paket za eno namestitev v Portainerju
+
+**Razvojni preizkus paketa, ne končna izdaja.** Paket z oznako
+`production_release=not_authorized` v datoteki `BUILD.info` ni namenjen
+namestitvi ali pravim poslovnim podatkom. Spodnji postopek je pripravljen vnaprej,
+da ga bo lastnik uporabil po potrditvi končne izdaje. [Pogoji za izdajo](https://github.com/KovacDamjan/mybiz/blob/develop/docs/NAS_RELEASE_CHECKLIST.md).
+
+## Kaj vsebuje potrjeni paket
+
+- `BUILD.info` navaja točen Git commit in arhitekturo. Synology DS425+
+  uporablja 64-bitni Intel in ciljni paket je `linux/amd64`.
+  [Specifikacija DS425+](https://www.synology.com/en-global/products/DS425%2B?tab=specs)
+- `images.tar.gz` vsebuje točne tri slike, ki jih je uporabil CI.
+  `IMAGE_IDS` in `SHA256SUMS` omogočata preverjanje naloženih slik, konfiguracije
+  in drugih datotek. Stack slik ne prenaša in jih ne prevaja na NAS-u.
+- `portainer.compose.yml` določa en stack s tremi vsebniki in eno zunanjo
+  trajno podatkovno zbirko. Baza in backend nimata objavljenih vrat. Spletni
+  vhod je vezan le na lokalni naslov NAS-a za prehod prek DSM HTTPS.
+- V paketu ni gesel, ključev, poslovnih podatkov ali varnostne kopije.
+
+## Namestitev na NAS po predaji končne izdaje
+
+1. Prenesi prav paket, ki je naveden v predaji končne izdaje; ne uporabi
+   kar zadnje razvojne veje ali označenega razvojnega artefakta. V razširjeni
+   mapi preveri `sha256sum -c SHA256SUMS`. Če karkoli ne ustreza, ne nadaljuj.
+2. Slike enkrat naloži s `sudo docker image load -i images.tar.gz` in preveri
+   z `sudo sh scripts/verify-portainer-images.sh`. Za novo prazno namestitev
+   v Portainerju ustvari imenovani volume `mybiz_data`, če ga še ni.
+   Pri nadgradnji uporabi obstoječi volumen; ne briši ga.
+3. Na lokalnem **Docker Standalone** v Portainerju odpri **Stacks → Add stack
+   → Web editor**, določi ime `mybiz` in vanj vstavi `portainer.compose.yml`.
+   [Portainerjeva navodila](https://docs.portainer.io/user/docker/stacks/add)
+4. V istem stacku zasebno nastavi močno unikatno `DB_PASSWORD`, naključni
+   `MYBIZ_TOTP_KEY` (32 naključnih bajtov v base64), prvo uporabniško ime,
+   začetno geslo in ime organizacije s spremenljivkami
+   `MYBIZ_OWNER_USERNAME`, `MYBIZ_OWNER_PASSWORD` in
+   `MYBIZ_ORGANIZATION_NAME`. Geslo baze in ključ TOTP shrani ločeno od
+   varnostne kopije. Ne zapisuj ju v Compose, Git ali sporočilo. Po prvi
+   prijavi in potrditvi lastnika odstrani tri začetne spremenljivke, ne
+   pa gesla baze ali ključa TOTP, in ponovno ustvari vsebnike brez brisanja
+   volumna. Ne uporabi samodejnega osveževanja slik.
+5. V DSM nastavi zasebni HTTPS reverse proxy na **HTTP 127.0.0.1:8088**
+   (ali izbrani `MYBIZ_PORT`) in zaupanja vreden certifikat. Ne odpiraj
+   vrat na usmerjevalniku. Pred uporabo preveri prijavo prek HTTPS, TOTP
+   in obnovitvene kode, izvoz kopije ter trajnost podatkov po ponovnem zagonu.
+   [Nastavitev reverse proxyja v DSM](https://kb.synology.com/en-me/DSM/help/DSM/AdminCenter/system_login_portal_advanced)
+
+## Kopije in vrnitev na prejšnjo različico
+
+Pred nadgradnjo z natančnim imenom vsebnika baze izvedi
+`sudo sh scripts/backup-database.sh IME_VSEBNIKA_BAZE POT_DO_KOPIJ`.
+Preverjeno kopijo in kopijo zunaj NAS-a hrani s podatki o različici; ključ
+TOTP in gesla hrani ločeno. Preizkus obnovitve izvedi na drugem, začasnem
+računalniku z Dockerjem, z zaupanja vrednim lastnim arhivom in sliko
+`postgres:17-alpine` na tem računalniku: `sh scripts/verify-restore.sh
+POT_DO_KOPIJE`. Ta ukaz ni živa obnovitev.
+[Postopek kopiranja in obnove](https://github.com/KovacDamjan/mybiz/blob/develop/docs/BACKUP_RESTORE.md)
+
+Če nova različica potrebuje migracijo baze, starejših slik ne zaganjaj na
+že spremenjeni bazi. Pred vrnitvijo preveri združljivost ali obnovi preverjeno
+prednadgradno kopijo v ločen trajni volumen; prvotnega ne prepiši. Ohraniti
+je treba tudi pravilen ključ TOTP in prejšnji točen paket.

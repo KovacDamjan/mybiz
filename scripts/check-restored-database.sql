@@ -91,3 +91,13 @@ FROM (
     UNION ALL SELECT 'OFFICIAL:' || draft_id,snapshot->>'logoDigest' FROM official_invoices
 ) refs WHERE digest IS NOT NULL;
 \endif
+
+SELECT 'business_partners=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,id), ''), 'UTF8')), 'hex')
+    FROM business_partners row_data;
+SELECT 'invoice_drafts=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,id), ''), 'UTF8')), 'hex')
+    FROM invoice_drafts row_data;
+SELECT 'invoice_draft_lines=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,draft_id,position), ''), 'UTF8')), 'hex')
+    FROM invoice_draft_lines row_data;
