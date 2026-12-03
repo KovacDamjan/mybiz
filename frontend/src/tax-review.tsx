@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
 import {FilingArchive} from './filing-archive';
+import {AnnualDisclosure,disclosureReady,normalizeDisclosure,type Disclosure} from './annual-disclosure';
 import {RevenueEvidence,evidenceWireTotal,type RevenueItem} from './revenue-evidence';
 import {type Locale} from './i18n';
 
@@ -10,7 +11,7 @@ type Insurance='UNCONFIRMED'|'PART_TIME'|'OTHER_OR_CHANGED';
 type Status='DRAFT'|'INPUTS_REVIEWED';
 type Inputs={schemaVersion:1;periodStart:string|null;periodEnd:string|null;regime:Regime;insurance:Insurance;
  accountingRevenue:string|null;revenueSource:string;adjustment:string|null;adjustmentSource:string;advancesAssessed:string|null;
- advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string;revenueItems?:RevenueItem[]};
+ advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string;revenueItems?:RevenueItem[];disclosure?:Disclosure|null};
 type Review={year:number;revision:number;status:Status;inputs:Inputs;reviewBlockers:string[];filingAvailable:boolean;recordedAt:string|null};
 type History={items:{revision:number;status:Status;recordedAt:string}[];nextBefore:number|null};
 const copies={
@@ -32,7 +33,8 @@ const copies={
  blocked:'Preden označiš podatke kot pregledane, dopolni manjkajoča polja.',discard:'Želiš zavreči neshranjene spremembe?',
  REGULAR_YEAR_REQUIRED:'Vnesi celo koledarsko leto. Za druga obdobja lahko shraniš osnutek.',NORMIRANI_REQUIRED:'Potrdi normirani način.',
  PART_TIME_REQUIRED:'Potrdi status popoldanskega s.p. za izbrano obdobje.',REVENUE_AND_SOURCE_REQUIRED:'Vnesi potrjene prihodke in njihov vir.',REVENUE_ITEMS_MISMATCH:'Seštevek podlage se mora ujemati s potrjenimi prihodki.',
- ADJUSTMENT_SOURCE_REQUIRED:'Dodaj pojasnilo in vir uskladitve.',RECONCILIATION_REQUIRED:'Vnesi odmerjene in plačane akontacije, prispevke in njihov vir.'},
+ ADJUSTMENT_SOURCE_REQUIRED:'Dodaj pojasnilo in vir uskladitve.',RECONCILIATION_REQUIRED:'Vnesi odmerjene in plačane akontacije, prispevke in njihov vir.',
+ DISCLOSURE_REQUIRED:'Dopolni pregled za Prilogo 16: potrdi, da takih prihodkov ni bilo, ali navedi prihodke in vire.'},
  en:{title:'Annual FURS review',eyebrow:'DDD-DDD / DOHDEJ',intro:'Collect and review the inputs for the annual tax return, separately from the business overview.',
  archiveLink:'Open filed returns archive',year:'Tax year',show:'Show year',period:'Period and status',start:'From',end:'To',regime:'Tax regime',insurance:'Insurance status for the period',
  unknown:'Not confirmed',norm:'Actual revenue and flat-rate expenses',other:'Another regime',part:'Part-time sole proprietor',otherInsurance:'Different or changed status',
@@ -51,7 +53,8 @@ const copies={
  blocked:'Complete the missing inputs before marking them reviewed.',discard:'Discard your unsaved changes?',
  REGULAR_YEAR_REQUIRED:'Enter a full calendar year. You can save a draft for other periods.',NORMIRANI_REQUIRED:'Confirm the flat-rate expense regime.',
  PART_TIME_REQUIRED:'Confirm part-time sole proprietor status for the selected period.',REVENUE_AND_SOURCE_REQUIRED:'Enter confirmed accounting revenue and its source.',REVENUE_ITEMS_MISMATCH:'The evidence total must match confirmed revenue.',
- ADJUSTMENT_SOURCE_REQUIRED:'Add the explanation and source for the adjustment.',RECONCILIATION_REQUIRED:'Enter assessed and paid advances, contributions, and their source.'}
+ ADJUSTMENT_SOURCE_REQUIRED:'Add the explanation and source for the adjustment.',RECONCILIATION_REQUIRED:'Enter assessed and paid advances, contributions, and their source.',
+ DISCLOSURE_REQUIRED:'Complete the Annex 16 review: confirm no such revenue or enter the amounts and sources.'}
 };
 type CopyKey=keyof typeof copies.sl;
 const yearNow=()=>Number(new Intl.DateTimeFormat('en',{timeZone:'Europe/Ljubljana',year:'numeric'}).format(new Date()));
@@ -76,6 +79,7 @@ function indicators(year:number,v:Inputs):CopyKey[]{
  if(items.length&&(!total||evidenceWireTotal([{...items[0],amount:revenue}])!==total))result.push('REVENUE_ITEMS_MISMATCH');
  if(v.adjustment&&/[1-9]/.test(v.adjustment)&&!v.adjustmentSource.trim())result.push('ADJUSTMENT_SOURCE_REQUIRED');
  if(!v.advancesAssessed?.trim()||!v.advancesPaid?.trim()||!v.contributionsRecorded?.trim()||!v.reconciliationSource.trim())result.push('RECONCILIATION_REQUIRED');
+ if(!disclosureReady(v.disclosure))result.push('DISCLOSURE_REQUIRED');
  return result;
 }
 
@@ -136,6 +140,7 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
   try{
    for(const key of moneyKeys)inputs[key]=normalized(draft[key],key==='adjustment');
    inputs.revenueItems=(draft.revenueItems??[]).map(x=>x.kind==='EXTERNAL'?{...x,amount:normalized(x.amount,true)??''}:x);
+   inputs.disclosure=normalizeDisclosure(draft.disclosure);
   }
   catch{setNotice({key:'invalid',error:true});return}
   const body=JSON.stringify({expectedRevision:loaded.revision,reviewed,inputs});
@@ -198,6 +203,7 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
      <RevenueEvidence key={year+':'+(revision??'latest')} root={root+year} locale={locale} readonly={readonly}
       items={draft.revenueItems??[]} onChange={items=>patch({revenueItems:items})}
       onUseTotal={total=>patch({accountingRevenue:total})}/>
+     <AnnualDisclosure locale={locale} value={draft.disclosure} onChange={disclosure=>patch({disclosure})}/>
      <div className="tax-cluster"><h3>{t.reconciliation}</h3><p>{t.zero}</p>
       <div className="finance-fields">{amount('advancesAssessed',t.assessed)}{amount('advancesPaid',t.paid)}
        {amount('contributionsRecorded',t.contributions)}{reference('reconciliationSource',t.reconcileSource)}</div></div>

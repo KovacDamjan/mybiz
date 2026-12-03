@@ -142,6 +142,29 @@ class BookedInvoicePdfTest {
                 Long.class,org,draft,ownerId,review);
             assertEquals(1L,number);
             var evidence=new AnnualTaxReviewController(db,access,json);
+            // Import an authentic pre-disclosure shape directly into the disposable, rolled-back ledger.
+            int legacyYear=today.getYear()-3;
+            var legacyRequest=UUID.randomUUID();
+            var legacyInput=new AnnualTaxReviewController.Input(1,LocalDate.of(legacyYear,1,1),LocalDate.of(legacyYear,12,31),
+                AnnualTaxReviewController.Regime.NORMIRANI,AnnualTaxReviewController.Insurance.PART_TIME,
+                "0.00","Legacy source",null,"","0.00","0.00","0.00","Legacy advances",java.util.List.of(),null);
+            var legacyJson=(tools.jackson.databind.node.ObjectNode)json.valueToTree(legacyInput);
+            legacyJson.remove("disclosure");
+            db.update("""
+                insert into annual_tax_review_revisions(organization_id,tax_year,revision,request_id,status,inputs,recorded_by)
+                values(?,?,1,?,'INPUTS_REVIEWED',?::jsonb,?)
+                """,org,legacyYear,legacyRequest,legacyJson.toString(),ownerId);
+            var legacy=evidence.read(owner,org,legacyYear,null).getBody();
+            assertNotNull(legacy);
+            assertEquals(AnnualTaxReviewController.Status.INPUTS_REVIEWED,legacy.status());
+            assertEquals(java.util.List.of("DISCLOSURE_REQUIRED"),legacy.reviewBlockers());
+            assertNull(legacy.disclosureTotals());
+            assertFalse(legacy.filingAvailable());
+            assertEquals(legacy,evidence.save(owner,org,legacyYear,legacyRequest,
+                new AnnualTaxReviewController.Save(0,true,legacyInput)).getBody());
+            assertEquals(HttpStatus.UNPROCESSABLE_CONTENT,assertThrows(ResponseStatusException.class,()->evidence.save(
+                owner,org,legacyYear,UUID.randomUUID(),new AnnualTaxReviewController.Save(1,true,legacyInput))).getStatusCode());
+
             var priorCandidates=evidence.candidates(viewer,org,priorService.getYear(),"",0).getBody();
             assertNotNull(priorCandidates);
             var bookedItem=priorCandidates.rows().getFirst();
@@ -238,7 +261,8 @@ class BookedInvoicePdfTest {
             int year,AnnualTaxReviewController.RevenueItem item,boolean reviewed) {
         var input=new AnnualTaxReviewController.Input(1,LocalDate.of(year,1,1),LocalDate.of(year,12,31),
             AnnualTaxReviewController.Regime.NORMIRANI,AnnualTaxReviewController.Insurance.PART_TIME,
-            "10.00","Synthetic reconciled invoices",null,"","0","0","0","Synthetic confirmed inputs",java.util.List.of(item));
+            "10.00","Synthetic reconciled invoices",null,"","0","0","0","Synthetic confirmed inputs",java.util.List.of(item),
+            new si.mybiz.tax.AnnualDisclosure.Input(si.mybiz.tax.AnnualDisclosure.Choice.NONE,"Synthetic disclosure review",java.util.List.of()));
         return controller.save(owner,org,year,UUID.randomUUID(),new AnnualTaxReviewController.Save(0,reviewed,input)).getBody();
     }
 

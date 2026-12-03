@@ -18,6 +18,7 @@ def verify_revenue_evidence(req, api, other_org):
         "revenueSource": "Synthetic working papers", "adjustment": None, "adjustmentSource": "",
         "advancesAssessed": "0", "advancesPaid": "0", "contributionsRecorded": "0",
         "reconciliationSource": "Synthetic contribution summary",
+        "disclosure": {"choice":"NONE","source":"Synthetic no-declaration review","entries":[]},
     }
     external = {"kind": "EXTERNAL", "reference": "EXT-101", "amount": "125.25", "note": "Revenue outside MyBiz"}
     offset = {"kind": "EXTERNAL", "reference": "EXT-102", "amount": "-25", "note": "Reversal per accounting evidence"}

@@ -13,7 +13,8 @@ def verify_tax_review(req, base, api, other_org):
                 "accountingRevenue": "14400.01", "revenueSource": "Synthetic approved revenue summary",
                 "adjustment": "-10.05", "adjustmentSource": "Synthetic adjustment memo",
                 "advancesAssessed": "30.01", "advancesPaid": "29.98", "contributionsRecorded": "0",
-                "reconciliationSource": "Synthetic eKartica and contribution check"}
+                "reconciliationSource": "Synthetic eKartica and contribution check",
+                "disclosure": {"choice":"NONE", "source":"Synthetic records reviewed", "entries":[]}}
 
     def new():
         return revisions + str(uuid4())
@@ -23,7 +24,7 @@ def verify_tax_review(req, base, api, other_org):
     assert empty["inputs"]["accountingRevenue"] is None and empty["inputs"]["regime"] == "UNCONFIRMED"
     assert empty["inputs"]["periodStart"] == "2025-01-01"
     assert set(empty["reviewBlockers"]) == {"NORMIRANI_REQUIRED", "PART_TIME_REQUIRED",
-                                           "REVENUE_AND_SOURCE_REQUIRED", "RECONCILIATION_REQUIRED"}
+                                           "REVENUE_AND_SOURCE_REQUIRED", "RECONCILIATION_REQUIRED", "DISCLOSURE_REQUIRED"}
     assert req(root + "/history")["items"] == []
     req(root + "?revision=0", 400)
     req(root + "?revision=1", 404)
@@ -49,9 +50,22 @@ def verify_tax_review(req, base, api, other_org):
         req(new(), 400, "PUT", {**full, "inputs": {**expected, **malformed}}, csrf=True)
 
     for missing in [{"periodStart": "2025-02-01"}, {"regime": "OTHER"}, {"insurance": "OTHER_OR_CHANGED"},
-                    {"revenueSource": ""}, {"adjustmentSource": ""}, {"advancesPaid": None}]:
+                    {"revenueSource": ""}, {"adjustmentSource": ""}, {"advancesPaid": None},
+                    {"disclosure": None}, {"disclosure":{"choice":"NONE","source":""}},
+                    {"disclosure":{"choice":"DECLARED","entries":[]}}]:
         req(new(), 422, "PUT", {**full, "inputs": {**expected, **missing}}, csrf=True)
 
+    first = {"name":"Vzorčna oseba Čebela", "taxId":"10000001", "kind":"A", "amount":"0.10", "source":"Synthetic ledger A"}
+    second = {"name":"Vzorčna oseba Žolna", "taxId":"10000002", "kind":"B", "amount":"0.20", "source":"Synthetic ledger B"}
+    third = {"name":"Vzorčni delodajalec", "taxId":"10000003", "kind":"C", "amount":"100.01", "source":"Synthetic ledger C"}
+    def disclosed(entries, choice="DECLARED"):
+        return {**full, "inputs": {**expected, "disclosure":{"choice":choice,"entries":entries}}}
+    for rows in ([first, first], [{**first,"taxId":"SI10000001"}], [{**first,"kind":"D"}],
+                 [{**first,"kind":None}], [{**first,"amount":"-0.01"}], [{**first,"amount":"1.001"}],
+                 [{**first,"amount":"0"}], [{**first,"source":" "}], [{**first,"name":"X\nY"}], [None]):
+        req(new(), 400, "PUT", disclosed(rows), csrf=True)
+    req(new(), 400, "PUT", disclosed([first], "NONE"), csrf=True)
+    assert req(root)["revision"] == 0
     partial = {"expectedRevision": 0, "reviewed": False, "inputs": {
         **expected, "periodStart": "2025-02-01", "accountingRevenue": None}}
     key = new()
@@ -67,22 +81,25 @@ def verify_tax_review(req, base, api, other_org):
     assert set(draft["reviewBlockers"]) == {"REGULAR_YEAR_REQUIRED", "REVENUE_AND_SOURCE_REQUIRED"}
     req(key, 409, "PUT", {**partial, "inputs": {**partial["inputs"], "accountingRevenue": "1"}}, csrf=True)
     req(new(), 409, "PUT", full, csrf=True)
-    complete = {**full, "expectedRevision": 1}
+    complete = {**disclosed([first,second,third]), "expectedRevision": 1}
     review_key = new()
     reviewed = req(review_key, 200, "PUT", complete, csrf=True)
     assert reviewed["revision"] == 2 and reviewed["status"] == "INPUTS_REVIEWED" and not reviewed["filingAvailable"]
+    assert reviewed["disclosureTotals"] == {"a":"0.10","b":"0.20","c":"100.01","total":"100.31"}
+    assert reviewed["inputs"]["accountingRevenue"] == "14400.01"
     assert reviewed["reviewBlockers"] == [] and reviewed["inputs"]["contributionsRecorded"] == "0.00"
     assert reviewed["inputs"]["adjustment"] == "-10.05" and reviewed["inputs"]["advancesPaid"] == "29.98"
     assert req(root + "?revision=1") == draft
     assert req(root) == reviewed
-    assert req(review_key, 200, "PUT", {**complete, "inputs": {**expected, "contributionsRecorded": "0.0"}}, csrf=True) == reviewed
+    assert req(review_key, 200, "PUT", {**complete, "inputs": {**complete["inputs"], "contributionsRecorded": "0.0"}}, csrf=True) == reviewed
 
     # Later edits produce a new DRAFT without altering the previously reviewed snapshot.
     next_draft = req(new(), 200, "PUT", {**complete, "expectedRevision": 2, "reviewed": False,
         "inputs": {**expected, "revenueSource": "Revised source"}}, csrf=True)
+    assert next_draft["disclosureTotals"]["total"] == "0.00"
     assert next_draft["revision"] == 3 and next_draft["status"] == "DRAFT"
     assert req(root + "?revision=2") == reviewed
     assert [row["revision"] for row in req(root + "/history")["items"]] == [3, 2, 1]
     assert [row["revision"] for row in req(root + "/history?before=2")["items"]] == [1]
     assert req(api + "/tax/annual-review/2024")["revision"] == 0
-    print("Annual tax review passed: separate year, regular scope, exact inputs, readiness, concurrency, immutable revisions and no filing")
+    print("Annual tax review passed: separate year, regular scope, exact inputs, readiness, Annex 16 classification and exact subtotals, concurrency, immutable revisions and no filing")

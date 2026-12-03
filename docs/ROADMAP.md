@@ -44,3 +44,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - Sign-in limits now cover the first factor as well as TOTP, with finite process-local state, fixed cooldown and recovery. HTTPS secure-cookie handling was exercised with a local synthetic TLS endpoint; production DSM proxy verification remains a post-install owner check.
 
 - UPN QR now has an [internal encoder and vector PDF proof](UPN_QR.md), with exact byte, checksum, invalid-input and PDF decoding tests. Booking integration, final invoice placement and bank-reader acceptance are still required; no payment code appears on downloadable documents.
+
+- Annual FURS review can now record explicit no-income evidence or individually sourced A/B/C rows for the local Annex 16 working review, with exact subtotals and earlier revisions unchanged. No tax calculation or filing export is enabled.
