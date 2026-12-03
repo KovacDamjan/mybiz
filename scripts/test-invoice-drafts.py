@@ -30,6 +30,12 @@ def req(path, expected=200, method="GET", body=None, csrf=False, form=False):
     try:
         with http.open(request, timeout=10) as response:
             status, data = response.status, response.read()
+            if response.headers.get_content_type() == "application/pdf":
+                assert status == expected
+                assert data.startswith(b"%PDF-")
+                assert response.headers["Content-Disposition"].startswith("attachment;")
+                assert "no-store" in response.headers["Cache-Control"]
+                return data
     except urllib.error.HTTPError as error:
         status, data = error.code, error.read()
     assert status == expected, (method, path, status, expected, data[:200])
@@ -107,6 +113,11 @@ if cfg["testIssuance"]:
     assert first.startswith("TEST-") and repeated[0]["mode"] == "TEST"
     snapshot_path = path + "/test-issuance"
     snapshot = req(snapshot_path)
+    local_pdf = req(snapshot_path + "/pdf?locale=sl")
+    english_pdf = req(snapshot_path + "/pdf?locale=en")
+    assert local_pdf != english_pdf
+    req(snapshot_path + "/pdf?locale=unsupported", 400)
+    req(f"/api/v1/organizations/{other_org}/invoice-drafts/{draft_id}/test-issuance/pdf", 403)
     assert snapshot["buyer"]["name"] == "Test Customer"
     assert snapshot["lines"][0]["description"] == "Manual\nsecond line"
     assert snapshot["number"] == first and snapshot["total"] == "1.55"
@@ -130,4 +141,5 @@ if cfg["testIssuance"]:
     print("Test invoice smoke passed: concurrent retries, gap-free allocation, frozen drafts and immutable snapshots")
 else:
     req(issue_path, 404, "POST", {"version": 2}, csrf=True)
+    req(path + "/test-issuance/pdf", 404)
     print("Test invoice endpoint is disabled")

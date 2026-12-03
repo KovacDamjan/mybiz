@@ -13,3 +13,9 @@ Set `MYBIZ_TEST_ISSUANCE=true` on a disposable development deployment to expose 
 Issuing locks the draft in the same transaction that allocates its organization/year sequence number and stores a snapshot of the parties, lines and totals. Retries for the same draft return its original result; stale versions are rejected on the first attempt. Test-issued drafts no longer accept edits and snapshot rows reject changes or deletion. These records are for development verification, not production receivables or official invoices.
 
 For the future production profile, verify requirements against the effective [ZDDV-1, in particular Articles 81–83 and 94](https://pisrs.si/Pis.web/pregledPredpisa?id=ZAKO4701) and the [VAT implementing regulation](https://pisrs.si/pregledPredpisa?id=PRAV7542) before enabling real numbers, clauses or delivery. Test issuance does not assume that income-tax status implies any particular VAT treatment.
+
+## Test PDF
+
+Open a test-issued draft and choose the PDF download. The current UI language selects Slovenian or English labels and date/decimal formatting. All pages show the TEST number and warn that the document is not a valid invoice. The PDF is generated only from the stored snapshot, is restricted to members of the owning organization and is served without browser caching. Catalog changes, customer renames and profile edits cannot change the issued content.
+
+PDF generation uses [Apache PDFBox 3.0.8 (Apache License 2.0)](https://pdfbox.apache.org/download.html). The bundled development font is a subset of [DejaVu Sans 2.37](https://dejavu-fonts.github.io/) provided under the [DejaVu/Bitstream Vera terms](https://dejavu-fonts.github.io/License.html), included with the font. The subset covers Latin (including Slovenian), Greek and Cyrillic; unsupported glyphs render as visible replacement characters instead of breaking the download. This does not yet include a production template, PDF archive, payment QR or delivery.

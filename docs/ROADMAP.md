@@ -13,3 +13,9 @@
 Later: e-SLOG, bank import, VAT/foreign workflows, OCR, optional integrations.
 
 Each phase requires tests and documented acceptance. Initial business date is a target, not a delivery guarantee.
+
+## Implementation checkpoint (2026-12-03)
+
+- Working development foundation: owner login, organization profile, partner and catalog editors, bilingual invoice drafts.
+- Working in the development sandbox: test-only issue flow, separate numbering, retry safety, frozen snapshots and bilingual TEST PDF. Production invoice issue, delivery and tax outputs remain off.
+- Next: complete real issuance rules without enabling them prematurely, then quotes and linked corrections. Keep the final NAS installation single-owner and validate separately with synthetic data.

@@ -1,5 +1,6 @@
 package si.mybiz.invoices;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.security.Principal;
 import java.time.LocalDate;
@@ -8,7 +9,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
@@ -22,11 +28,13 @@ public class InvoiceDraftController {
     private final JdbcTemplate db;
     private final OrganizationAccess access;
     private final TestInvoiceIssuance issuance;
+    private final TestInvoicePdf pdf;
 
-    public InvoiceDraftController(JdbcTemplate db, OrganizationAccess access, TestInvoiceIssuance issuance) {
+    public InvoiceDraftController(JdbcTemplate db, OrganizationAccess access, TestInvoiceIssuance issuance, TestInvoicePdf pdf) {
         this.db = db;
         this.access = access;
         this.issuance = issuance;
+        this.pdf = pdf;
     }
 
     public record Line(UUID productId, String description, String unit, BigDecimal quantity, BigDecimal price, BigDecimal discount) {}
@@ -53,6 +61,17 @@ public class InvoiceDraftController {
     public String testSnapshot(Principal user, @PathVariable UUID org, @PathVariable UUID id) {
         access.require(user,org,false);
         return issuance.readSnapshot(org,id);
+    }
+
+    @GetMapping(value="/{id}/test-issuance/pdf", produces=MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> testPdf(Principal user, @PathVariable UUID org, @PathVariable UUID id,
+                                          @RequestParam(defaultValue="sl") String locale) throws IOException {
+        access.require(user,org,false);
+        if (!"sl".equals(locale) && !"en".equals(locale)) throw bad();
+        var result=pdf.render(issuance.readSnapshot(org,id), "sl".equals(locale));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore())
+            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(result.filename()).build().toString())
+            .body(result.bytes());
     }
 
     @GetMapping
