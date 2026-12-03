@@ -4,6 +4,8 @@ import os
 import shutil
 import socket
 import subprocess
+import tempfile
+from pathlib import Path
 import time
 import urllib.error
 import urllib.request
@@ -214,6 +216,43 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 assert js("return !document.querySelector('#finance .credit-modes');")
                 print("Browser finance passed: TEST receipts are unavailable by default")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+            click("nav a[href='#expenses']")
+            eventually(lambda: js("return document.querySelector('#expenses').closest('[hidden]')===null;"))
+            click("//section[@id='expenses']//button[normalize-space(.)='New category']", "xpath")
+            type_text("#expense-category-editor input", "Browser equipment")
+            click("#expense-category-editor button[type=submit]")
+            eventually(lambda: js("return [...document.querySelectorAll('#expenses [role=status]')].some(e=>e.textContent==='Category saved.');"))
+            click("//section[@id='expenses']/header/button[normalize-space(.)='New expense']", "xpath")
+            click("//select[@id='expense-supplier']/option[normalize-space(.)='Browser Supplier']", "xpath")
+            type_text("#expense-number", "BROWSER-55")
+            type_text("#expense-description", "Browser expense sample")
+            type_text("#expense-amount", "27,19")
+            click("#expense-editor button[type=submit]")
+            eventually(lambda: js("return document.querySelector('#expenses .expense-total')?.textContent==='€27.19';"))
+            from expense_smoke import PNG
+            with tempfile.TemporaryDirectory() as tmp:
+                photo = Path(tmp) / "browser-receipt.png"
+                photo.write_bytes(PNG)
+                type_text("#expense-file", str(photo))
+                click("#expenses .expense-upload button")
+                eventually(lambda: js("return document.querySelector('#expenses .expense-files a')?.textContent==='browser-receipt.png';"))
+            downloaded = call("POST", root+"/execute/async", {"script": """
+                const done=arguments[arguments.length-1];
+                const link=document.querySelector('#expenses .expense-files a');
+                fetch(link.href).then(async r=>done([r.status,r.headers.get('content-disposition'),(await r.arrayBuffer()).byteLength]))
+                    .catch(e=>done([String(e)]));
+            """, "args":[]})
+            assert downloaded[0]==200 and downloaded[1].startswith('attachment;') and downloaded[2]==len(PNG), downloaded
+            type_text("#expense-search", "BROWSER-55")
+            eventually(lambda: js("return document.querySelector('#expenses .expense-list .document-row')?.innerText.includes('BROWSER-55');"))
+            click("//section[@id='expenses']//button[normalize-space(.)='Archive expense']", "xpath")
+            call("POST", root+"/alert/accept", {})
+            eventually(lambda: js("return document.querySelector('#expenses .expense-summary .pill')?.textContent==='Archived';"))
+            click("#locale option[value='sl']")
+            eventually(lambda: js("return document.querySelector('#expenses h1').textContent==='Stroški';"))
+            assert js("return document.querySelector('#expenses .expense-total').textContent==='27,19 €';")
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+            print("Browser expenses passed: create category and expense, upload and download, search and archive, Slovenian and English on a 390px viewport")
         finally:
             try:
                 if session:
