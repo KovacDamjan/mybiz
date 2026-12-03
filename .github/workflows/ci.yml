@@ -30,6 +30,17 @@ jobs:
           MYBIZ_OWNER_PASSWORD: ci-ephemeral-owner-only
           MYBIZ_EXPECT_TEST_ISSUANCE: "true"
         run: python3 scripts/test-invoice-drafts.py
+      - name: Verify isolation of official numbering
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: |
+          docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select not exists(select 1 from official_invoice_sequences) and not exists(select 1 from official_invoices)" | grep -Fx t
+          docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select count(*) >= 3 from invoice_vat_attestations" | grep -Fx t
+          if docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -c "update invoice_vat_attestations set status=status" >/tmp/mybiz-vat-audit 2>&1; then
+            echo "VAT audit rows must not be mutable"
+            exit 1
+          fi
+          grep -F 'Invoice compliance history and official records are append-only' /tmp/mybiz-vat-audit
       - name: Logs
         if: failure()
         run: docker compose logs

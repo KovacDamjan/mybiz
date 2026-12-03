@@ -94,6 +94,13 @@ req("/api/v1/organizations/" + other_org + "/invoice-drafts/" + draft_id, 403)
 assert req(path)["version"] == 2
 print("Invoice draft smoke passed: CSRF, create, preview totals, catalog independence, reorder, stale write, tenant access")
 
+vat_path = api + "/invoice-settings/vat-status"
+vat = req(vat_path)
+if vat["status"] != "UNCONFIRMED":
+    vat = req(vat_path, 200, "PUT", {"expectedRevision": vat["revision"], "status": "UNCONFIRMED"}, csrf=True)
+req(vat_path, 403, "PUT", {"expectedRevision": vat["revision"], "status": "UNCONFIRMED"})
+req(f"/api/v1/organizations/{other_org}/invoice-settings/vat-status", 403)
+
 # A read-only readiness check never allocates a number or enables production issuance.
 pre_path = drafts + "/" + str(uuid.uuid4())
 today = datetime.now(ZoneInfo("Europe/Ljubljana")).date()
@@ -114,6 +121,22 @@ preflight = req(pre_path + "/issue-readiness")
 assert preflight["dataComplete"] and not preflight["liveIssuanceEnabled"]
 assert "VAT_STATUS_UNVERIFIED" in preflight["activationBlocks"]
 assert not req(pre_path)["test_issuance"]
+attestation = {"expectedRevision": vat["revision"], "status": "SI_SMALL_BUSINESS_EXEMPT",
+               "validFrom": today.isoformat(), "validThrough": today.isoformat(), "attested": True}
+req(vat_path, 400, "PUT", {**attestation, "attested": False}, csrf=True)
+req(vat_path, 400, "PUT", {**attestation, "validThrough": (today-timedelta(days=1)).isoformat()}, csrf=True)
+later = (today+timedelta(days=1)).isoformat()
+future = req(vat_path, 200, "PUT", {**attestation, "validFrom": later, "validThrough": later}, csrf=True)
+assert "VAT_STATUS_OUTSIDE_PERIOD" in req(pre_path + "/issue-readiness")["activationBlocks"]
+req(vat_path, 409, "PUT", attestation, csrf=True)
+confirmed = req(vat_path, 200, "PUT", {**attestation, "expectedRevision": future["revision"]}, csrf=True)
+assert confirmed["status"] == "SI_SMALL_BUSINESS_EXEMPT"
+assert confirmed["validFrom"] == today.isoformat() and confirmed["recordedAt"]
+checked = req(pre_path + "/issue-readiness")
+assert checked["dataComplete"] and not checked["liveIssuanceEnabled"] and checked["activationBlocks"] == ["LIVE_ISSUANCE_DISABLED"]
+req(vat_path, 200, "PUT", {"expectedRevision": confirmed["revision"], "status": "UNCONFIRMED"}, csrf=True)
+assert "VAT_STATUS_UNVERIFIED" in req(pre_path + "/issue-readiness")["activationBlocks"]
+print("Invoice VAT settings smoke passed: owner attestation, validity, stale writes and live issuance lock")
 req(f"/api/v1/organizations/{other_org}/invoice-drafts/{pre_path.split('/')[-1]}/issue-readiness", 403)
 print("Invoice readiness smoke passed: service date, complete data, tenant access and live issuance block")
 

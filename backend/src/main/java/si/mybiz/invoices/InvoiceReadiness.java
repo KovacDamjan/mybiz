@@ -29,15 +29,36 @@ class InvoiceReadiness {
                 o.legal_name,o.address,o.postal_code,o.city,o.tax_number,o.iban,
                 p.name as buyer_name,p.address as buyer_address,p.postal_code as buyer_postal_code,p.city as buyer_city,
                 p.country as buyer_country,p.kind as buyer_kind,p.active as buyer_active,
+                vat.status as vat_status,vat.valid_from::text as vat_from,vat.valid_through::text as vat_through,
                 exists (select 1 from test_invoice_issuances t where t.organization_id=d.organization_id and t.draft_id=d.id) as test_issued,
                 exists (select 1 from invoice_draft_lines l where l.organization_id=d.organization_id and l.draft_id=d.id) as has_lines
             from invoice_drafts d join organizations o on o.id=d.organization_id
             join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
+            left join lateral (select status,valid_from,valid_through from invoice_vat_attestations
+                where organization_id=d.organization_id order by id desc limit 1) vat on true
             where d.organization_id=? and d.id=?
             """,org,id);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        var errors = validate(rows.getFirst(), LocalDate.now(BUSINESS_ZONE));
-        return new Result(errors.isEmpty(),false,errors,List.of("VAT_STATUS_UNVERIFIED","LIVE_ISSUANCE_DISABLED"));
+        var data=rows.getFirst();
+        var errors=validate(data,LocalDate.now(BUSINESS_ZONE));
+        return new Result(errors.isEmpty(),false,errors,activationBlocks(data));
+    }
+
+    static List<String> activationBlocks(Map<String,Object> d) {
+        String status=value(d,"vat_status");
+        if(status.isEmpty()||"UNCONFIRMED".equals(status))return List.of("VAT_STATUS_UNVERIFIED","LIVE_ISSUANCE_DISABLED");
+        if(!"SI_SMALL_BUSINESS_EXEMPT".equals(status))return List.of("VAT_STATUS_UNSUPPORTED","LIVE_ISSUANCE_DISABLED");
+        var from=LocalDate.parse(value(d,"vat_from"));
+        var through=LocalDate.parse(value(d,"vat_through"));
+        var issued=LocalDate.parse(value(d,"invoice_date"));
+        String serviceText=value(d,"service_date");
+        if(serviceText.isEmpty()||!inside(issued,from,through)||!inside(LocalDate.parse(serviceText),from,through))
+            return List.of("VAT_STATUS_OUTSIDE_PERIOD","LIVE_ISSUANCE_DISABLED");
+        return List.of("LIVE_ISSUANCE_DISABLED");
+    }
+
+    private static boolean inside(LocalDate value,LocalDate from,LocalDate through) {
+        return !value.isBefore(from)&&!value.isAfter(through);
     }
 
     static List<String> validate(Map<String,Object> d,LocalDate today) {
