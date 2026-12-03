@@ -64,7 +64,7 @@ public class QuoteController {
         access.require(user,org,false);
         if(version<1||(!"sl".equals(locale)&&!"en".equals(locale)))throw bad();
         var rows=db.query("""
-            select q.version,(q.party_snapshot || jsonb_build_object('mode','QUOTE','quoteDate',q.quote_date,
+            select q.version,(document_pdf_snapshot(q.organization_id,q.party_snapshot) || jsonb_build_object('mode','QUOTE','quoteDate',q.quote_date,
                 'validThrough',q.valid_through,'total',q.total::text,'documentDiscount',q.document_discount::text,
                 'notes',q.notes,'lines',(select jsonb_agg(jsonb_build_object('description',l.description,'unit',l.unit,
                     'quantity',l.quantity::text,'price',l.price::text,'discount',l.discount::text,'amount',l.amount::text)

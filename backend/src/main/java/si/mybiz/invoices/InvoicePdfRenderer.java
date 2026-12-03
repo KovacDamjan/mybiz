@@ -6,6 +6,8 @@ import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Base64;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -88,7 +90,9 @@ class InvoicePdfRenderer {
             doc.getDocumentInformation().setTitle(number.isEmpty()?t.title():t.title()+" "+number);
             doc.getDocumentInformation().setCreator("MyBiz");
             doc.getDocumentCatalog().setLanguage(sl?"sl-SI":"en");
-            try(var layout=new Layout(doc,font,t,number,kind==Kind.QUOTE)) {
+            var encodedLogo=value(data,"logoPng");
+            var logo=encodedLogo.isEmpty()?null:PDImageXObject.createFromByteArray(doc,Base64.getMimeDecoder().decode(encodedLogo),"company-logo");
+            try(var layout=new Layout(doc,font,t,number,kind==Kind.QUOTE,logo)) {
                 if(kind==Kind.QUOTE) {
                     layout.quoteDocument(data,sl);
                 } else {
@@ -156,6 +160,7 @@ class InvoicePdfRenderer {
         private final Labels t;
         private final String number;
         private final boolean quote;
+        private final PDImageXObject logo;
         private static final float[] QUOTE_X={48,72,258,335,414,471};
         private static final float[] QUOTE_WIDTH={19,176,68,70,48,76};
         private final Map<Integer,String> glyphs=new java.util.HashMap<>();
@@ -163,8 +168,8 @@ class InvoicePdfRenderer {
         private float y;
         private int page;
 
-        Layout(PDDocument doc,PDType0Font font,Labels t,String number,boolean quote) throws IOException {
-            this.doc=doc;this.font=font;this.t=t;this.number=number;this.quote=quote;
+        Layout(PDDocument doc,PDType0Font font,Labels t,String number,boolean quote,PDImageXObject logo) throws IOException {
+            this.doc=doc;this.font=font;this.t=t;this.number=number;this.quote=quote;this.logo=logo;
             newPage();
         }
 
@@ -176,8 +181,11 @@ class InvoicePdfRenderer {
             page++;
             if(quote) {
                 rectangle(0,TOP-7,PDRectangle.A4.getWidth(),7,.10f,.26f,.19f);
-                rectangle(LEFT+WIDTH-100,TOP-102,100,60,.91f,.96f,.88f);
-                rectangle(LEFT+WIDTH-57,TOP-102,57,38,.78f,.91f,.70f);
+                if(page==1&&logo!=null)drawLogo();
+                else {
+                    rectangle(LEFT+WIDTH-100,TOP-102,100,60,.91f,.96f,.88f);
+                    rectangle(LEFT+WIDTH-57,TOP-102,57,38,.78f,.91f,.70f);
+                }
                 text("MYBIZ",11,LEFT,TOP-43,.15f,.35f,.25f);
                 text(t.title(),32,LEFT,TOP-86,.09f,.18f,.13f);
                 text(t.warning(),10,LEFT,TOP-104,.30f,.39f,.32f);
@@ -193,11 +201,21 @@ class InvoicePdfRenderer {
             stream.addRect(0,TOP-110,PDRectangle.A4.getWidth(),110);
             stream.fill();
             String header=number.isEmpty()?t.title():t.title()+" · "+number;
-            float headerSize=Math.min(22,WIDTH*1000/font.getStringWidth(header));
+            boolean hasLogo=page==1&&logo!=null;
+            float headerSize=Math.min(22,(WIDTH-(hasLogo?134:0))*1000/font.getStringWidth(header));
+            if(hasLogo)drawLogo();
             text(header,headerSize,LEFT,TOP-53,1,1,1);
             text(t.warning(),12,LEFT,TOP-79,.76f,.89f,.89f);
             text("MyBiz  |  "+t.page()+" "+page,10,LEFT,29,.28f,.38f,.46f);
             y=TOP-142;
+        }
+
+        private void drawLogo() throws IOException {
+            float x=LEFT+WIDTH-118, bottom=TOP-94;
+            rectangle(x,bottom,118,60,1,1,1);
+            float scale=Math.min(102f/logo.getWidth(),44f/logo.getHeight());
+            float width=logo.getWidth()*scale, height=logo.getHeight()*scale;
+            stream.drawImage(logo,x+(118-width)/2,bottom+(60-height)/2,width,height);
         }
 
         void quoteDocument(JsonNode data,boolean sl) throws IOException {

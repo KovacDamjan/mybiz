@@ -31,7 +31,7 @@ class BookedInvoicePdf {
         access.require(owner,org,true);
         if(!testMode.enabled())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         var booked=db.query("""
-            select issue_year,sequence_number,issued_on,vat_attestation_id,snapshot::text
+            select issue_year,sequence_number,issued_on,vat_attestation_id,document_pdf_snapshot(organization_id,snapshot)::text
             from official_invoices where organization_id=? and draft_id=?
             """,(rs,row)->new InvoicePdfRenderer.BookedData(rs.getInt(1),rs.getLong(2),
                 rs.getObject(3,LocalDate.class),rs.getLong(4),rs.getString(5)),org,draft);

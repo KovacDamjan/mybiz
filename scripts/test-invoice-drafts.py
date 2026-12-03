@@ -552,3 +552,6 @@ else:
     req(path + "/test-issuance/pdf", 404)
     req(api+"/invoice-delivery/TEST/"+draft_id,404)
     print("Test invoice endpoint is disabled")
+
+from branding_smoke import verify_branding
+verify_branding(req,http,base,api,other_org,quote,draft,cfg["testIssuance"])

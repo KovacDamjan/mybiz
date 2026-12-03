@@ -1,0 +1,9 @@
+.document-branding-card{max-width:680px;min-width:0}
+.document-branding-preview{
+ display:grid;place-items:center;min-height:110px;width:min(100%,290px);
+ padding:16px;border:1px solid #dfe7df;border-radius:12px;background:#fff;color:#40534a;
+ text-align:center;
+}
+.document-branding-preview img{display:block;width:auto;height:auto;max-width:100%;max-height:88px;object-fit:contain}
+.document-branding-card input[type=file]{min-width:0;max-width:100%}
+.document-branding-card .asset-actions{flex-wrap:wrap}

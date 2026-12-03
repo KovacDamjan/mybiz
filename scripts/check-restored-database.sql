@@ -74,3 +74,20 @@ SELECT 'invoice_delivery_events=' || count(*) || ':' ||
         ORDER BY organization_id,source_mode,invoice_id,revision), ''), 'UTF8')), 'hex')
     FROM invoice_delivery_events row_data;
 \endif
+
+SELECT to_regclass('document_logos') IS NOT NULL AS branding_schema \gset
+\if :branding_schema
+SELECT 'document_logos=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(organization_id::text || ':' || digest, E'\n'
+        ORDER BY organization_id,digest), ''), 'UTF8')), 'hex')
+    FROM document_logos
+    WHERE digest=encode(sha256(png),'hex');
+SELECT 'document_logo_references=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(id || ':' || digest, E'\n' ORDER BY id,digest), ''), 'UTF8')), 'hex')
+FROM (
+    SELECT 'CURRENT:' || id AS id,document_logo_digest AS digest FROM organizations
+    UNION ALL SELECT 'QUOTE:' || id,party_snapshot->>'logoDigest' FROM sales_quotes
+    UNION ALL SELECT 'TEST:' || draft_id,snapshot->>'logoDigest' FROM test_invoice_issuances
+    UNION ALL SELECT 'OFFICIAL:' || draft_id,snapshot->>'logoDigest' FROM official_invoices
+) refs WHERE digest IS NOT NULL;
+\endif

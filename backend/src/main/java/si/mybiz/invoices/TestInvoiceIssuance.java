@@ -38,7 +38,7 @@ class TestInvoiceIssuance {
         if (version!=expectedVersion) throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed");
         // Read live parties coherently in a single SQL statement while the draft is locked.
         var payload = db.queryForList("""
-            select jsonb_build_object(
+            select (jsonb_build_object(
                 'schemaVersion',1,'mode','TEST','currency','EUR','paymentMethod','BANK_TRANSFER',
                 'draftDate',d.invoice_date,'dueDate',d.due_date,'serviceDate',d.service_date,'notes',d.notes,
                 'documentDiscount',d.document_discount::text,'total',d.total::text,
@@ -49,7 +49,7 @@ class TestInvoiceIssuance {
                 'lines',(select jsonb_agg(jsonb_build_object('description',l.description,'unit',l.unit,
                     'quantity',l.quantity::text,'price',l.price::text,'discount',l.discount::text,'amount',l.amount::text)
                     order by l.position) from invoice_draft_lines l where l.organization_id=d.organization_id and l.draft_id=d.id)
-            )::text as snapshot,
+            ) || document_logo_reference(o.document_logo_digest))::text as snapshot,
             (select u.id from users u where u.username=? and u.enabled) as actor_id
             from invoice_drafts d join organizations o on o.id=d.organization_id
             join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
@@ -88,11 +88,12 @@ class TestInvoiceIssuance {
         return rows.isEmpty() ? Map.of() : rows.getFirst();
     }
 
-    String readSnapshot(UUID org, UUID id) {
+    String readSnapshot(UUID org, UUID id, boolean forPdf) {
         var rows = db.queryForList("""
-            select (snapshot || jsonb_build_object('number',test_number,'issuedOn',issued_on))::text
+            select ((case when ? then document_pdf_snapshot(organization_id,snapshot) else snapshot end)
+                || jsonb_build_object('number',test_number,'issuedOn',issued_on))::text
             from test_invoice_issuances where organization_id=? and draft_id=?
-            """,String.class,org,id);
+            """,String.class,forPdf,org,id);
         if (rows.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         return rows.getFirst();
     }

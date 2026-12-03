@@ -135,9 +135,17 @@ class BookedInvoicePdfTest {
                 """,org,priorService,today,ownerId);
             assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
                 ()->enabled.renderSample(owner,org,draft,true)).getStatusCode());
+            var beforeBranding=db.queryForObject("""
+                select official_invoice_review_fingerprint(?,?,1,build_official_invoice_snapshot(?,?,1,?))
+                """,String.class,org,draft,org,draft,today);
+            var logo=fixtureLogo();
+            var digest=db.queryForObject("select encode(sha256(?),'hex')",String.class,logo);
+            db.update("insert into document_logos(organization_id,digest,png) values(?,?,?)",org,digest,logo);
+            db.update("update organizations set document_logo_digest=? where id=?",digest,org);
             var review=db.queryForObject("""
                 select official_invoice_review_fingerprint(?,?,1,build_official_invoice_snapshot(?,?,1,?))
                 """,String.class,org,draft,org,draft,today);
+            assertNotEquals(beforeBranding,review);
             var number=db.queryForObject("select sequence_number from book_official_invoice(?,?,1,?,?)",
                 Long.class,org,draft,ownerId,review);
             assertEquals(1L,number);
@@ -273,13 +281,15 @@ class BookedInvoicePdfTest {
             try {
                 var before=enabled.renderSample(owner,org,draft,true);
                 db.update("update business_partners set name='Novo ime kupca',address='Novi naslov' where id=?",buyer);
-                db.update("update organizations set legal_name='Novo ime izdajatelja' where id=?",org);
+                db.update("update organizations set legal_name='Novo ime izdajatelja',document_logo_digest=null where id=?",org);
                 var after=enabled.renderSample(owner,org,draft,true);
                 assertEquals(credited,credits.get(owner,org,creditId));
                 assertEquals(1L,db.queryForObject("select last_number from official_invoice_sequences where organization_id=?",Long.class,org));
                 assertEquals("SAMPLE-"+today.getYear()+"-1-sl.pdf",after.filename());
                 var content=text(after);
                 assertEquals(text(before),content);
+                assertEquals(0x176a48,logoPixel(before));
+                assertEquals(logoPixel(before),logoPixel(after));
                 assertTrue(content.contains("Zaklenjeni kupec Šumnik"));
                 assertTrue(content.contains("Zaklenjeni izdajatelj"));
                 assertTrue(content.contains("Zaklenjena storitev"));
@@ -301,6 +311,28 @@ class BookedInvoicePdfTest {
             "10.00","Synthetic reconciled invoices",null,"","0","0","0","Synthetic confirmed inputs",java.util.List.of(item),
             new si.mybiz.tax.AnnualDisclosure.Input(si.mybiz.tax.AnnualDisclosure.Choice.NONE,"Synthetic disclosure review",java.util.List.of()));
         return controller.save(owner,org,year,UUID.randomUUID(),new AnnualTaxReviewController.Save(0,reviewed,input)).getBody();
+    }
+
+    private static byte[] fixtureLogo() {
+        var image=new java.awt.image.BufferedImage(48,16,java.awt.image.BufferedImage.TYPE_INT_RGB);
+        var graphics=image.createGraphics();
+        try {
+            graphics.setColor(new java.awt.Color(0x176a48));
+            graphics.fillRect(0,0,48,16);
+        } finally { graphics.dispose(); }
+        var bytes=new java.io.ByteArrayOutputStream();
+        try { assertTrue(javax.imageio.ImageIO.write(image,"png",bytes)); }
+        catch(IOException e) { throw new java.io.UncheckedIOException(e); }
+        return bytes.toByteArray();
+    }
+
+    private static int logoPixel(InvoicePdfRenderer.Document result) throws IOException {
+        try(var pdf=Loader.loadPDF(result.bytes())) {
+            var resources=pdf.getPage(0).getResources();
+            var image=(org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject)
+                resources.getXObject(resources.getXObjectNames().iterator().next());
+            return image.getImage().getRGB(4,4)&0xffffff;
+        }
     }
 
     private static String text(InvoicePdfRenderer.Document result) throws IOException {

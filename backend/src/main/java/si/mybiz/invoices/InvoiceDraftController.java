@@ -117,7 +117,7 @@ public class InvoiceDraftController {
     @GetMapping(value="/{id}/test-issuance", produces="application/json")
     public String testSnapshot(Principal user, @PathVariable UUID org, @PathVariable UUID id) {
         access.require(user,org,false);
-        return issuance.readSnapshot(org,id);
+        return issuance.readSnapshot(org,id,false);
     }
 
     @GetMapping(value="/{id}/test-issuance/pdf", produces=MediaType.APPLICATION_PDF_VALUE)
@@ -125,7 +125,7 @@ public class InvoiceDraftController {
                                           @RequestParam(defaultValue="sl") String locale) throws IOException {
         access.require(user,org,false);
         if (!"sl".equals(locale) && !"en".equals(locale)) throw bad();
-        var result=pdf.render(issuance.readSnapshot(org,id), "sl".equals(locale));
+        var result=pdf.render(issuance.readSnapshot(org,id,true), "sl".equals(locale));
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore())
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(result.filename()).build().toString())
             .body(result.bytes());

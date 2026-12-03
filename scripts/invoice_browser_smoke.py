@@ -98,6 +98,28 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             type_text("#username", username)
             type_text("#password", password)
             click(".login-form button")
+            click("nav a[href='#document-branding']")
+            eventually(lambda: js("return document.querySelector('#document-logo-file')?.disabled===false;"))
+            from branding_smoke import png
+            with tempfile.TemporaryDirectory() as images:
+                logo=Path(images)/"synthetic-logo.png"
+                logo.write_bytes(png())
+                type_text("#document-logo-file",str(logo))
+                click("#document-branding button[type=submit]")
+                eventually(lambda: js("return document.querySelector('#document-branding img')?.naturalWidth===48;"))
+                call("POST", root + "/goog/cdp/execute", {"cmd":"Emulation.setDeviceMetricsOverride", "params":{
+                    "width":390, "height":844, "deviceScaleFactor":2, "mobile":True,
+                }})
+                eventually(lambda: js("""const card=document.querySelector('.document-branding-card');
+                    return card.scrollWidth<=card.clientWidth+1;"""))
+                js("const l=document.getElementById('locale');l.value='en';l.dispatchEvent(new Event('change',{bubbles:true}));")
+                eventually(lambda: js("return document.querySelector('#document-branding h1').textContent==='Document appearance';"))
+                click("#document-branding button.secondary-button")
+                eventually(lambda: js("return document.querySelector('.document-branding-preview').textContent==='No logo is set.';"))
+                js("const l=document.getElementById('locale');l.value='sl';l.dispatchEvent(new Event('change',{bubbles:true}));")
+                eventually(lambda: js("return document.querySelector('#document-branding h1').textContent==='Videz dokumentov';"))
+                call("POST", root + "/goog/cdp/execute", {"cmd":"Emulation.clearDeviceMetricsOverride", "params":{}})
+            print("Browser branding passed: file upload, preview, removal and bilingual 390px layout")
             click("nav a[href='#invoice-drafts']")
             eventually(lambda: js("return document.querySelector('#invoice-drafts').closest('[hidden]')===null;"))
             click(f"#invoice-drafts button[data-document-id='{draft_id}']")
