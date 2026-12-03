@@ -29,6 +29,10 @@ class TestInvoiceIssuance {
     public Map<String,Object> issue(UUID org, UUID id, long expectedVersion, Principal actor) {
         if (!enabled) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         long version = lockDraft(org, id);
+        if(Boolean.TRUE.equals(db.queryForObject("""
+            select exists(select 1 from official_invoices where organization_id=? and draft_id=?)
+            """,Boolean.class,org,id)))throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft already issued");
+
         var previous = summary(org,id);
         if (!previous.isEmpty()) return previous;
         if (version!=expectedVersion) throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed");

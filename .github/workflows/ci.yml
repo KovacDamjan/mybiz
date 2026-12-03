@@ -41,6 +41,12 @@ jobs:
             exit 1
           fi
           grep -F 'Invoice compliance history and official records are append-only' /tmp/mybiz-vat-audit
+      - name: Verify the internal official booking transaction
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: |
+          docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -At < scripts/test-official-invoice-booking.sql | tee /tmp/mybiz-booking-check
+          grep -Fx t /tmp/mybiz-booking-check
       - name: Logs
         if: failure()
         run: docker compose logs
