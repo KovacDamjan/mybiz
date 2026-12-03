@@ -75,7 +75,7 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
    <p role="alert">{t.error}</p><button className="secondary-button" type="button" onClick={()=>retry(x=>x+1)}>{t.retry}</button>
   </div>:visible&&<>
    <div className="report-metrics">{types.map((k,i)=><div className={'paper-card report-metric report-value-'+i} key={k}>
-    <h2>{t[k]}</h2><strong data-total={k}>{formatMoney(visible.totals[k],locale)}</strong><p>{t[k+'Detail']}</p>
+    <h2>{t[k]}</h2><strong data-total={k}>{formatMoney(visible.totals[k],locale)}</strong><p>{t[`${k}Detail`]}</p>
    </div>)}</div>
    {types.every(k=>cents(visible.totals[k])===0n)&&<p className="report-empty" role="status">{t.empty}</p>}
    <div className="paper-card report-months">
