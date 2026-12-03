@@ -96,6 +96,12 @@ jobs:
           docker compose up -d --force-recreate backend frontend
           curl --fail --retry 30 --retry-all-errors --retry-delay 3 http://127.0.0.1:8088/health
           python3 scripts/test-recurring-scheduler.py
+      - name: Verify password throttling and session recovery
+        if: matrix.test_issuance == 'true'
+        env:
+          MYBIZ_OWNER_USERNAME: ci-owner
+          MYBIZ_OWNER_PASSWORD: ci-ephemeral-owner-only
+        run: python3 scripts/test-login-throttle.py
       - name: Verify the owner second factor
         if: matrix.test_issuance == 'true'
         env:

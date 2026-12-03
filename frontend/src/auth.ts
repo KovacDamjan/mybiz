@@ -14,6 +14,7 @@ export async function authenticate(username:string,password:string,secondFactor=
  const t=await csrf();
  const r=await fetch('/api/v1/auth/login',{method:'POST',headers:{[t.headerName]:t.token,'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({username,password,secondFactor})});
  if(r.status===428)throw Error('second-factor-required');
+ if(r.status===429)throw Error('login-limited');
  if(!r.ok)throw Error('login');
  const user=await identity();if(!user)throw Error('identity');return user;
 }

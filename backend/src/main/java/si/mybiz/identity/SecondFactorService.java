@@ -17,7 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class SecondFactorService {
-    enum Outcome { SUCCESS,SECOND_FACTOR_REQUIRED,DENIED }
+    enum Outcome { SUCCESS,SECOND_FACTOR_REQUIRED,FACTOR_DENIED,DENIED }
     record SignIn(Outcome outcome,long revision) {}
     record Status(boolean configured,boolean enabled,int recoveryRemaining,boolean canManage) {}
     record Enrollment(UUID id,String secret) {}
@@ -47,7 +47,7 @@ class SecondFactorService {
         Factor factor=factor(locked.id());
         if(factor==null)return new SignIn(Outcome.SUCCESS,locked.revision());
         if(second==null||second.isBlank())return new SignIn(Outcome.SECOND_FACTOR_REQUIRED,locked.revision());
-        if(!verifyAndConsume(locked.id(),factor,second))return denied();
+        if(!verifyAndConsume(locked.id(),factor,second))return new SignIn(Outcome.FACTOR_DENIED,locked.revision());
         return new SignIn(Outcome.SUCCESS,locked.revision());
     }
 

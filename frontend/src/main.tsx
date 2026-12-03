@@ -17,8 +17,8 @@ import {Brand,Icon} from './icons';
 import './style.css';
 
 const nav={
- sl:{overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',finance:'Finance',expenses:'Stroški',assets:'Osnovna sredstva',reports:'Letni pregled','tax-review':'FURS','tax-calendar':'Koledar',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Prodaja na enem mestu',intro:'Od prve ponudbe do osnutka računa. Izberi, s čim želiš nadaljevati.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino','account-security':'Varnost',secondFactor:'Koda iz aplikacije ali obnovitvena koda',secondHelp:'Vnesi svežo kodo ali eno od obnovitvenih kod.'},
- en:{overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',contracts:'Contracts',finance:'Finance',expenses:'Expenses',assets:'Fixed assets',reports:'Annual overview','tax-review':'Tax review','tax-calendar':'Calendar',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Sales in one place',intro:'From the first quote to an invoice draft. Choose where to pick up.',sales:'Sales',directory:'Business',skip:'Skip to content','account-security':'Security',secondFactor:'Authenticator or recovery code',secondHelp:'Enter a fresh code or one of your recovery codes.'}
+ sl:{overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',finance:'Finance',expenses:'Stroški',assets:'Osnovna sredstva',reports:'Letni pregled','tax-review':'FURS','tax-calendar':'Koledar',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Prodaja na enem mestu',intro:'Od prve ponudbe do osnutka računa. Izberi, s čim želiš nadaljevati.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino','account-security':'Varnost',secondFactor:'Koda iz aplikacije ali obnovitvena koda',secondHelp:'Vnesi svežo kodo ali eno od obnovitvenih kod.',loginLimited:'Preveč poskusov prijave. Počakaj pol minute in poskusi znova.'},
+ en:{overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',contracts:'Contracts',finance:'Finance',expenses:'Expenses',assets:'Fixed assets',reports:'Annual overview','tax-review':'Tax review','tax-calendar':'Calendar',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Sales in one place',intro:'From the first quote to an invoice draft. Choose where to pick up.',sales:'Sales',directory:'Business',skip:'Skip to content','account-security':'Security',secondFactor:'Authenticator or recovery code',secondHelp:'Enter a fresh code or one of your recovery codes.',loginLimited:'Too many sign-in attempts. Wait half a minute and try again.'}
 };
 const routes=['overview','quotes','invoice-drafts','credits','contracts','finance','expenses','assets','reports','tax-review','tax-calendar','partners','catalog','account-security'] as const;
 type Route=typeof routes[number];
@@ -35,7 +35,7 @@ function App(){
  const [route,setRoute]=useState<Route>(readRoute);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const [username,setUsername]=useState(''),[password,setPassword]=useState('');
- const [secondNeeded,setSecondNeeded]=useState(false),[secondFactor,setSecondFactor]=useState('');
+ const [secondNeeded,setSecondNeeded]=useState(false),[secondFactor,setSecondFactor]=useState(''),[limited,setLimited]=useState(false);
  const secondRef=useRef<HTMLInputElement>(null);
  const t=messages[locale],n=nav[locale];
  const org=user?.organizations.find(o=>o.id===selectedOrg)??user?.organizations[0];
@@ -50,14 +50,15 @@ function App(){
  },[]);
  useEffect(()=>{let active=true;identity().then(v=>{if(active)setUser(v)}).catch(()=>{if(active)setError(true)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
  async function signIn(e:FormEvent){
-  e.preventDefault();setBusy(true);setError(false);
+  e.preventDefault();setBusy(true);setError(false);setLimited(false);
   try{setUser(await authenticate(username,password,secondFactor));setPassword('');setSecondNeeded(false)}
   catch(e){
    if((e as Error).message==='second-factor-required'){setSecondNeeded(true);requestAnimationFrame(()=>secondRef.current?.focus())}
+   else if((e as Error).message==='login-limited'){setLimited(true);setPassword('');setSecondNeeded(false)}
    else{setError(true);if(!secondNeeded)setPassword('')}
   }finally{setSecondFactor('');setBusy(false)}
  }
- function reauthenticate(){setUser(null);setPassword('');setSecondNeeded(false);setError(false)}
+ function reauthenticate(){setUser(null);setPassword('');setSecondNeeded(false);setError(false);setLimited(false)}
  async function signOut(){setBusy(true);setError(false);try{await logout();setUser(null)}catch{setError(true)}finally{setBusy(false)}}
  const language=<select id="locale" aria-label={t.language} value={locale} onChange={e=>setLocale(e.target.value==='en'?'en':'sl')}><option value="sl">Slovenščina</option><option value="en">English</option></select>;
  return <div className={user?'layout':'auth-shell'}>
@@ -71,6 +72,7 @@ function App(){
   <main id="main-content" className={user?'main-shell':'auth-main'} tabIndex={-1}>
    {user?<header className="workspace-top"><div className="breadcrumbs"><span>{route==='quotes'||route==='invoice-drafts'||route==='credits'||route==='contracts'?n.sales:n.directory}</span><span aria-hidden="true">/</span><strong>{n[route]}</strong></div><div className="workspace-tools">{language}<span className="avatar" title={user.username} aria-label={user.username}>{user.username.slice(0,2).toUpperCase()}</span></div></header>:<header className="auth-top"><Brand/>{language}</header>}
    {error&&<p className="feedback error" role="alert">{t.authError}</p>}
+   {limited&&!user&&<p className="feedback error" role="alert">{n.loginLimited}</p>}
    {loading?<p className="loading" role="status">{t.checking}</p>:user?<div className="workspace-body">
     <div hidden={route!=='overview'}>
      <div className="welcome-panel"><span className="eyebrow">{n.overview}</span><h1>{n.welcome}</h1><p>{n.intro}</p></div>

@@ -40,3 +40,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - A PostgreSQL 17 backup and isolated restore rehearsal now compares schema, key business records and attachment checksums; corrupted bundles are rejected. The single-stack Synology/Portainer and manual recovery runbooks are prepared. Real NAS recovery and rollout are not yet approved or tested.
 
 - Owner two-step sign-in supports standard TOTP, encrypted enrollment, one-time recovery codes, a limited attempt window and whole-account session revocation. Keep the setup key separately from database backups; the NAS remains untouched.
+
+- Sign-in limits now cover the first factor as well as TOTP, with finite process-local state, fixed cooldown and recovery. HTTPS secure-cookie handling was exercised with a local synthetic TLS endpoint; production DSM proxy verification remains a post-install owner check.

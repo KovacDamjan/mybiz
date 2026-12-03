@@ -43,18 +43,28 @@ public class SecurityConfiguration {
         SecondFactorRequired(){super("A second factor is required");}
     }
 
-    @Bean SecurityFilterChain security(HttpSecurity http,SecondFactorService second,JdbcTemplate db) throws Exception {
+    private static final class LoginTemporarilyLimited extends AuthenticationException {
+        LoginTemporarilyLimited(){super("Sign-in temporarily limited");}
+    }
+
+    @Bean SecurityFilterChain security(HttpSecurity http,SecondFactorService second,JdbcTemplate db,LoginThrottle throttle) throws Exception {
         var csrf=new HttpSessionCsrfTokenRepository();
         var context=new HttpSessionSecurityContextRepository();
         var provider=new AuthenticationProvider(){
             @Override public boolean supports(Class<?> cls){return UsernamePasswordAuthenticationToken.class.equals(cls);}
             @Override public Authentication authenticate(Authentication auth){
                 String code=auth.getDetails() instanceof SecondFactorDetail detail?detail.code():null;
-                var result=second.verifyLogin(auth.getName(),(String)auth.getCredentials(),code);
-                if(result.outcome()==SecondFactorService.Outcome.SECOND_FACTOR_REQUIRED)throw new SecondFactorRequired();
-                if(result.outcome()!=SecondFactorService.Outcome.SUCCESS)throw new BadCredentialsException("Bad credentials");
-                return UsernamePasswordAuthenticationToken.authenticated(new SessionUser(auth.getName(),result.revision()),
-                    null,AuthorityUtils.createAuthorityList("ROLE_USER"));
+                String name=auth.getName(),password=(String)auth.getCredentials();
+                if(!name.matches("[a-zA-Z0-9._@-]{3,100}"))throw new BadCredentialsException("Bad credentials");
+                try(var attempt=throttle.acquire(name)){
+                    if(attempt==null)throw new LoginTemporarilyLimited();
+                    var result=second.verifyLogin(name,password,code);
+                    attempt.recordPasswordResult(result.outcome()!=SecondFactorService.Outcome.DENIED);
+                    if(result.outcome()==SecondFactorService.Outcome.SECOND_FACTOR_REQUIRED)throw new SecondFactorRequired();
+                    if(result.outcome()!=SecondFactorService.Outcome.SUCCESS)throw new BadCredentialsException("Bad credentials");
+                    return UsernamePasswordAuthenticationToken.authenticated(new SessionUser(name,result.revision()),
+                        null,AuthorityUtils.createAuthorityList("ROLE_USER"));
+                }
             }
         };
         var manager=new ProviderManager(provider);
@@ -65,7 +75,12 @@ public class SecurityConfiguration {
         login.setSessionAuthenticationStrategy(new CompositeSessionAuthenticationStrategy(List.of(
             new ChangeSessionIdAuthenticationStrategy(),new CsrfAuthenticationStrategy(csrf))));
         login.setAuthenticationSuccessHandler((req,res,auth)->res.setStatus(204));
-        login.setAuthenticationFailureHandler((req,res,ex)->res.setStatus(ex instanceof SecondFactorRequired?428:401));
+        login.setAuthenticationFailureHandler((req,res,ex)->{
+            if(ex instanceof LoginTemporarilyLimited){
+                res.setIntHeader("Retry-After",LoginThrottle.retryAfterSeconds());
+                res.setStatus(429);
+            }else res.setStatus(ex instanceof SecondFactorRequired?428:401);
+        });
         return http.authenticationManager(manager)
             .securityContext(c->c.securityContextRepository(context))
             .authorizeHttpRequests(a->a.requestMatchers("/actuator/health","/api/v1/status","/api/v1/auth/csrf").permitAll().anyRequest().authenticated())
