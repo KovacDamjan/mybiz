@@ -44,17 +44,22 @@ services:
     pull_policy: never
     restart: unless-stopped
     depends_on: [backend]
-    ports:
-      - "127.0.0.1:${MYBIZ_PORT:-8088}:8080"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
       start_period: 60s
       interval: 20s
       timeout: 5s
       retries: 5
-    networks: [web]
+    networks:
+      web:
+        ipv4_address: ${MYBIZ_FRONTEND_IP:-172.30.252.2}
 networks:
   web:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${MYBIZ_WEB_SUBNET:-172.30.252.0/28}
+          ip_range: ${MYBIZ_WEB_DYNAMIC_RANGE:-172.30.252.8/29}
   private:
     internal: true
 volumes:

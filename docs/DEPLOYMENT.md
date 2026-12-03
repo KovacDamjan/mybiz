@@ -11,8 +11,8 @@ Target: one MyBiz stack, one persistent PostgreSQL database and one owner on the
 
 ## Host configuration for the approved installation
 
-- Use the persistent named PostgreSQL volume backed by the NAS data volume. All application attachments are in PostgreSQL; there is no separate application document volume in the current build. Store backup bundles and their off-device copy separately. The backend and DB ports are not published; the frontend binds only to host loopback.
-- Configure a same-origin HTTPS [DSM reverse proxy](https://kb.synology.com/en-me/DSM/help/DSM/AdminCenter/system_login_portal_advanced), destination **HTTP, 127.0.0.1, the selected MyBiz port**, which defaults to 8088. Use a trusted certificate and restrict access to the intended private LAN or private remote network; do not open router ports automatically. Verify the configured proxy accepts the application's allowed 8 MiB attachments. Use the HTTPS URL for login and verify the actual network scope.
+- Use the persistent named PostgreSQL volume backed by the NAS data volume. All application attachments are in PostgreSQL; there is no separate application document volume in the current build. Store backup bundles and their off-device copy separately. With the packaged Portainer stack no service ports are published; DSM reaches the frontend on an internal Docker bridge.
+- Configure a same-origin HTTPS [DSM reverse proxy](https://kb.synology.com/en-me/DSM/help/DSM/AdminCenter/system_login_portal_advanced), destination **HTTP 172.30.252.2:8080** for the [packaged configuration](PORTAINER_PACKAGE.md#namestitev-na-nas-po-predaji-končne-izdaje), or the explicitly selected non-overlapping internal ingress IP. Use a trusted certificate and restrict access to the intended private LAN or private remote network; do not open router ports automatically. Verify the configured proxy accepts the application's allowed 8 MiB attachments. Use the HTTPS URL for login and verify the actual network scope.
 - Before importing real records, check login/logout, secure cookies, backups, sample attachment round-trip, health status, and access after an approved restart. Record the volume name and where backup copies are kept. Send the owner the tested private URL and a short operating checklist.
 
 Use the documented [backup and recovery runbook](BACKUP_RESTORE.md) before an upgrade. No live restore, deletion, port opening or deployment is part of development verification.
@@ -21,7 +21,7 @@ Use the documented [backup and recovery runbook](BACKUP_RESTORE.md) before an up
 
 CI uporabi točno preizkušene slike za paket [Portainer](PORTAINER_PACKAGE.md).
 Sestavi en stack z lokalnimi slikami, zunanjim trajnim volumnom in spletnim
-vhodom le na loopback. Za trajnost podatkov v ločenem CI preizkusu odstrani
+vhodom prek notranjega Dockerjevega omrežja, brez objavljenih vrat. Za trajnost podatkov v ločenem CI preizkusu odstrani
 in ponovno ustvari celoten stack brez začetnih prijavnih skrivnosti, nato
 preveri prijavo prek zaupanja vrednega HTTPS, osnutek in izolirano obnovo.
 Paket CI je označen izključno za preizkus; končna predaja zahteva vse

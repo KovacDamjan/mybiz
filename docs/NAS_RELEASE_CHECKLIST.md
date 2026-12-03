@@ -12,7 +12,7 @@ okolja na Synologyju.
 | Plačilni podatki in dostava | Usklajeni prejemnik, referenca in znesek na PDF-ju ter uspešno odčitavanje UPN z zaslona in izpisa z vzorčnimi podatki. Ločeno odobriti morebitni poštni račun in preizkus dejanske dostave; lokalni test ne pošilja zunaj. |
 | Letni DDD-DDD | Obrazec za potrjeno davčno obdobje, neodvisno preverjen izračun, priloge in usklajen vir prihodkov. Za XML: uporabiti shemo za zadevno obdobje in dokazati uvoz sintetičnega vzorca v uradnem testnem okolju, brez dejanske oddaje. |
 | Namestitveni paket | Določena različica in nespremenljivi identifikatorji slik za Synology, ena definicija Compose, zasebne skrivnosti, svež preizkus varnostne kopije in neodvisne obnove. Ponoviti osnovne preizkuse dostopnosti in uporabnosti pred izdajo. |
-| Potrditev po namestitvi | Lastnik po [vodniku](DEPLOYMENT.md) preveri zasebni HTTPS, prijavo in TOTP, trajnost podatkov po ponovnem zagonu, kopijo zunaj NAS-a in postopek za vrnitev na prejšnjo različico. Šele nato začne uporabljati prave podatke. |
+| Potrditev po namestitvi | Lastnik po [vodniku](DEPLOYMENT.md) preveri [omejitev neposrednega HTTP dostopa](PORTAINER_PACKAGE.md#namestitev-na-nas-po-predaji-končne-izdaje), zasebni HTTPS, prijavo in TOTP, trajnost podatkov po ponovnem zagonu, kopijo zunaj NAS-a in postopek za vrnitev na prejšnjo različico. Šele nato začne uporabljati prave podatke. |
 
 [Seznam zahtev in dokazil](ACCEPTANCE.md) ostaja merilo za celotno izdajo;
 ta tabela opredeljuje zaporedje zaključnih preverjanj in ne oži obsega.

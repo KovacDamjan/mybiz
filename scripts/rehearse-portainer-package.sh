@@ -17,7 +17,8 @@ proj=mybiz-portainer-$suffix
 scratch=$(mktemp -d)
 tls=
 made_volume=
-export MYBIZ_DB_VOLUME="$proj-data" MYBIZ_PORT=18888
+export MYBIZ_DB_VOLUME="$proj-data"
+export MYBIZ_FRONTEND_IP=172.30.252.2 MYBIZ_WEB_SUBNET=172.30.252.0/28 MYBIZ_WEB_DYNAMIC_RANGE=172.30.252.8/29
 export DB_PASSWORD="$(openssl rand -hex 24)" MYBIZ_TOTP_KEY="$(openssl rand -base64 32)"
 owner=portainer-ci-owner
 password="$(openssl rand -hex 24)"
@@ -51,11 +52,11 @@ import json,sys
 x=json.load(sys.stdin)
 assert set(x["services"])=={"db","backend","frontend"}
 assert x["volumes"]["data"]["external"]
-assert x["networks"]["private"]["internal"]
+assert x["networks"]["private"]["internal"] and x["networks"]["web"]["internal"]
 for key,service in x["services"].items():
  assert service["pull_policy"]=="never" and service["restart"]=="unless-stopped" and not service.get("build")
- assert (key=="frontend")==bool(service.get("ports"))
-assert x["services"]["frontend"]["ports"][0]["host_ip"]=="127.0.0.1"
+ assert not service.get("ports") and not service.get("network_mode")
+assert x["services"]["frontend"]["networks"]["web"]["ipv4_address"]=="172.30.252.2"
 assert x["services"]["backend"]["environment"]["MYBIZ_SECURE_COOKIE"]=="true"
 assert x["services"]["backend"]["environment"]["MYBIZ_TEST_ISSUANCE"]=="false"
 assert x["services"]["backend"]["environment"]["MYBIZ_RECURRING_DRAFTS"]=="false"
@@ -82,7 +83,7 @@ http {
     ssl_certificate /tmp/mybiz-cert.pem;
     ssl_certificate_key /tmp/mybiz-key.pem;
     location / {
-      proxy_pass http://127.0.0.1:18888;
+      proxy_pass http://172.30.252.2:8080;
       proxy_set_header Host $http_host;
       proxy_set_header X-Forwarded-Proto https;
     }
@@ -96,6 +97,10 @@ wait_health() {
 }
 compose up -d --no-build --pull never
 wait_health
+# The CI TLS proxy is on the Docker host. A container outside both
+# internal networks must not be able to reach the frontend directly.
+docker run --pull=never --rm --network bridge --entrypoint sh "mybiz-nas-frontend:$rev" \
+    -ec 'command -v wget >/dev/null; if wget -T 3 -t 1 -q -O /dev/null http://172.30.252.2:8080/health; then exit 1; fi'
 export MYBIZ_REHEARSAL_OWNER="$owner" MYBIZ_REHEARSAL_PASSWORD="$password"
 python3 "$script/test-portainer-boot.py" create "$scratch/probe.json"
 compose stop

@@ -14,8 +14,9 @@ da ga bo lastnik uporabil po potrditvi končne izdaje. [Pogoji za izdajo](https:
   `IMAGE_IDS` in `SHA256SUMS` omogočata preverjanje naloženih slik, konfiguracije
   in drugih datotek. Stack slik ne prenaša in jih ne prevaja na NAS-u.
 - `portainer.compose.yml` določa en stack s tremi vsebniki in eno zunanjo
-  trajno podatkovno zbirko. Baza in backend nimata objavljenih vrat. Spletni
-  vhod je vezan le na lokalni naslov NAS-a za prehod prek DSM HTTPS.
+  trajno podatkovno zbirko. Noben vsebnik nima objavljenih vrat. Spletni
+  vhod je na notranjem Dockerjevem omrežju, dosegljiv z gostitelja za
+  prehod prek DSM HTTPS.
 - V paketu ni gesel, ključev, poslovnih podatkov ali varnostne kopije.
 
 ## Namestitev na NAS po predaji končne izdaje
@@ -39,11 +40,22 @@ da ga bo lastnik uporabil po potrditvi končne izdaje. [Pogoji za izdajo](https:
    prijavi in potrditvi lastnika odstrani tri začetne spremenljivke, ne
    pa gesla baze ali ključa TOTP, in ponovno ustvari vsebnike brez brisanja
    volumna. Ne uporabi samodejnega osveževanja slik.
-5. V DSM nastavi zasebni HTTPS reverse proxy na **HTTP 127.0.0.1:8088**
-   (ali izbrani `MYBIZ_PORT`) in zaupanja vreden certifikat. Ne odpiraj
-   vrat na usmerjevalniku. Pred uporabo preveri prijavo prek HTTPS, TOTP
-   in obnovitvene kode, izvoz kopije ter trajnost podatkov po ponovnem zagonu.
-   [Nastavitev reverse proxyja v DSM](https://kb.synology.com/en-me/DSM/help/DSM/AdminCenter/system_login_portal_advanced)
+5. Pred zagonom preveri, da notranja mreža `172.30.252.0/28` ni v uporabi
+   v nobeni obstoječi Docker, LAN ali VPN poti. Če se prekriva, izberi drug
+   prost subnet in v stacku skupaj nastavi `MYBIZ_WEB_SUBNET`,
+   `MYBIZ_WEB_DYNAMIC_RANGE` ter `MYBIZ_FRONTEND_IP`. Fiksni naslov frontenda
+   mora biti znotraj te mreže, a zunaj dinamičnega razpona.
+6. V DSM nastavi zasebni HTTPS reverse proxy na **HTTP 172.30.252.2:8080**
+   (oziroma izbrani `MYBIZ_FRONTEND_IP`) in zaupanja vreden certifikat.
+   Notranji most omogoča dostop z gostitelja brez objave vrat; s tem se
+   izognemo tudi omejitvi z vezavo objavljenih vrat na localhost pri
+   starejšem Dockerju. Ne odpiraj vrat na usmerjevalniku. Pred uporabo
+   preveri, da drugi LAN odjemalec ne more neposredno na notranji HTTP
+   in da pride do MyBiza le prek namenskega zasebnega HTTPS. Preveri še
+   TOTP in obnovitvene kode, izvoz kopije in trajnost podatkov po ponovnem
+   zagonu. Ta preizkus na Synologyju ni bil opravljen v CI.
+   [Notranja omrežja Docker](https://docs.docker.com/reference/cli/docker/network/create/#network-internal-mode---internal)
+   · [DSM reverse proxy](https://kb.synology.com/en-me/DSM/help/DSM/AdminCenter/system_login_portal_advanced)
 
 ## Kopije in vrnitev na prejšnjo različico
 
