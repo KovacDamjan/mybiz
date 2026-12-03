@@ -37,7 +37,7 @@ class UpnQrTest {
              "currency":"EUR","paymentMethod":"BANK_TRANSFER","issuedOn":"2026-12-03","serviceDate":"2026-12-02",
              "dueDate":"2026-12-13","total":"120.05","documentDiscount":"0.00",
              "lines":[{"description":"Storitev","quantity":"1","unit":"ura","price":"120.05","amount":"120.05","discount":"0.00"}],
-             "seller":{"iban":"si83 0000 0000 0000 097","name":"Črt Žagar s.p.","address":"Šolska 1","postalCode":"3320","city":"Velenje"},
+             "seller":{"iban":"si83 0000 0000 0000 097","name":"Črt Žagar s.p.","address":"Šolska 1","postalCode":"3320","city":"Velenje","taxNumber":"12345678"},
              "buyer":{"country":"SI","name":"Šola Čriček","address":"Ob Žagi 2","postalCode":"3000","city":"Celje"},
              "upn":{"reference":"SI002026-42","purposeCode":"SCVE","purpose":"Plačilo storitve 2026-42"}}
             """);

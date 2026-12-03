@@ -37,8 +37,10 @@ class BookedInvoicePdfTest {
         result.put("currency","EUR");result.put("paymentMethod","BANK_TRANSFER");
         result.put("vatStatus","SI_SMALL_BUSINESS_EXEMPT");result.put("issuedOn",issue.toString());
         result.put("serviceDate","2026-12-01");result.put("dueDate","2026-12-13");
-        result.put("buyer",Map.of("name","Vzorčni kupec Šumnik","country","SI"));
-        result.put("seller",Map.of("name","Vzorec ČŽŠ d.o.o.","iban","SI56191000000123438"));
+        result.put("buyer",Map.of("name","Vzorčni kupec Šumnik","country","SI",
+            "address","Vzorčna ulica 2","postalCode","1000","city","Ljubljana"));
+        result.put("seller",Map.of("name","Vzorec ČŽŠ d.o.o.","iban","si56 1910 0000 0123 438",
+            "address","Vzorčna ulica 1","postalCode","1000","city","Ljubljana","taxNumber","12345678"));
         result.put("documentDiscount","0.00");result.put("total",count+"0.00");result.put("lines",lines);
         return result;
     }
@@ -73,6 +75,12 @@ class BookedInvoicePdfTest {
         assertTrue(content.contains("Vzorčni kupec Šumnik"));
         assertTrue(content.contains("SI56191000000123438"));
         assertTrue(content.contains("Amount due: 10.00 EUR"));
+        assertTrue(content.contains("Subtotal: 10.00 EUR"));
+        assertTrue(content.contains("Article 94"));
+        assertTrue(content.contains("Vzorčna ulica 1")&&content.contains("Vzorčna ulica 2"));
+        assertTrue(content.contains("Tax number: 12345678"));
+        assertFalse(content.contains("VAT 0%"));
+        assertFalse(content.contains("EOR")||content.contains("ZOI"));
         assertTrue(content.contains("Service date: 2026-12-01"));
         var target=System.getenv("MYBIZ_SAMPLE_BOOKED_PDF");
         if(target!=null)java.nio.file.Files.write(java.nio.file.Path.of(target),renderer.renderBookedSample(booked(fixture(2)),true).bytes());
@@ -89,6 +97,28 @@ class BookedInvoicePdfTest {
         var data=booked(fixture(1));
         assertThrows(IllegalArgumentException.class,()->renderer.renderBookedSample(
             new InvoicePdfRenderer.BookedData(2026,0,issue,5,data.snapshot()),true));
+    }
+
+    @Test void rejectsOldMixedOrMispricedLedgerContentBeforeRendering() throws Exception {
+        for(var changed:Map.<String,Object>of("total","10.01","serviceDate","2026-12-04",
+                "dueDate","2026-12-02","documentDiscount","-1.00","seller",
+                Map.of("name","Incomplete seller"),"buyer",Map.of("name","Incomplete customer","country","SI")).entrySet()){
+            var project=fixture(1);project.put(changed.getKey(),changed.getValue());
+            assertThrows(IllegalArgumentException.class,()->renderer.renderBookedSample(booked(project),true),changed.getKey());
+        }
+        var changed=fixture(1);
+        changed.put("lines",java.util.List.of(Map.of("description","Synthetic mismatch","unit","h","quantity","1.0000",
+             "price","10.0000","discount","0.00","amount","11.00")));
+        changed.put("total","11.00");
+        assertThrows(IllegalArgumentException.class,()->renderer.renderBookedSample(booked(changed),true));
+        var cents=fixture(1);
+        cents.put("lines",java.util.List.of(Map.of("description","Synthetic discounted service","unit","h","quantity","2.5000",
+             "price","0.9156","discount","10.00","amount","2.06")));
+        cents.put("documentDiscount","25.00");cents.put("total","1.55");
+        var sl=text(renderer.renderBookedSample(booked(cents),true));
+        assertTrue(sl.contains("Vmesni seštevek: 2,06 EUR"));
+        assertTrue(sl.contains("Za plačilo: 1,55 EUR"));
+        assertTrue(sl.contains("DDV ni obračunan po 94. členu ZDDV-1."));
     }
 
     // Only the disposable PostgreSQL instance created by CI should be passed here.

@@ -74,3 +74,26 @@ Slovenian postal and tax formats and the IBAN checksum and strips spaces from a
 valid IBAN. It will not overwrite a newer company edit from another session.
 Already saved quote versions and previously issued snapshots keep their
 captured seller and payment details.
+
+### Booked domestic invoice layout rehearsal
+
+The internal booked-sample service now exercises a distinct, low-ink invoice
+layout: issue, service and due dates; captured seller and buyer; line quantities,
+units and descriptions, unit prices and discounts; exact subtotal and amount;
+and the captured IBAN with a plain bank-transfer label. It verifies the party
+fields, date ordering, checksum and each line and document calculation before
+rendering. An inconsistent ledger snapshot fails closed rather than displaying
+a recalculated replacement amount. Every page includes the sample number and
+invalid-document warning, including pages that continue a line. No route for
+live invoices, bank QR, numbering or actual sending is added by this rendering
+change; TEST invoices and quotes retain their own renderers.
+
+The working field mapping for a Slovenian domestic supplier not identified
+for VAT was checked against [Article 141 of the VAT implementing rules](https://pisrs.si/api/datoteke/integracije/427381996)
+and the [VAT Act](https://pisrs.si/pregledNpb?idPredpisa=ZAKO4701).
+The exemption wording is only used for the supported explicit
+`SI_SMALL_BUSINESS_EXEMPT` ledger status. The sample does not infer a VAT
+status from the income-tax regime or show a 0% rate. Before real issuance,
+confirm the applicable treatment and exceptions, exact final numbering and
+document integrity, approval by the owner, and captured payment-reference
+policy. The positive sample does not certify issuance or other VAT regimes.
