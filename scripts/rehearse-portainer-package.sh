@@ -73,6 +73,10 @@ events { worker_connections 128; }
 http {
   client_body_temp_path /tmp/mybiz-client;
   proxy_temp_path /tmp/mybiz-proxy;
+  fastcgi_temp_path /tmp/mybiz-fastcgi;
+  uwsgi_temp_path /tmp/mybiz-uwsgi;
+  scgi_temp_path /tmp/mybiz-scgi;
+  access_log off;
   server {
     listen 127.0.0.1:18443 ssl;
     ssl_certificate /tmp/mybiz-cert.pem;
