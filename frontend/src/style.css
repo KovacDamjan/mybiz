@@ -339,3 +339,21 @@ button.icon-button:disabled{opacity:.42}
 .filing-file>a{max-width:100%;overflow-wrap:anywhere}
 .filing-file p{font-size:.8rem;color:var(--muted)}
 @media(max-width:620px){.filing-heading{flex-wrap:wrap}}
+
+.calendar-profile,.calendar-next{margin-bottom:13px}
+.calendar-profile .finance-fields label,.calendar-filters label:not(.tax-confirm){display:grid;gap:4px;color:var(--muted);font-size:.77rem;font-weight:700}
+.calendar-next{display:flex;justify-content:space-between;align-items:center;gap:10px;border-left:3px solid var(--accent)}
+.calendar-next h2{font-size:1.04rem}
+.calendar-next>strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.calendar-filters{display:flex;flex-wrap:wrap;gap:9px;align-items:end}
+.calendar-filters .tax-confirm{padding-block:7px}
+.calendar-mark-hint{margin:8px 0;color:var(--muted);font-size:.77rem}
+.calendar-events{list-style:none;padding:0;margin:0}
+.calendar-events li{display:grid;grid-template-columns:minmax(0,.63fr) minmax(0,1.3fr) minmax(0,.9fr);gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:start;overflow-wrap:anywhere}
+.calendar-events h3{font-size:.9rem}
+.calendar-events small,.calendar-event-meta{font-size:.77rem;color:var(--muted)}
+.calendar-date{display:grid;gap:3px;font-size:.81rem}
+.calendar-actions{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}
+.calendar-actions button{min-height:33px;padding:.3rem .5rem;font-size:.73rem}
+.calendar-events .pill{width:max-content;margin-top:3px}
+@media(max-width:680px){.calendar-events li{grid-template-columns:minmax(0,1fr)}.calendar-actions{justify-content:flex-start}.calendar-next{align-items:flex-start}}

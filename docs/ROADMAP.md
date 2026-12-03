@@ -32,3 +32,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - The separate FURS workspace now stores working DDD-DDD inputs and sources with a year-specific review and version history. It does not import business dashboard totals, calculate tax, generate XML or submit a return. Next: review evidence and dates, schema mapping and verified rules, without enabling draft export early.
 
 - The FURS archive stores already-filed returns and original XML digital receipts with year, filing reference, optional review revision, correction links and retained invalidation history. The app does not open XML, verify signatures or contact eDavki.
+
+- An obligations calendar now covers regular startup, annual, contribution and confirmed advance instalment dates. It starts with the actual PRS date, distinguishes informational and conditional items, and records completion only locally.
