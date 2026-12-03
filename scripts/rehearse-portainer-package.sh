@@ -100,7 +100,7 @@ wait_health
 # The CI TLS proxy is on the Docker host. A container outside both
 # internal networks must not be able to reach the frontend directly.
 docker run --pull=never --rm --network bridge --entrypoint sh "mybiz-nas-frontend:$rev" \
-    -ec 'command -v wget >/dev/null; if wget -T 3 -t 1 -q -O /dev/null http://172.30.252.2:8080/health; then exit 1; fi'
+    -ec 'command -v wget >/dev/null; if wget -T 3 -q -O /dev/null http://172.30.252.2:8080/health; then exit 1; fi'
 export MYBIZ_REHEARSAL_OWNER="$owner" MYBIZ_REHEARSAL_PASSWORD="$password"
 python3 "$script/test-portainer-boot.py" create "$scratch/probe.json"
 compose stop
