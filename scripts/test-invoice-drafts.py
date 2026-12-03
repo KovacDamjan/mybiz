@@ -144,6 +144,10 @@ assert peek["mode"] == "PREVIEW" and "number" not in peek and "issuedBy" not in 
 assert peek["seller"]["iban"] == "SI56191000000123438" and peek["buyer"]["name"] == "Test Customer"
 assert peek["dueDate"] == pre["dueDate"] and peek["serviceDate"] == today.isoformat()
 assert peek["total"] == patched["total"] and [line["amount"] for line in peek["lines"]] == ["2.06", "0.01"]
+if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
+    from invoice_browser_smoke import verify_final_review
+    verify_final_review(base, os.environ["MYBIZ_OWNER_USERNAME"], os.environ["MYBIZ_OWNER_PASSWORD"],
+                        peek["buyer"]["name"], today.isoformat())
 assert req(preview_path) == peek and req(pre_path)["version"] == 2 and not req(pre_path)["test_issuance"]
 req(pre_path + "/official-preview?version=1", 409)
 req(pre_path + "/official-preview?version=0", 400)

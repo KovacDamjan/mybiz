@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Build and start
@@ -29,6 +29,7 @@ jobs:
           MYBIZ_OWNER_USERNAME: ci-owner
           MYBIZ_OWNER_PASSWORD: ci-ephemeral-owner-only
           MYBIZ_EXPECT_TEST_ISSUANCE: "true"
+          MYBIZ_TEST_BROWSER: "true"
         run: python3 scripts/test-invoice-drafts.py
       - name: Verify isolation of official numbering
         env:

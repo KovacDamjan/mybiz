@@ -1,0 +1,121 @@
+"""Drive Chromium through ChromeDriver. Uses only synthetic Compose test data."""
+import json
+import os
+import shutil
+import socket
+import subprocess
+import time
+import urllib.error
+import urllib.request
+
+
+ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
+
+
+def eventually(check):
+    for _ in range(100):
+        result = check()
+        if result:
+            return result
+        time.sleep(0.1)
+    raise AssertionError("Browser did not reach expected state: " + check.__name__)
+
+
+def verify_final_review(base, username, password, buyer, issue_date):
+    driver = shutil.which("chromedriver") or os.path.join(os.environ["CHROMEWEBDRIVER"], "chromedriver")
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    origin = f"http://127.0.0.1:{port}"
+
+    def call(method, path, body=None, retry=False):
+        request = urllib.request.Request(origin + path, method=method,
+            data=None if body is None else json.dumps(body).encode(),
+            headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(request, timeout=15) as result:
+                return json.load(result)["value"]
+        except urllib.error.HTTPError as error:
+            data = json.load(error).get("value", {})
+            if retry and data.get("error") in ("no such element", "stale element reference"):
+                return None
+            raise AssertionError(f"WebDriver {method} {path}: {data.get('message', data)}") from error
+
+    def driver_ready():
+        try:
+            return call("GET", "/status").get("ready")
+        except urllib.error.URLError:
+            return False
+
+    with subprocess.Popen([driver, f"--port={port}"], stdout=subprocess.DEVNULL) as process:
+        session = None
+        try:
+            eventually(driver_ready)
+            session = call("POST", "/session", {"capabilities": {"alwaysMatch": {
+                "browserName": "chrome",
+                "goog:chromeOptions": {"args": ["--headless", "--no-sandbox", "--disable-dev-shm-usage"]},
+            }}})["sessionId"]
+            root = "/session/" + session
+
+            def js(script):
+                return call("POST", root + "/execute/sync", {"script": script, "args": []})
+
+            def find(selector, by="css selector"):
+                def located():
+                    e = call("POST", root + "/element", {"using": by, "value": selector}, retry=True)
+                    return (root + "/element/" + e[ELEMENT]) if e else None
+                return eventually(located)
+
+            def click(selector, by="css selector"):
+                call("POST", find(selector, by) + "/click", {})
+
+            def type_text(selector, value):
+                call("POST", find(selector) + "/value", {"text": value})
+
+            def verify_dialog(title, notice, amount):
+                def dialog_contents():
+                    return js("""
+                        const d=document.querySelector('dialog[open]');
+                        return d && ({
+                            label:document.getElementById(d.getAttribute('aria-labelledby')).textContent,
+                            text:d.innerText, focused:document.activeElement.id,
+                            fits:d.getBoundingClientRect().width <= document.documentElement.clientWidth && d.scrollWidth <= d.clientWidth + 1,
+                            buttons:[...d.querySelectorAll('button')].map(b=>b.textContent)
+                        });
+                    """)
+                details = eventually(dialog_contents)
+                assert details["label"] == title, details
+                assert notice in details["text"] and amount in details["text"], details
+                assert "SI56191000000123438" in details["text"] and buyer in details["text"], details
+                assert details["focused"] == "official-review-title" and details["fits"], details
+                assert len(details["buttons"]) == 1, details
+
+            call("POST", root + "/window/rect", {"width": 1280, "height": 900})
+            call("POST", root + "/url", {"url": base})
+            type_text("#username", username)
+            type_text("#password", password)
+            click(".login-form button")
+            click(f"//section[@id='invoice-drafts']//li/button[contains(.,'{buyer}') and contains(.,'{issue_date}')]", "xpath")
+            click("#invoice-drafts button[aria-haspopup=dialog]")
+            verify_dialog("Končni predogled računa", "Račun ni izdan", "1,55 EUR")
+            call("POST", find("dialog[open] h3") + "/value", {"text": "\ue00c"})
+            def dismissed_and_focused():
+                return js("return !document.querySelector('dialog[open]') && document.activeElement.matches('button[aria-haspopup=dialog]');")
+            eventually(dismissed_and_focused)
+
+            call("POST", root + "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride", "params": {
+                "width": 390, "height": 844, "deviceScaleFactor": 2, "mobile": True,
+            }})
+            click("#locale option[value=en]")
+            eventually(lambda: js("return document.documentElement.clientWidth === 390 && document.documentElement.lang === 'en';"))
+            click("#invoice-drafts button[aria-haspopup=dialog]")
+            verify_dialog("Final invoice review", "This invoice has not been issued", "1.55 EUR")
+            click("dialog[open] button")
+            eventually(dismissed_and_focused)
+            print("Browser review passed: Slovenian desktop, English 390px, accessible label, Escape and focus return")
+        finally:
+            try:
+                if session:
+                    call("DELETE", "/session/" + session)
+            finally:
+                process.terminate()
