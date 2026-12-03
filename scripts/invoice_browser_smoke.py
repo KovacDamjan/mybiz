@@ -344,6 +344,38 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelector('#tax-review .report-notice').textContent.includes('ne izdela XML-ja');")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser annual tax review passed: choose separate year, save partial and reviewed inputs, inspect protected history, and switch language on mobile")
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Annual FURS review';"))
+            click("//section[@id='tax-review']//button[normalize-space(.)='Open filed returns archive']", "xpath")
+            click("//div[@id='tax-filing-archive']/header/button[normalize-space(.)='Record a filed return']", "xpath")
+            type_text("#filing-ref", "EDP-BROWSER-14")
+            click("#filing-link-review")
+            click("#filing-editor button[type=submit]")
+            eventually(lambda: js("return document.querySelector('#tax-filing-archive .filing-summary h2')?.textContent==='EDP-BROWSER-14';"))
+            assert js("return document.querySelector('#tax-filing-archive .filing-summary').textContent.includes('Revision 2');")
+            from tax_archive_smoke import XML
+            with tempfile.TemporaryDirectory() as tmp:
+                receipt_path = Path(tmp) / "browser-receipt.xml"
+                receipt_path.write_bytes(XML)
+                type_text("#filing-file-RECEIPT", str(receipt_path))
+                click("//form[.//input[@id='filing-file-RECEIPT']]/button", "xpath")
+                eventually(lambda: js("return document.querySelector('#tax-filing-archive .filing-file a')?.textContent==='browser-receipt.xml';"))
+            archive_file = call("POST", root+"/execute/async", {"script": """
+                const done=arguments[arguments.length-1];
+                fetch(document.querySelector('#tax-filing-archive .filing-file a').href)
+                    .then(async r=>done([r.headers.get('content-disposition'),(await r.arrayBuffer()).byteLength]))
+                    .catch(e=>done([String(e)]));
+            """, "args":[]})
+            assert archive_file[0].startswith('attachment;') and archive_file[1]==len(XML), archive_file
+            click("#tax-filing-archive details summary")
+            type_text("#filing-reason", "Synthetic archive correction")
+            click("#tax-filing-archive details button[type=submit]")
+            eventually(lambda: js("return document.querySelector('#tax-filing-archive .filing-summary .pill')?.textContent==='Mistaken record';"))
+            assert js("return document.querySelector('#tax-filing-archive .filing-file a')?.textContent==='browser-receipt.xml';")
+            click("#locale option[value='sl']")
+            eventually(lambda: js("return document.querySelector('#tax-filing-archive h2')?.textContent.startsWith('Arhiv oddanih obračunov');"))
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+            print("Browser tax archive passed: linked filing, XML upload/download, retained invalidation, and bilingual mobile layout")
         finally:
             try:
                 if session:

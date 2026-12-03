@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
+import {FilingArchive} from './filing-archive';
 import {type Locale} from './i18n';
 
 type Regime='UNCONFIRMED'|'NORMIRANI'|'OTHER';
@@ -13,7 +14,7 @@ type Review={year:number;revision:number;status:Status;inputs:Inputs;reviewBlock
 type History={items:{revision:number;status:Status;recordedAt:string}[];nextBefore:number|null};
 const copies={
  sl:{title:'Letni obračun FURS',eyebrow:'DDD-DDD / DOHDEJ',intro:'Zberi in preveri podatke za letni davčni obračun, ločeno od poslovnega pregleda.',
- year:'Davčno leto',show:'Prikaži leto',period:'Obdobje in status',start:'Od',end:'Do',regime:'Način ugotavljanja davčne osnove',insurance:'Status zavarovanja za obdobje',
+ archiveLink:'Odpri arhiv oddaj',year:'Davčno leto',show:'Prikaži leto',period:'Obdobje in status',start:'Od',end:'Do',regime:'Način ugotavljanja davčne osnove',insurance:'Status zavarovanja za obdobje',
  unknown:'Še ni potrjeno',norm:'Dejanski prihodki in normirani odhodki',other:'Drugačen način',part:'Popoldanski s.p.',otherInsurance:'Drugačen ali spremenjen status',
  revenue:'Prihodki in uskladitve',revenueAmount:'Potrjeni prihodki po računovodskih pravilih (EUR)',revenueSource:'Vir zneska prihodkov',adjustment:'Znesek uskladitve (EUR)',
  adjustmentHelp:'Po potrebi vnesi pozitiven ali negativen znesek in pojasni vir.',adjustmentSource:'Pojasnilo in vir uskladitve',
@@ -32,7 +33,7 @@ const copies={
  PART_TIME_REQUIRED:'Potrdi status popoldanskega s.p. za izbrano obdobje.',REVENUE_AND_SOURCE_REQUIRED:'Vnesi potrjene prihodke in njihov vir.',
  ADJUSTMENT_SOURCE_REQUIRED:'Dodaj pojasnilo in vir uskladitve.',RECONCILIATION_REQUIRED:'Vnesi odmerjene in plačane akontacije, prispevke in njihov vir.'},
  en:{title:'Annual FURS review',eyebrow:'DDD-DDD / DOHDEJ',intro:'Collect and review the inputs for the annual tax return, separately from the business overview.',
- year:'Tax year',show:'Show year',period:'Period and status',start:'From',end:'To',regime:'Tax regime',insurance:'Insurance status for the period',
+ archiveLink:'Open filed returns archive',year:'Tax year',show:'Show year',period:'Period and status',start:'From',end:'To',regime:'Tax regime',insurance:'Insurance status for the period',
  unknown:'Not confirmed',norm:'Actual revenue and flat-rate expenses',other:'Another regime',part:'Part-time sole proprietor',otherInsurance:'Different or changed status',
  revenue:'Revenue and adjustments',revenueAmount:'Confirmed accounting revenue (EUR)',revenueSource:'Source of accounting revenue',adjustment:'Reconciliation adjustment (EUR)',
  adjustmentHelp:'If needed, enter a positive or negative amount and explain its source.',adjustmentSource:'Explanation and source of adjustment',
@@ -81,6 +82,7 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
  const [reload,setReload]=useState(0),[pastPages,setPastPages]=useState<number[]>([]);
  const [history,setHistory]=useState<History|null>(null),[historyError,setHistoryError]=useState(false);
  const [notice,setNotice]=useState<{key:CopyKey;error?:boolean}|null>(null);
+ const [archiveDirty,setArchiveDirty]=useState(false);
  const pending=useRef<{signature:string;id:string}|null>(null);
  const [loadError,setLoadError]=useState(false);
  const before=pastPages.at(-1);
@@ -115,7 +117,8 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
  }
  function chooseYear(e:FormEvent){
   e.preventDefault();const n=Number(yearField);
-  if(!Number.isInteger(n)||n<1900||n>9998||!leave())return;
+  if(!Number.isInteger(n)||n<1900||n>9998)return;
+  if((dirty||(archiveDirty&&n!==year))&&!window.confirm(t.discard))return;
   setDirty(false);setAck(false);setNotice(null);setRevision(null);setPastPages([]);setYear(n);setReload(x=>x+1);
  }
  function patch(values:Partial<Inputs>){if(draft){setDraft({...draft,...values});setDirty(true);setAck(false)}}
@@ -159,7 +162,8 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
   <div className="report-controls"><form onSubmit={chooseYear}>
    <label htmlFor="tax-year">{t.year}</label><div><input id="tax-year" type="number" min={1900} max={9998} step={1} required
     inputMode="numeric" disabled={busy} value={yearField} onChange={e=>setYearField(e.target.value)}/>
-    <button className="secondary-button" type="submit" disabled={busy}>{t.show}</button></div></form></div>
+    <button className="secondary-button" type="submit" disabled={busy}>{t.show}</button></div></form>
+   <button type="button" className="secondary-button" onClick={()=>document.getElementById('tax-filing-archive')?.focus()}>{t.archiveLink}</button></div>
   <aside className="report-notice"><strong>{t.noticeTitle}</strong><p>{t.notice}</p></aside>
   {notice&&<p className={'feedback '+(notice.error?'error':'success')} role={notice.error?'alert':'status'}>{t[notice.key]}</p>}
   {loadError?<div className="feedback error"><p role="alert">{t.error}</p>
@@ -210,5 +214,6 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
     </div>
    </div>
   </div>}
+  <FilingArchive key={org+'-filings-'+year} org={org} year={year} revision={loaded?.year===year?loaded.revision:0} locale={locale} canWrite={canWrite} active={active} onDirtyChange={setArchiveDirty}/>
  </section>;
 }

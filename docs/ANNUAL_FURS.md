@@ -21,4 +21,4 @@ The **FURS** workspace stores year-specific inputs. Choose the selected period, 
 
 The owner can save an incomplete draft, including a partial year or a different regime, but those cases cannot be marked reviewed. To mark inputs reviewed, the supported regular-year profile and sources must be present and explicitly confirmed. Every save creates an append-only version; concurrent stale writes are rejected and older revisions are read-only. This is a local review, not evidence that the tax profile or figures have been accepted by FURS.
 
-No annual return, tax computation, deadline automation, filing receipt archive, or XML import is implemented by this workspace. The official law and eDavki acceptance gates above still apply.
+The separate [local archive](FILING_ARCHIVE.md) stores copies of already-filed returns and original XML receipts. No annual return generation, tax computation, deadline automation, or XML import into eDavki is implemented by this workspace. The official law and eDavki acceptance gates above still apply.
