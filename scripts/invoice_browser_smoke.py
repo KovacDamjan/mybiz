@@ -33,7 +33,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             data=None if body is None else json.dumps(body).encode(),
             headers={"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=15) as result:
+            with urllib.request.urlopen(request, timeout=60 if path == '/session' else 15) as result:
                 return json.load(result)["value"]
         except urllib.error.HTTPError as error:
             data = json.load(error).get("value", {})
@@ -53,7 +53,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(driver_ready)
             session = call("POST", "/session", {"capabilities": {"alwaysMatch": {
                 "browserName": "chrome",
-                "goog:chromeOptions": {"args": ["--headless", "--no-sandbox", "--disable-dev-shm-usage"],
+                "goog:chromeOptions": {"args": ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--no-first-run", "--disable-background-networking"],
                     **({"binary":os.environ["MYBIZ_CHROME_BINARY"]} if os.environ.get("MYBIZ_CHROME_BINARY") else {})},
             }}})["sessionId"]
             root = "/session/" + session
