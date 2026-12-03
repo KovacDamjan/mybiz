@@ -21,7 +21,7 @@ def eventually(check):
     raise AssertionError("Browser did not reach expected state: " + check.__name__)
 
 
-def verify_final_review(base, username, password, buyer, issue_date, rehearsal):
+def verify_final_review(base, username, password, buyer, draft_id, rehearsal):
     driver = shutil.which("chromedriver") or os.path.join(os.environ["CHROMEWEBDRIVER"], "chromedriver")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -53,7 +53,8 @@ def verify_final_review(base, username, password, buyer, issue_date, rehearsal):
             eventually(driver_ready)
             session = call("POST", "/session", {"capabilities": {"alwaysMatch": {
                 "browserName": "chrome",
-                "goog:chromeOptions": {"args": ["--headless", "--no-sandbox", "--disable-dev-shm-usage"]},
+                "goog:chromeOptions": {"args": ["--headless", "--no-sandbox", "--disable-dev-shm-usage"],
+                    **({"binary":os.environ["MYBIZ_CHROME_BINARY"]} if os.environ.get("MYBIZ_CHROME_BINARY") else {})},
             }}})["sessionId"]
             root = "/session/" + session
 
@@ -95,7 +96,8 @@ def verify_final_review(base, username, password, buyer, issue_date, rehearsal):
             type_text("#username", username)
             type_text("#password", password)
             click(".login-form button")
-            click(f"//section[@id='invoice-drafts']//li/button[contains(.,'{buyer}') and contains(.,'{issue_date}')]", "xpath")
+            click("nav a[href='#invoice-drafts']")
+            click(f"#invoice-drafts button[data-document-id='{draft_id}']")
             click("#invoice-drafts button[aria-haspopup=dialog]")
             verify_dialog("Končni predogled računa", "Račun ni izdan", "1,55 EUR")
             call("POST", find("dialog[open] h3") + "/value", {"text": "\ue00c"})
@@ -123,7 +125,9 @@ def verify_final_review(base, username, password, buyer, issue_date, rehearsal):
             print("Browser review passed: Slovenian desktop, English 390px, accessible label, Escape and focus return")
 
             click("nav a[href='#quotes']")
-            click("//section[@id='quotes']/button[normalize-space(.)='New quote']", "xpath")
+            eventually(lambda: js("return document.querySelector('#invoice-drafts').closest('[hidden]') !== null;"))
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+            click("//section[@id='quotes']//header/button[normalize-space(.)='New quote']", "xpath")
             click(f"//section[@id='quotes']//form//select[@required]/option[normalize-space(.)='{buyer}']", "xpath")
             type_text("#quotes fieldset fieldset textarea", "Browser quote consultation")
             type_text("#quotes fieldset fieldset input:not([type=number])", "h")
@@ -141,12 +145,14 @@ def verify_final_review(base, username, password, buyer, issue_date, rehearsal):
             assert len(inline)==2 and all(r[0]==200 and r[1].startswith("application/pdf") for r in inline), inline
             assert inline[0][2].startswith("inline;") and inline[1][2].startswith("attachment;"), inline
             print("Browser quote PDF passed: preview and download return the saved English PDF")
-            click("//section[@id='quotes']//form//button[normalize-space(.)='Create invoice draft']", "xpath")
+            click("//section[@id='quotes']//button[normalize-space(.)='Create invoice draft']", "xpath")
             click("#quotes a[href^='#invoice-drafts/']")
             eventually(lambda: js("return document.querySelector('#invoice-drafts fieldset fieldset textarea')?.value==='Browser quote consultation';"))
             assert js("return document.querySelectorAll('#invoice-drafts fieldset fieldset').length===2;")
-            assert js("return !!document.querySelector('#invoice-drafts form button[type=submit]');")
+            assert js("return !!document.querySelector('#invoice-drafts button[type=submit][form=invoice-drafts-editor]');")
             assert js("return !document.querySelector('#quotes form');")
+            eventually(lambda: js("return document.querySelector('nav [aria-current=page]').getAttribute('href') === '#invoice-drafts';"))
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser quote passed: manual and catalog lines, save, convert and open editable invoice draft on mobile")
         finally:
             try:

@@ -88,7 +88,10 @@ class InvoicePdfRenderer {
             doc.getDocumentInformation().setTitle(number.isEmpty()?t.title():t.title()+" "+number);
             doc.getDocumentInformation().setCreator("MyBiz");
             doc.getDocumentCatalog().setLanguage(sl?"sl-SI":"en");
-            try(var layout=new Layout(doc,font,t,number)) {
+            try(var layout=new Layout(doc,font,t,number,kind==Kind.QUOTE)) {
+                if(kind==Kind.QUOTE) {
+                    layout.quoteDocument(data,sl);
+                } else {
                 layout.body(t.issued()+": "+date(data,kind==Kind.QUOTE?"quoteDate":"issuedOn",sl)
                     +"    "+t.due()+": "+date(data,kind==Kind.QUOTE?"validThrough":"dueDate",sl));
                 if(kind==Kind.TEST)layout.body(t.draftDate()+": "+date(data,"draftDate",sl));
@@ -121,6 +124,7 @@ class InvoicePdfRenderer {
                     layout.heading(t.notes());
                     layout.body(value(data,"notes"));
                 }
+                }
             }
             doc.save(bytes);
             return new Document(filename+(sl?"-sl":"-en")+".pdf",bytes.toByteArray());
@@ -151,13 +155,16 @@ class InvoicePdfRenderer {
         private final PDType0Font font;
         private final Labels t;
         private final String number;
+        private final boolean quote;
+        private static final float[] QUOTE_X={48,72,258,335,414,471};
+        private static final float[] QUOTE_WIDTH={19,176,68,70,48,76};
         private final Map<Integer,String> glyphs=new java.util.HashMap<>();
         private PDPageContentStream stream;
         private float y;
         private int page;
 
-        Layout(PDDocument doc,PDType0Font font,Labels t,String number) throws IOException {
-            this.doc=doc;this.font=font;this.t=t;this.number=number;
+        Layout(PDDocument doc,PDType0Font font,Labels t,String number,boolean quote) throws IOException {
+            this.doc=doc;this.font=font;this.t=t;this.number=number;this.quote=quote;
             newPage();
         }
 
@@ -167,6 +174,21 @@ class InvoicePdfRenderer {
             doc.addPage(paper);
             stream=new PDPageContentStream(doc,paper);
             page++;
+            if(quote) {
+                rectangle(0,TOP-7,PDRectangle.A4.getWidth(),7,.10f,.26f,.19f);
+                rectangle(LEFT+WIDTH-100,TOP-102,100,60,.91f,.96f,.88f);
+                rectangle(LEFT+WIDTH-57,TOP-102,57,38,.78f,.91f,.70f);
+                text("MYBIZ",11,LEFT,TOP-43,.15f,.35f,.25f);
+                text(t.title(),32,LEFT,TOP-86,.09f,.18f,.13f);
+                text(t.warning(),10,LEFT,TOP-104,.30f,.39f,.32f);
+                rule(LEFT,TOP-119,WIDTH);
+                rule(LEFT,40,WIDTH);
+                text("MyBiz",9,LEFT,25,.32f,.43f,.36f);
+                String footer=t.page()+" "+page;
+                right(footer,9,LEFT+WIDTH,25,.32f,.43f,.36f);
+                y=TOP-146;
+                return;
+            }
             stream.setNonStrokingColor(.06f,.15f,.23f);
             stream.addRect(0,TOP-110,PDRectangle.A4.getWidth(),110);
             stream.fill();
@@ -176,6 +198,119 @@ class InvoicePdfRenderer {
             text(t.warning(),12,LEFT,TOP-79,.76f,.89f,.89f);
             text("MyBiz  |  "+t.page()+" "+page,10,LEFT,29,.28f,.38f,.46f);
             y=TOP-142;
+        }
+
+        void quoteDocument(JsonNode data,boolean sl) throws IOException {
+            var dateA=t.issued()+": "+date(data,"quoteDate",sl);
+            var dateB=t.due()+": "+date(data,"validThrough",sl);
+            text(dateA,10,LEFT,y,.17f,.31f,.23f);
+            right(dateB,10,LEFT+WIDTH,y,.17f,.31f,.23f);
+            y-=32;
+
+            float w=(WIDTH-17)/2;
+            var seller=quoteParty(data.path("seller"),w-24);
+            var buyer=quoteParty(data.path("buyer"),w-24);
+            int rows=Math.max(seller.size(),buyer.size());
+            float boxHeight=38+13*rows;
+            rectangle(LEFT,y-boxHeight,w,boxHeight,.95f,.97f,.94f);
+            rectangle(LEFT+w+17,y-boxHeight,w,boxHeight,.95f,.97f,.94f);
+            quotePartyBlock(t.seller(),seller,LEFT+12,y-17);
+            quotePartyBlock(t.buyer(),buyer,LEFT+w+29,y-17);
+            y-=boxHeight+23;
+            quoteTableHeader(sl);
+            int n=0;
+            for(var item:data.path("lines"))quoteLine(++n,item,sl);
+            space(19);
+            ensure(71);
+            float totalWidth=WIDTH*.59f, x=LEFT+WIDTH-totalWidth;
+            rectangle(x,y-57,totalWidth,57,.90f,.96f,.86f);
+            right(t.invoiceDiscount()+": "+decimal(data,"documentDiscount",sl)+" %",9,LEFT+WIDTH-13,y-17,.24f,.37f,.28f);
+            var total=t.total()+": "+decimal(data,"total",sl)+" EUR";
+            float size=Math.min(19f,(totalWidth-26)*1000/font.getStringWidth(total));
+            right(total,size,LEFT+WIDTH-13,y-40,.10f,.28f,.18f);
+            y-=67;
+            if(!value(data,"notes").isBlank()){
+                heading(t.notes());
+                body(value(data,"notes"));
+            }
+        }
+
+        private ArrayList<String> quoteParty(JsonNode party,float width) throws IOException {
+            var lines=new ArrayList<String>();
+            lines.addAll(wrapped(value(party,"name"),11,width));
+            for(var s:java.util.List.of(value(party,"address"),
+                    (value(party,"postalCode")+" "+value(party,"city")+" "+value(party,"country")).strip(),
+                    prefix(t.tax(),value(party,"taxNumber")),prefix(t.reg(),value(party,"registrationNumber")))){
+                if(!s.isBlank())lines.addAll(wrapped(s,10,width));
+            }
+            return lines;
+        }
+
+        private String prefix(String label,String s){return s.isBlank()?"":label+": "+s;}
+
+        private void quotePartyBlock(String title,ArrayList<String> lines,float x,float yy) throws IOException {
+            text(title.toUpperCase(Locale.ROOT),9,x,yy,.29f,.42f,.34f);
+            yy-=17;
+            for(int i=0;i<lines.size();i++){
+                if(!lines.get(i).isEmpty())text(lines.get(i),i==0?11:10,x,yy,.08f,.18f,.12f);
+                yy-=13;
+            }
+        }
+
+        private void quoteTableHeader(boolean sl) throws IOException {
+            y-=1;
+            rectangle(LEFT,y-22,WIDTH,22,.12f,.29f,.21f);
+            String[] headings={"#",sl?"POSTAVKA":"ITEM",sl?"KOLIČINA":"QTY",sl?"CENA / EN.":"UNIT PRICE",sl?"POPUST":"DISCOUNT",sl?"ZNESEK":"AMOUNT"};
+            for(int i=0;i<headings.length;i++)
+                text(headings[i],8,i==0?QUOTE_X[i]+4:QUOTE_X[i],y-14,.87f,.95f,.86f);
+            y-=34;
+        }
+
+        private void quoteLine(int n,JsonNode item,boolean sl) throws IOException {
+            var values=java.util.List.of(String.valueOf(n),value(item,"description"),
+                concise(decimal(item,"quantity",sl))+" "+value(item,"unit"),
+                concise(decimal(item,"price",sl))+" EUR",concise(decimal(item,"discount",sl))+" %",
+                decimal(item,"amount",sl)+" EUR");
+            var columns=new ArrayList<ArrayList<String>>();
+            for(int i=0;i<values.size();i++)columns.add(wrapped(values.get(i),i==1?10:9,QUOTE_WIDTH[i]));
+            int rows=columns.stream().mapToInt(ArrayList::size).max().orElse(1);
+            for(int row=0;row<rows;row++){
+                if(y-14<54){newPage();quoteTableHeader(sl);}
+                for(int i=0;i<columns.size();i++){
+                    var cell=columns.get(i);
+                    if(row<cell.size()&&!cell.get(row).isEmpty()){
+                        if(i==5)right(cell.get(row),9,LEFT+WIDTH-3,y,.10f,.28f,.18f);
+                        else text(cell.get(row),i==1?10:9,i==0?QUOTE_X[i]+3:QUOTE_X[i],y,.14f,.22f,.17f);
+                    }
+                }
+                y-=14;
+            }
+            rule(LEFT,y+4,WIDTH);
+            y-=8;
+        }
+
+        private String concise(String value) {
+            return value.indexOf('.')>=0||value.indexOf(',')>=0?value.replaceFirst("0+$","").replaceFirst("[.,]$",""):value;
+        }
+
+        private ArrayList<String> wrapped(String s,float size,float width) throws IOException {
+            var lines=new ArrayList<String>();
+            for(String part:Normalizer.normalize(s,Normalizer.Form.NFC).split("\\R",-1))lines.addAll(wrap(part,size,width));
+            return lines;
+        }
+
+        private void rule(float x,float yy,float width) throws IOException {
+            rectangle(x,yy,width,.65f,.82f,.89f,.83f);
+        }
+
+        private void rectangle(float x,float yy,float w,float h,float r,float g,float b) throws IOException {
+            stream.setNonStrokingColor(r,g,b);
+            stream.addRect(x,yy,w,h);
+            stream.fill();
+        }
+
+        private void right(String s,float size,float x,float yy,float r,float g,float b) throws IOException {
+            text(s,size,x-size*font.getStringWidth(s)/1000,yy,r,g,b);
         }
 
         void ensure(float need) throws IOException { if(y-need<48)newPage(); }
@@ -188,7 +323,7 @@ class InvoicePdfRenderer {
 
         void paragraph(String source,float size,float step,float red,float green,float blue) throws IOException {
             for(String logical:Normalizer.normalize(source,Normalizer.Form.NFC).split("\\R",-1)) {
-                for(String part:wrap(logical,size)) {
+                for(String part:wrap(logical,size,WIDTH)) {
                     ensure(step);
                     if(!part.isEmpty())text(part,size,LEFT,y,red,green,blue);
                     y-=step;
@@ -196,7 +331,7 @@ class InvoicePdfRenderer {
             }
         }
 
-        private ArrayList<String> wrap(String input,float size) throws IOException {
+        private ArrayList<String> wrap(String input,float size,float limit) throws IOException {
             var out=new ArrayList<String>();
             var line=new StringBuilder();float width=0;int lastSpace=-1;
             for(var chars=input.codePoints().iterator();chars.hasNext();) {
@@ -204,7 +339,7 @@ class InvoicePdfRenderer {
                 String glyph=glyph(cp);
                 if(glyph.isEmpty())continue;
                 float add=font.getStringWidth(glyph)*size/1000;
-                if(width+add>WIDTH && !line.isEmpty()) {
+                if(width+add>limit && !line.isEmpty()) {
                     if(lastSpace>=0) {
                         out.add(line.substring(0,lastSpace));
                         line.delete(0,lastSpace+1);
@@ -213,7 +348,7 @@ class InvoicePdfRenderer {
                         out.add(line.toString());line.setLength(0);width=0;
                     }
                     lastSpace=-1;
-                    if(width+add>WIDTH && !line.isEmpty()) {
+                    if(width+add>limit && !line.isEmpty()) {
                         out.add(line.toString().stripTrailing());line.setLength(0);width=0;
                     }
                 }

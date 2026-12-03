@@ -5,22 +5,68 @@ import {identity,authenticate,logout,type Identity} from './auth';
 import {Catalog} from './catalog';
 import {Partners} from './partners';
 import {Invoices} from './invoices';
+import {Brand,Icon} from './icons';
 import './style.css';
+
+const nav={
+ sl:{overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Prodaja na enem mestu',intro:'Od prve ponudbe do osnutka računa. Izberi, s čim želiš nadaljevati.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino'},
+ en:{overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Sales in one place',intro:'From the first quote to an invoice draft. Choose where to pick up.',sales:'Sales',directory:'Business',skip:'Skip to content'}
+};
+const routes=['overview','quotes','invoice-drafts','partners','catalog'] as const;
+type Route=typeof routes[number];
+const routeIcon={overview:'overview',quotes:'quote','invoice-drafts':'invoice',partners:'people',catalog:'catalog'} as const;
+function readRoute():Route{
+ const hash=window.location.hash.slice(1).split('/')[0];
+ return routes.find(x=>x===hash)??'overview';
+}
+
 function App(){
  const [locale,setLocale]=useState<Locale>(initialLocale);
  const [selectedOrg,setSelectedOrg]=useState('');
  const [user,setUser]=useState<Identity|null>(null);
- const [loading,setLoading]=useState(true);
- const [busy,setBusy]=useState(false);
- const [error,setError]=useState(false);
- const [username,setUsername]=useState('');
- const [password,setPassword]=useState('');
- const t=messages[locale];
+ const [route,setRoute]=useState<Route>(readRoute);
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(false);
+ const [username,setUsername]=useState(''),[password,setPassword]=useState('');
+ const t=messages[locale],n=nav[locale];
  const org=user?.organizations.find(o=>o.id===selectedOrg)??user?.organizations[0];
  useEffect(()=>{document.documentElement.lang=locale;saveLocale(locale)},[locale]);
+ useEffect(()=>{
+  function sync(){
+   if(location.hash==='#main-content')return;
+   setRoute(readRoute());
+   window.scrollTo(0,0);
+  }
+  window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);
+ },[]);
  useEffect(()=>{let active=true;identity().then(v=>{if(active)setUser(v)}).catch(()=>{if(active)setError(true)}).finally(()=>{if(active)setLoading(false)});return()=>{active=false}},[]);
  async function signIn(e:FormEvent){e.preventDefault();setBusy(true);setError(false);try{setUser(await authenticate(username,password))}catch{setError(true)}finally{setPassword('');setBusy(false)}}
  async function signOut(){setBusy(true);setError(false);try{await logout();setUser(null)}catch{setError(true)}finally{setBusy(false)}}
- return <div className="layout"><aside><strong>MyBiz</strong><div style={{marginTop:16}}><label htmlFor="locale">{t.language} </label><select id="locale" value={locale} onChange={e=>setLocale(e.target.value==='en'?'en':'sl')}><option value="sl">Slovenščina</option><option value="en">English</option></select></div>{user&&<nav>{t.nav.map((n,i)=><div key={i} aria-current={i===0?'page':undefined}>{i===1&&org?<><a href="#invoice-drafts">{n}</a> <a className="sales-subnav" href="#quotes">{locale==='sl'?'Ponudbe':'Quotes'}</a></>:n}{i>3?' · '+t.pending:''}</div>)}</nav>}</aside><main>{error&&<p role="alert">{t.authError}</p>}{loading?<p role="status">{t.checking}</p>:user?<><h1>{t.title}</h1><section><p>{user.username}</p><button disabled={busy} onClick={signOut}>{t.logout}</button><h2>{t.organizations}</h2>{user.organizations.length?<ul>{user.organizations.map(o=><li key={o.id}>{o.legal_name} ({o.role})</li>)}</ul>:<p>{t.noOrganizations}</p>}<p>{t.intro}</p>{org&&<label>{t.organizations} <select value={org.id} onChange={e=>setSelectedOrg(e.target.value)}>{user.organizations.map(o=><option key={o.id} value={o.id}>{o.legal_name}</option>)}</select></label>}</section>{org&&<Catalog key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/>} {org&&<Partners key={'partners-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/>}{org&&<Invoices key={'quotes-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} quote/>}{org&&<Invoices key={'invoices-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/>}</>:<><h1>{t.login}</h1><section><form onSubmit={signIn} className="login-form"><label htmlFor="username">{t.username}</label><input id="username" autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)}/><label htmlFor="password">{t.password}</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/><button disabled={busy}>{t.login}</button></form></section></>}</main></div>;
+ const language=<select id="locale" aria-label={t.language} value={locale} onChange={e=>setLocale(e.target.value==='en'?'en':'sl')}><option value="sl">Slovenščina</option><option value="en">English</option></select>;
+ return <div className={user?'layout':'auth-shell'}>
+  <a className="skip-link" href="#main-content">{n.skip}</a>
+  {user&&<aside className="sidebar">
+   <a className="brand-link" href="#overview" aria-label="MyBiz"><Brand/></a>
+   <div className="workspace-id"><span className="org-icon"><Icon name="brief" size={17}/></span><div><span className="eyebrow">{n.workspace}</span><strong>{org?.legal_name??'MyBiz'}</strong></div></div>
+   <nav aria-label={n.workspace}>{routes.filter(item=>item==='overview'||org).map(item=><a key={item} href={'#'+item} aria-current={route===item?'page':undefined}><Icon name={routeIcon[item]}/>{n[item]}</a>)}</nav>
+   <div className="sidebar-footer"><span className="environment-tag"><span/>{n.demo}</span><button className="logout" type="button" aria-label={t.logout} disabled={busy} onClick={signOut}><Icon name="exit" size={17}/><span>{t.logout}</span></button></div>
+  </aside>}
+  <main id="main-content" className={user?'main-shell':'auth-main'} tabIndex={-1}>
+   {user?<header className="workspace-top"><div className="breadcrumbs"><span>{route==='quotes'||route==='invoice-drafts'?n.sales:n.directory}</span><span aria-hidden="true">/</span><strong>{n[route]}</strong></div><div className="workspace-tools">{language}<span className="avatar" title={user.username} aria-label={user.username}>{user.username.slice(0,2).toUpperCase()}</span></div></header>:<header className="auth-top"><Brand/>{language}</header>}
+   {error&&<p className="feedback error" role="alert">{t.authError}</p>}
+   {loading?<p className="loading" role="status">{t.checking}</p>:user?<div className="workspace-body">
+    <div hidden={route!=='overview'}>
+     <div className="welcome-panel"><span className="eyebrow">{n.overview}</span><h1>{n.welcome}</h1><p>{n.intro}</p></div>
+     {org?<><div className="start-grid">{(['quotes','invoice-drafts','partners','catalog'] as const).map(item=><a href={'#'+item} key={item}><span className="start-icon"><Icon name={routeIcon[item]} size={23}/></span><strong>{n[item]}</strong><Icon name="arrow"/></a>)}</div>
+      {user.organizations.length>1&&<label className="org-switcher">{t.organizations}<select value={org.id} onChange={e=>setSelectedOrg(e.target.value)}>{user.organizations.map(o=><option key={o.id} value={o.id}>{o.legal_name}</option>)}</select></label>}</>:<p>{t.noOrganizations}</p>}
+    </div>
+    {org&&<>
+     <div hidden={route!=='catalog'}><Catalog key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
+     <div hidden={route!=='partners'}><Partners key={'partners-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
+     <div hidden={route!=='quotes'}><Invoices key={'quotes-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} quote/></div>
+     <div hidden={route!=='invoice-drafts'}><Invoices key={'invoices-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
+    </>}
+   </div>:<section className="auth-card"><span className="eyebrow">MYBIZ</span><h1>{t.login}</h1><form onSubmit={signIn} className="login-form"><label htmlFor="username">{t.username}</label><input id="username" autoComplete="username" required value={username} onChange={e=>setUsername(e.target.value)}/><label htmlFor="password">{t.password}</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/><button disabled={busy}>{t.login}<Icon name="arrow" size={17}/></button></form></section>}
+  </main>
+ </div>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

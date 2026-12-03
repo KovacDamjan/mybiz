@@ -20,3 +20,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - Working in the development sandbox: test-only issue flow, separate numbering, retry safety, frozen snapshots and bilingual TEST PDF. Production invoice issue, delivery and tax outputs remain off.
 - The bilingual final review and stale-review protection were verified in [development CI](https://github.com/KovacDamjan/mybiz/actions/runs/47051962024). [The explicit confirmation rehearsal](https://github.com/KovacDamjan/mybiz/actions/runs/47054145551) stays separate from live issuance.
 - Next: continue linked corrections and delivery tracking without enabling live invoice issuance. Quote drafts and conversion to invoice drafts are separate from issuing. Keep the final NAS installation single-owner and validate separately with synthetic data.
+
+- Sales UI: dedicated navigation, compact editable line cards, a live summary, clearer actions, and a matching quote PDF layout. Development screenshots use fictional data only.

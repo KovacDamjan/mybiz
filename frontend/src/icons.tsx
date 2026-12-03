@@ -1,0 +1,20 @@
+const paths={
+ overview:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ quote:'M5 4h14v16H5z M8 8h8 M8 12h8 M8 16h4',
+ invoice:'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h7',
+ people:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M22 21v-2a4 4 0 0 0-3-4 M16 3a4 4 0 0 1 0 8',
+ catalog:'m12 3 9 5-9 5-9-5 9-5Z M3 12l9 5 9-5 M3 16l9 5 9-5',
+ plus:'M12 5v14 M5 12h14', arrow:'M5 12h14m-5-5 5 5-5 5', up:'m7 14 5-5 5 5', down:'m7 10 5 5 5-5',
+ remove:'M4 7h16 M9 7V4h6v3m3 0-1 13H7L6 7 M10 10v6m4-6v6',
+ download:'M12 3v12m-5-5 5 5 5-5 M5 16v4h14v-4', preview:'M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6Z M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
+ exit:'M10 3H4v18h6 M9 12h12m-4-4 4 4-4 4', check:'m5 12 4 4L19 6',
+ brief:'M4 7h16v13H4z M9 7V4h6v3 M4 12h16 M10 12v2h4v-2'
+} as const;
+
+export function Icon({name,size=18}:{name:keyof typeof paths;size?:number}){
+ return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]}/></svg>;
+}
+
+export function Brand(){return <span className="brand"><svg aria-hidden="true" viewBox="0 0 32 32" width="36" height="36">
+ <rect height="32" width="32" rx="9" fill="#c8f49f"/><path fill="none" stroke="#193329" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" d="M7.5 22V10l8.5 7.5 8.5-7.5v12M11.5 23.8h9"/>
+ </svg><strong>MyBiz</strong></span>}

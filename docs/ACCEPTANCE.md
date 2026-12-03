@@ -13,7 +13,7 @@ Legend: **Partial** means only a subset has been implemented and verified. **Ope
 | Finance and assets | Partial payments and reconciliation, actual expenses and attachments, assets and separate revenue/cash reporting; rounding, over-allocation and period boundaries tested. | Open. |
 | Tax, deadlines and eDavki | Effective-dated rules backed by official sources; independent reference calculations, controlled revisions, current XML/XSD and official test import. Block unsupported or unverified workflows. | Open. |
 | Documents, reports and calendar | Access-controlled attachments and retrieval, checksums, obligations, dashboard, reconciled exports and report totals; download errors and empty states tested. | Open. |
-| Usability and accessibility | Apply [UI guidelines](UI_GUIDELINES.md); test core flows at desktop and mobile widths, keyboard navigation, validation, language switch, theme and feedback states. | Partial: bilingual draft workflow tested; release UX review pending. |
+| Usability and accessibility | Apply [UI guidelines](UI_GUIDELINES.md); test core flows at desktop and mobile widths, keyboard navigation, validation, language switch, theme and feedback states. | Partial: bilingual sales workspace with responsive quote editor, visible totals and document actions; broader release UX acceptance pending. |
 | Security and deployment | Owner setup without default credentials, private DB, authorized downloads, useful audits, a verified backup and restore, reboot and upgrade/rollback checks for one NAS installation. | Open for release. |
 
 ## Release gates

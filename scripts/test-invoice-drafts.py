@@ -252,7 +252,7 @@ else:
 if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
     from invoice_browser_smoke import verify_final_review
     verify_final_review(base, os.environ["MYBIZ_OWNER_USERNAME"], os.environ["MYBIZ_OWNER_PASSWORD"],
-                        peek["buyer"]["name"], today.isoformat(), cfg["testIssuance"])
+                        peek["buyer"]["name"], pre_path.rsplit("/", 1)[-1], cfg["testIssuance"])
 assert req(preview_path) == peek and req(pre_path)["version"] == 2 and not req(pre_path)["test_issuance"]
 req(pre_path + "/official-preview?version=1", 409)
 req(pre_path + "/official-preview?version=0", 400)
