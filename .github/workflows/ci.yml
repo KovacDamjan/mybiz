@@ -18,8 +18,7 @@ jobs:
         run: |
           key="$(openssl rand -base64 32)"
           echo "::add-mask::$key"
-          printf 'MYBIZ_TOTP_KEY=%s
-' "$key" >> "$GITHUB_ENV"
+          echo "MYBIZ_TOTP_KEY=$key" >> "$GITHUB_ENV"
       - name: Build and start
         run: docker compose up -d --build
         env:
