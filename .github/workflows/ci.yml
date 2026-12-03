@@ -52,6 +52,17 @@ jobs:
         run: |
           docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -At < scripts/test-official-invoice-booking.sql | tee /tmp/mybiz-booking-check
           grep -Fx t /tmp/mybiz-booking-check
+      - name: Verify the booked PDF against PostgreSQL
+        if: matrix.test_issuance == 'true'
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: |
+          export JAVA_HOME="${JAVA_HOME_21_X64:?}"
+          db_container="$(docker compose ps -q db)"
+          db_host="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$db_container")"
+          export MYBIZ_PDF_DB_URL="jdbc:postgresql://$db_host:5432/mybiz"
+          export MYBIZ_PDF_DB_PASSWORD="$DB_PASSWORD"
+          mvn -B -f backend/pom.xml -Dtest=BookedInvoicePdfTest#rendersTheSamePdfContentAfterBuyerAndSellerProfilesChange test
       - name: Logs
         if: failure()
         run: docker compose logs

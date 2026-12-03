@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TestInvoicePdfTest {
     private final ObjectMapper json=new ObjectMapper();
-    private final TestInvoicePdf renderer=new TestInvoicePdf(json);
+    private final TestInvoicePdf renderer=new TestInvoicePdf(new InvoicePdfRenderer(json));
 
     private String fixture(int count) {
         var lines=new ArrayList<Map<String,String>>();

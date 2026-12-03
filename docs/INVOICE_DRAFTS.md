@@ -36,12 +36,16 @@ References: [FURS VAT identification guidance](https://www.fu.gov.si/poslovni_do
 
 ## Internal official booking transaction
 
-The internal database transaction validates the draft and latest VAT attestation, allocates a separate organization/year number, and inserts the exact snapshot and attestation reference. Retrying for the same draft returns the original number. TEST and official counters never interact; a TEST-issued draft is ineligible. A booked draft and its lines are locked at the database layer, and the ledger is immutable.
+The internal database transaction validates the draft and latest VAT attestation, allocates a separate organization/year number, and inserts the exact snapshot and attestation reference. Retrying the same reviewed draft returns the original number. TEST and official counters never interact; a TEST-issued draft is ineligible. A booked draft and its lines are locked at the database layer, and the ledger is immutable.
 
-The SQL integration test books synthetic fixtures inside an explicitly rolled-back transaction. There is still no HTTP endpoint, production switch, official PDF, e-invoice export or sending in this step. Do not treat the ledger implementation as approval to issue: the final workflow still requires compliance acceptance, a preview and explicit owner confirmation.
+The SQL integration test books synthetic fixtures inside an explicitly rolled-back transaction. There is still no HTTP endpoint, production switch, official invoice download, e-invoice export or sending. Do not treat the ledger implementation as approval to issue: the final workflow still requires compliance acceptance, a preview and explicit owner confirmation.
 
 ### Final invoice review (read-only)
 
 On a saved draft, **Končni predogled / Final review** shows the seller, buyer, bank details, dates, lines, discounts and amount that the supported booking logic would use. It requires the saved version and a currently applicable VAT attestation. The preview shares validation and snapshot construction with booking, and has no number or write side effects. It is not approval, a billable invoice or a way to turn on official issuance. Live issuance remains unavailable; the internal booking transaction requires a fingerprint of that same reviewed data. The fingerprint detects changes and does not replace signed-in ownership or a future explicit confirmation button.
 
 When `MYBIZ_TEST_ISSUANCE=true` on a disposable development installation, the review shows **Preizkus potrditve / Confirmation rehearsal**. A signed-in owner must check that they reviewed the invoice and then explicitly submit. The server verifies CSRF, the acknowledgment, saved version and current snapshot fingerprint. Nothing is stored or issued, no number is allocated and the draft stays editable. After a conflict reopen the review to see current data. With default test mode off, the control is hidden and the rehearsal POST returns 404. This is not a route to official issuance.
+
+### Booked invoice PDF sample (internal, test-only)
+
+The internal sample renderer takes the original organization-scoped ledger entry, including its number, issue date, VAT reference and immutable snapshot. It never uses live buyer or seller profiles or an editable draft. The result is a bilingual layout sample with a distinct SAMPLE reference and a not-valid warning on every page. The internal call requires an owner and test mode; there is no download route, no production renderer and no issuance switch. The standard TEST PDF remains separate. Integration tests use an explicitly rolled-back booking and verify that the sample text remains unchanged when buyer and seller profiles are edited afterward.

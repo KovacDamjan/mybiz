@@ -1,0 +1,168 @@
+package si.mybiz.invoices;
+
+import java.io.IOException;
+import java.security.Principal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import si.mybiz.identity.OrganizationAccess;
+import tools.jackson.databind.ObjectMapper;
+import static org.junit.jupiter.api.Assertions.*;
+
+class BookedInvoicePdfTest {
+    private final ObjectMapper json=new ObjectMapper();
+    private final InvoicePdfRenderer renderer=new InvoicePdfRenderer(json);
+    private final LocalDate issue=LocalDate.of(2026,12,3);
+
+    private Map<String,Object> fixture(int count) {
+        var lines=new ArrayList<Map<String,String>>();
+        for(int i=1;i<=count;i++)lines.add(Map.of("description","Računalniško vzdrževanje – postavka "+i,
+            "unit","ura","quantity","1.0000","price","10.0000","discount","0.00","amount","10.00"));
+        var result=new LinkedHashMap<String,Object>();
+        result.put("mode","OFFICIAL");result.put("schemaVersion",1);result.put("vatAttestationId",5);
+        result.put("currency","EUR");result.put("paymentMethod","BANK_TRANSFER");
+        result.put("vatStatus","SI_SMALL_BUSINESS_EXEMPT");result.put("issuedOn",issue.toString());
+        result.put("serviceDate","2026-12-01");result.put("dueDate","2026-12-13");
+        result.put("buyer",Map.of("name","Vzorčni kupec Šumnik","country","SI"));
+        result.put("seller",Map.of("name","Vzorec ČŽŠ d.o.o.","iban","SI56191000000123438"));
+        result.put("documentDiscount","0.00");result.put("total",count+"0.00");result.put("lines",lines);
+        return result;
+    }
+
+    private InvoicePdfRenderer.BookedData booked(Map<String,Object> payload) {
+        return new InvoicePdfRenderer.BookedData(2026,42,issue,5,json.writeValueAsString(payload));
+    }
+
+    @Test void markedSampleUsesBookedNumberAndSnapshotInBothLanguages() throws Exception {
+        var sl=renderer.renderBookedSample(booked(fixture(55)),true);
+        assertEquals("SAMPLE-2026-42-sl.pdf",sl.filename());
+        try(var pdf=Loader.loadPDF(sl.bytes())) {
+            assertTrue(pdf.getNumberOfPages()>2);
+            var all=new PDFTextStripper().getText(pdf);
+            assertTrue(all.contains("Za plačilo: 550,00 EUR"));
+            assertTrue(all.contains("Računalniško vzdrževanje"));
+            assertTrue(all.contains("postavka 55"));
+            assertTrue(all.contains("Datum opravljene storitve: 1. 12. 2026"));
+            for(int page=1;page<=pdf.getNumberOfPages();page++){
+                var text=new PDFTextStripper();text.setStartPage(page);text.setEndPage(page);
+                var content=text.getText(pdf);
+                assertTrue(content.contains("VZOREC RAČUNA"));
+                assertTrue(content.contains("Ni veljaven račun"));
+                assertTrue(content.contains("SAMPLE-2026-42"));
+            }
+        }
+        var en=renderer.renderBookedSample(booked(fixture(1)),false);
+        var content=text(en);
+        assertEquals("SAMPLE-2026-42-en.pdf",en.filename());
+        assertTrue(content.contains("Not a valid invoice"));
+        assertTrue(content.contains("Payment: bank transfer"));
+        assertTrue(content.contains("Vzorčni kupec Šumnik"));
+        assertTrue(content.contains("SI56191000000123438"));
+        assertTrue(content.contains("Amount due: 10.00 EUR"));
+        assertTrue(content.contains("Service date: 2026-12-01"));
+        var target=System.getenv("MYBIZ_SAMPLE_BOOKED_PDF");
+        if(target!=null)java.nio.file.Files.write(java.nio.file.Path.of(target),renderer.renderBookedSample(booked(fixture(2)),true).bytes());
+    }
+
+    @Test void rejectsPreviewTestAndMismatchedLedgerData() {
+        for(var invalid:Map.<String,Object>of("mode","PREVIEW","schemaVersion",2,"vatAttestationId",6,
+                "issuedOn","2026-12-04","number","OTHER-42","currency","USD","lines",java.util.List.of()).entrySet()){
+            var project=fixture(1);project.put(invalid.getKey(),invalid.getValue());
+            assertThrows(IllegalArgumentException.class,()->renderer.renderBookedSample(booked(project),true),invalid.getKey());
+        }
+        var sample=fixture(1);sample.put("mode","TEST");
+        assertThrows(IllegalArgumentException.class,()->renderer.renderBookedSample(booked(sample),true));
+        var data=booked(fixture(1));
+        assertThrows(IllegalArgumentException.class,()->renderer.renderBookedSample(
+            new InvoicePdfRenderer.BookedData(2026,0,issue,5,data.snapshot()),true));
+    }
+
+    // Only the disposable PostgreSQL instance created by CI should be passed here.
+    @Test @EnabledIfEnvironmentVariable(named="MYBIZ_PDF_DB_URL",matches=".+")
+    void rendersTheSamePdfContentAfterBuyerAndSellerProfilesChange() {
+        var source=new DriverManagerDataSource(System.getenv("MYBIZ_PDF_DB_URL"),"mybiz",System.getenv("MYBIZ_PDF_DB_PASSWORD"));
+        var db=new JdbcTemplate(source);
+        var access=new OrganizationAccess(db);
+        var enabled=new BookedInvoicePdf(db,access,new TestInvoiceIssuance(db,true),renderer);
+        var disabled=new BookedInvoicePdf(db,access,new TestInvoiceIssuance(db,false),renderer);
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(source));
+        var org=UUID.randomUUID();var other=UUID.randomUUID();var ownerId=UUID.randomUUID();var viewerId=UUID.randomUUID();
+        var buyer=UUID.randomUUID();var draft=UUID.randomUUID();
+        Principal owner=()->"sample-owner-"+ownerId;
+        Principal viewer=()->"sample-viewer-"+viewerId;
+        tx.executeWithoutResult(status->{
+            status.setRollbackOnly();
+            var today=db.queryForObject("select (clock_timestamp() at time zone 'Europe/Ljubljana')::date",LocalDate.class);
+            db.update("""
+                insert into organizations(id,legal_name,address,postal_code,city,tax_number,iban)
+                values(?,'Zaklenjeni izdajatelj','Vzorčna ulica 1','1000','Ljubljana','12345678','SI56191000000123438')
+                """,org);
+            db.update("insert into organizations(id,legal_name) values(?,'Other sample company')",other);
+            db.update("insert into users(id,username,password_hash) values(?,?,'unused'),(?,?,'unused')",
+                ownerId,owner.getName(),viewerId,viewer.getName());
+            db.update("insert into memberships(user_id,organization_id,role) values(?,?,'OWNER'),(?,?,'OWNER'),(?,?,'VIEWER')",
+                ownerId,org,ownerId,other,viewerId,org);
+            db.update("""
+                insert into business_partners(id,organization_id,name,address,postal_code,city,country,kind,payment_days,discount,active)
+                values(?,?,'Zaklenjeni kupec Šumnik','Vzorčna ulica 2','1000','Ljubljana','SI','CUSTOMER',10,0,true)
+                """,buyer,org);
+            db.update("""
+                insert into invoice_drafts(id,organization_id,partner_id,invoice_date,service_date,due_date,document_discount,total,version)
+                values(?,?,?,?,?,?,0,10.00,1)
+                """,draft,org,buyer,today,today,today.plusDays(10));
+            db.update("""
+                insert into invoice_draft_lines(organization_id,draft_id,position,description,unit,quantity,price,discount,amount)
+                values(?,?,0,'Zaklenjena storitev','ura',1,10.00,0,10.00)
+                """,org,draft);
+            db.update("""
+                insert into invoice_vat_attestations(organization_id,status,valid_from,valid_through,recorded_by)
+                values(?,'SI_SMALL_BUSINESS_EXEMPT',?,?,?)
+                """,org,today,today,ownerId);
+            assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->enabled.renderSample(owner,org,draft,true)).getStatusCode());
+            var review=db.queryForObject("""
+                select official_invoice_review_fingerprint(?,?,1,build_official_invoice_snapshot(?,?,1,?))
+                """,String.class,org,draft,org,draft,today);
+            var number=db.queryForObject("select sequence_number from book_official_invoice(?,?,1,?,?)",
+                Long.class,org,draft,ownerId,review);
+            assertEquals(1L,number);
+            assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->disabled.renderSample(owner,org,draft,true)).getStatusCode());
+            assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
+                ()->enabled.renderSample(owner,other,draft,true)).getStatusCode());
+            assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,
+                ()->enabled.renderSample(viewer,org,draft,true)).getStatusCode());
+            try {
+                var before=enabled.renderSample(owner,org,draft,true);
+                db.update("update business_partners set name='Novo ime kupca',address='Novi naslov' where id=?",buyer);
+                db.update("update organizations set legal_name='Novo ime izdajatelja' where id=?",org);
+                var after=enabled.renderSample(owner,org,draft,true);
+                assertEquals("SAMPLE-"+today.getYear()+"-1-sl.pdf",after.filename());
+                var content=text(after);
+                assertEquals(text(before),content);
+                assertTrue(content.contains("Zaklenjeni kupec Šumnik"));
+                assertTrue(content.contains("Zaklenjeni izdajatelj"));
+                assertTrue(content.contains("Zaklenjena storitev"));
+                assertFalse(content.contains("Novo ime"));
+            } catch(IOException e) { fail(e); }
+        });
+        assertEquals(0L,db.queryForObject("select count(*) from official_invoices where organization_id=?",Long.class,org));
+        assertEquals(0L,db.queryForObject("select count(*) from official_invoice_sequences where organization_id=?",Long.class,org));
+    }
+
+    private static String text(InvoicePdfRenderer.Document result) throws IOException {
+        try(var pdf=Loader.loadPDF(result.bytes())) { return new PDFTextStripper().getText(pdf); }
+    }
+}
