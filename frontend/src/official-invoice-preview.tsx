@@ -1,20 +1,30 @@
-import {useEffect,useRef} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {type Locale} from './i18n';
 
 type Party={name:string;address:string;postalCode:string;city:string;taxNumber:string|null;registrationNumber:string|null};
 export type OfficialSnapshot={
- mode:'PREVIEW';seller:Party&{iban:string};buyer:Party;issuedOn:string;dueDate:string;serviceDate:string;
+ mode:'PREVIEW';reviewFingerprint:string;seller:Party&{iban:string};buyer:Party;issuedOn:string;dueDate:string;serviceDate:string;
  total:string;documentDiscount:string;notes:string;currency:'EUR';paymentMethod:'BANK_TRANSFER';vatStatus:'SI_SMALL_BUSINESS_EXEMPT';
  lines:{description:string;unit:string;quantity:string;price:string;discount:string;amount:string}[];
 };
 
 const labels={
- sl:{title:'Končni predogled računa',notice:'Predogled brez številke. Račun ni izdan in ga še ni mogoče izdati.',seller:'Izdajatelj',buyer:'Kupec',tax:'Davčna številka',registration:'Matična številka',issue:'Datum izdaje',service:'Datum storitve',due:'Rok plačila',payment:'Plačilo',transfer:'Bančno nakazilo',vat:'Status DDV',exempt:'Oprostitev za male davčne zavezance (po tvoji potrditvi)',discount:'Popust na račun',total:'Za plačilo',close:'Nazaj na osnutek',items:'Postavke računa',notes:'Opombe'},
- en:{title:'Final invoice review',notice:'Preview without a number. This invoice has not been issued, and live issuance is unavailable.',seller:'Seller',buyer:'Customer',tax:'Tax number',registration:'Registration number',issue:'Issue date',service:'Service date',due:'Due date',payment:'Payment',transfer:'Bank transfer',vat:'VAT status',exempt:'Small-business exemption (as attested by you)',discount:'Invoice discount',total:'Amount due',close:'Back to draft',items:'Invoice lines',notes:'Notes'},
+ sl:{title:'Končni predogled računa',notice:'Predogled brez številke. Račun ni izdan in ga še ni mogoče izdati.',seller:'Izdajatelj',buyer:'Kupec',tax:'Davčna številka',registration:'Matična številka',issue:'Datum izdaje',service:'Datum storitve',due:'Rok plačila',payment:'Plačilo',transfer:'Bančno nakazilo',vat:'Status DDV',exempt:'Oprostitev za male davčne zavezance (po tvoji potrditvi)',discount:'Popust na račun',total:'Za plačilo',close:'Nazaj na osnutek',items:'Postavke računa',notes:'Opombe',rehearsal:'Preizkus potrditve',rehearsalHint:'S tem samo preizkusiš potrditev. Račun ne dobi številke in ostane osnutek.',acknowledge:'Pregledal sem podatke na računu.',confirm:'Preizkusi potrditev',checking:'Preverjam podatke …',confirmed:'Potrditev je uspela. Račun ni bil izdan.',stale:'Podatki so se spremenili. Zapri predogled in znova odpri osnutek.',error:'Potrditev ni uspela. Poskusi znova.'},
+ en:{title:'Final invoice review',notice:'Preview without a number. This invoice has not been issued, and live issuance is unavailable.',seller:'Seller',buyer:'Customer',tax:'Tax number',registration:'Registration number',issue:'Issue date',service:'Service date',due:'Due date',payment:'Payment',transfer:'Bank transfer',vat:'VAT status',exempt:'Small-business exemption (as attested by you)',discount:'Invoice discount',total:'Amount due',close:'Back to draft',items:'Invoice lines',notes:'Notes',rehearsal:'Confirmation rehearsal',rehearsalHint:'This only tests the confirmation step. The invoice stays a draft and gets no number.',acknowledge:'I have reviewed the invoice details.',confirm:'Test confirmation',checking:'Checking details…',confirmed:'Confirmation passed. No invoice was issued.',stale:'The details have changed. Close the review and reopen the draft.',error:'Confirmation failed. Try again.'},
 };
 
-export function OfficialInvoicePreview({data,locale,onClose}:{data:OfficialSnapshot;locale:Locale;onClose:()=>void}){
+export function OfficialInvoicePreview({data,locale,onClose,onRehearse}:{data:OfficialSnapshot;locale:Locale;onClose:()=>void;onRehearse?:(fingerprint:string)=>Promise<void>}){
  const ref=useRef<HTMLDialogElement>(null), heading=useRef<HTMLHeadingElement>(null);
+ const [ack,setAck]=useState(false),[phase,setPhase]=useState<'idle'|'checking'|'confirmed'|'stale'|'error'>('idle');
+ const working=useRef(false);
+ async function rehearse(event:FormEvent){
+  event.preventDefault();
+  if(!onRehearse||!ack||working.current||phase==='confirmed'||phase==='stale')return;
+  working.current=true;setPhase('checking');
+  try{await onRehearse(data.reviewFingerprint);setPhase('confirmed')}
+  catch(e){setPhase(e instanceof Error&&e.message==='409'?'stale':'error')}
+  finally{working.current=false}
+ }
  useEffect(()=>{
   const dialog=ref.current;
   dialog?.showModal();heading.current?.focus();
@@ -35,6 +45,13 @@ export function OfficialInvoicePreview({data,locale,onClose}:{data:OfficialSnaps
   <ol>{data.lines.map((l,i)=><li key={i}><strong className="official-review-text">{l.description}</strong><div>{decimal(l.quantity)} {l.unit} × {decimal(l.price)} {data.currency} ({decimal(l.discount)} %) = {decimal(l.amount)} {data.currency}</div></li>)}</ol>
   <dl><dt>{t.discount}</dt><dd>{decimal(data.documentDiscount)} %</dd><dt><strong>{t.total}</strong></dt><dd><strong>{decimal(data.total)} {data.currency}</strong></dd></dl>
   {data.notes&&<><h4>{t.notes}</h4><p className="official-review-text">{data.notes}</p></>}
+  {onRehearse&&<form className="official-rehearsal" onSubmit={rehearse} aria-labelledby="official-rehearsal-title">
+   <h4 id="official-rehearsal-title">{t.rehearsal}</h4>
+   <p>{t.rehearsalHint}</p>
+   <label><input type="checkbox" checked={ack} disabled={phase==='checking'||phase==='confirmed'||phase==='stale'} onChange={e=>setAck(e.target.checked)}/> {t.acknowledge}</label>
+   <button type="submit" disabled={!ack||phase==='checking'||phase==='confirmed'||phase==='stale'}>{t.confirm}</button>
+   {phase!=='idle'&&<p role={phase==='error'||phase==='stale'?'alert':'status'}>{t[phase]}</p>}
+  </form>}
   <button type="button" onClick={onClose}>{t.close}</button>
  </dialog>;
 }

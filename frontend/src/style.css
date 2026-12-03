@@ -25,3 +25,8 @@
 .official-review-text{white-space:pre-wrap}
 @media(max-width:480px){.official-parties,.official-review dl{grid-template-columns:1fr}.official-review dt{font-weight:600}.official-review dd:not(:last-child){margin-block-end:.4rem}}
 @media(prefers-color-scheme:dark){.official-review{background:#24313d;color:#eee}.official-review header p{background:#324859}}
+
+.official-rehearsal{margin-block:1rem;background:#edf4fa;padding:.85rem;border-radius:.55rem}
+.official-rehearsal :is(p,label){display:block;margin-block:.6rem}
+.official-rehearsal input{margin-inline-end:.3rem}
+@media(prefers-color-scheme:dark){.official-rehearsal{background:#324859}}

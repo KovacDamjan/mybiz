@@ -21,7 +21,7 @@ def eventually(check):
     raise AssertionError("Browser did not reach expected state: " + check.__name__)
 
 
-def verify_final_review(base, username, password, buyer, issue_date):
+def verify_final_review(base, username, password, buyer, issue_date, rehearsal):
     driver = shutil.which("chromedriver") or os.path.join(os.environ["CHROMEWEBDRIVER"], "chromedriver")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -88,7 +88,7 @@ def verify_final_review(base, username, password, buyer, issue_date):
                 assert notice in details["text"] and amount in details["text"], details
                 assert "SI56191000000123438" in details["text"] and buyer in details["text"], details
                 assert details["focused"] == "official-review-title" and details["fits"], details
-                assert len(details["buttons"]) == 1, details
+                assert len(details["buttons"]) == (2 if rehearsal else 1), details
 
             call("POST", root + "/window/rect", {"width": 1280, "height": 900})
             call("POST", root + "/url", {"url": base})
@@ -110,7 +110,15 @@ def verify_final_review(base, username, password, buyer, issue_date):
             eventually(lambda: js("return document.documentElement.clientWidth === 390 && document.documentElement.lang === 'en';"))
             click("#invoice-drafts button[aria-haspopup=dialog]")
             verify_dialog("Final invoice review", "This invoice has not been issued", "1.55 EUR")
-            click("dialog[open] button")
+            if rehearsal:
+                assert js("return document.querySelector('.official-rehearsal button').disabled;")
+                click(".official-rehearsal input")
+                assert not js("return document.querySelector('.official-rehearsal button').disabled;")
+                click(".official-rehearsal button")
+                eventually(lambda: js("return document.querySelector('.official-rehearsal [role=status]')?.textContent?.includes('No invoice was issued');"))
+                assert js("return document.querySelector('.official-rehearsal button').disabled;")
+                print("Browser confirmed: explicit checkbox and test-only confirmation on mobile")
+            click("dialog[open] > button")
             eventually(dismissed_and_focused)
             print("Browser review passed: Slovenian desktop, English 390px, accessible label, Escape and focus return")
         finally:

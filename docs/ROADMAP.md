@@ -18,4 +18,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 
 - Working development foundation: owner login, organization profile, partner and catalog editors, bilingual invoice drafts.
 - Working in the development sandbox: test-only issue flow, separate numbering, retry safety, frozen snapshots and bilingual TEST PDF. Production invoice issue, delivery and tax outputs remain off.
-- Next: complete real issuance rules without enabling them prematurely, then quotes and linked corrections. Keep the final NAS installation single-owner and validate separately with synthetic data.
+- The bilingual final review and stale-review protection were verified in [development CI](https://github.com/KovacDamjan/mybiz/actions/runs/47051962024). The explicit confirmation rehearsal stays separate from live issuance.
+- Next: verify safe rendering from an officially booked immutable snapshot; continue quotes and linked corrections without enabling live issuance. Keep the final NAS installation single-owner and validate separately with synthetic data.

@@ -104,6 +104,15 @@ export function Invoices({org,locale,canWrite}:{org:string;locale:Locale;canWrit
    }else setNotice('error');
   }finally{setBusy(false)}
  }
+ async function rehearseReview(fingerprint:string){
+  if(!draft||!canIssue)throw Error('404');
+  const token=await csrf();
+  const result=await api<{mode:string;confirmed:boolean;issued:boolean}>('/invoice-drafts/'+draft.id+'/official-preview/rehearsal',{
+   method:'POST',headers:{'Content-Type':'application/json',[token.headerName]:token.token},
+   body:JSON.stringify({version:draft.version,reviewFingerprint:fingerprint,acknowledged:true})
+  });
+  if(result.mode!=='REHEARSAL'||!result.confirmed||result.issued!==false)throw Error('invalid response');
+ }
  async function issueTest(){
   if(!draft||!canIssue||busy||dirty||!window.confirm(t.issueConfirm))return;
   setBusy(true);setNotice(null);
@@ -148,7 +157,7 @@ export function Invoices({org,locale,canWrite}:{org:string;locale:Locale;canWrit
    {readiness.errors.length>0&&<ul>{readiness.errors.map(code=><li key={code}>{readinessLabels[locale][code]??code}</li>)}</ul>}
    {!readiness.liveIssuanceEnabled&&<p>{t.checkGate} {readiness.activationBlocks.includes('VAT_STATUS_UNVERIFIED')&&t.checkVat}{readiness.activationBlocks.includes('VAT_STATUS_UNSUPPORTED')&&t.checkVatOther}{readiness.activationBlocks.includes('VAT_STATUS_OUTSIDE_PERIOD')&&t.checkVatDates}</p>}
   </div>}
-  {official&&<OfficialInvoicePreview data={official} locale={locale} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>officialTrigger.current?.focus())}}/>}
+  {official&&<OfficialInvoicePreview data={official} locale={locale} onRehearse={canIssue?rehearseReview:undefined} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>officialTrigger.current?.focus())}}/>}
   {draft&&preview&&<div className="invoice-preview"><h3>{t.preview}</h3>
    {draft.testIssuance?.test_number&&<p><strong>{t.issued}: {draft.testIssuance.test_number}</strong> · {draft.testIssuance.issued_on}</p>}
    {(snapshot||!draft.testIssuance?.test_number)&&<>

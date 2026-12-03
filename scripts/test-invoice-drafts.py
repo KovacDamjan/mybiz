@@ -137,6 +137,8 @@ assert confirmed["status"] == "SI_SMALL_BUSINESS_EXEMPT"
 assert confirmed["validFrom"] == today.isoformat() and confirmed["recordedAt"]
 checked = req(pre_path + "/issue-readiness")
 assert checked["dataComplete"] and not checked["liveIssuanceEnabled"] and checked["activationBlocks"] == ["LIVE_ISSUANCE_DISABLED"]
+cfg = req(drafts + "/capabilities")
+rehearsal_path = pre_path + "/official-preview/rehearsal"
 preview_path = pre_path + "/official-preview?version=2"
 peek = req(preview_path)
 assert len(peek["reviewFingerprint"]) == 64
@@ -144,10 +146,33 @@ assert peek["mode"] == "PREVIEW" and "number" not in peek and "issuedBy" not in 
 assert peek["seller"]["iban"] == "SI56191000000123438" and peek["buyer"]["name"] == "Test Customer"
 assert peek["dueDate"] == pre["dueDate"] and peek["serviceDate"] == today.isoformat()
 assert peek["total"] == patched["total"] and [line["amount"] for line in peek["lines"]] == ["2.06", "0.01"]
+confirmation = {"version": patched["version"], "reviewFingerprint": peek["reviewFingerprint"], "acknowledged": True}
+if cfg["testIssuance"]:
+    req(rehearsal_path, 403, "POST", confirmation)
+    req(rehearsal_path, 400, "POST", {**confirmation, "acknowledged": False}, csrf=True)
+    req(rehearsal_path, 400, "POST", {**confirmation, "acknowledged": None}, csrf=True)
+    req(rehearsal_path, 400, "POST", {**confirmation, "reviewFingerprint": "not-a-fingerprint"}, csrf=True)
+    req(rehearsal_path, 409, "POST", {**confirmation, "reviewFingerprint": "0"*64}, csrf=True)
+    req(rehearsal_path, 409, "POST", {**confirmation, "version": 1}, csrf=True)
+    req(f"/api/v1/organizations/{other_org}/invoice-drafts/{pre_path.split('/')[-1]}/official-preview/rehearsal",
+        403, "POST", confirmation, csrf=True)
+    seller = {"legalName": "CI Test Organization", "address": "Vzorčna ulica 1",
+              "postalCode": "1000", "city": "Ljubljana", "taxNumber": "12345678", "iban": "SI56191000000123438"}
+    req(api, 200, "PUT", {**seller, "address": "Spremenjeni naslov 1"}, csrf=True)
+    req(rehearsal_path, 409, "POST", confirmation, csrf=True)
+    assert req(preview_path)["reviewFingerprint"] != peek["reviewFingerprint"]
+    req(api, 200, "PUT", seller, csrf=True)
+    for _ in range(2):
+        assert req(rehearsal_path, 200, "POST", confirmation, csrf=True) == {
+            "mode": "REHEARSAL", "confirmed": True, "issued": False}
+    print("Explicit confirmation rehearsal passed: acknowledgment, owner scope, live data change and repeat safety")
+else:
+    req(rehearsal_path, 404, "POST", confirmation, csrf=True)
+    print("Confirmation rehearsal is disabled")
 if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
     from invoice_browser_smoke import verify_final_review
     verify_final_review(base, os.environ["MYBIZ_OWNER_USERNAME"], os.environ["MYBIZ_OWNER_PASSWORD"],
-                        peek["buyer"]["name"], today.isoformat())
+                        peek["buyer"]["name"], today.isoformat(), cfg["testIssuance"])
 assert req(preview_path) == peek and req(pre_path)["version"] == 2 and not req(pre_path)["test_issuance"]
 req(pre_path + "/official-preview?version=1", 409)
 req(pre_path + "/official-preview?version=0", 400)
@@ -156,12 +181,13 @@ req(f"/api/v1/organizations/{other_org}/invoice-drafts/{pre_path.split('/')[-1]}
 req(vat_path, 200, "PUT", {"expectedRevision": confirmed["revision"], "status": "UNCONFIRMED"}, csrf=True)
 assert "VAT_STATUS_UNVERIFIED" in req(pre_path + "/issue-readiness")["activationBlocks"]
 req(preview_path, 409)
+if cfg["testIssuance"]:
+    req(rehearsal_path, 409, "POST", confirmation, csrf=True)
 print("Official invoice preview passed: saved amount, dates, tenant access, stale version and revoked VAT")
 print("Invoice VAT settings smoke passed: owner attestation, validity, stale writes and live issuance lock")
 req(f"/api/v1/organizations/{other_org}/invoice-drafts/{pre_path.split('/')[-1]}/issue-readiness", 403)
 print("Invoice readiness smoke passed: service date, complete data, tenant access and live issuance block")
 
-cfg = req(drafts + "/capabilities")
 expected_test_mode = os.environ.get("MYBIZ_EXPECT_TEST_ISSUANCE")
 if expected_test_mode is not None:
     assert cfg["testIssuance"] == (expected_test_mode == "true"), cfg
