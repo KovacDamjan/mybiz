@@ -51,6 +51,33 @@ public class InvoiceDraftController {
         return readiness.check(org,id);
     }
 
+    @GetMapping(value="/{id}/official-preview", produces=MediaType.APPLICATION_JSON_VALUE)
+    @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
+    public ResponseEntity<String> officialPreview(Principal user, @PathVariable UUID org, @PathVariable UUID id,
+                                                   @RequestParam long version) {
+        access.require(user,org,true);
+        if (version<1) throw bad();
+        try {
+            var json=db.queryForObject("""
+                with input(org,draft,version) as (values (?::uuid,?::uuid,?::bigint)),
+                reviewed as materialized (
+                    select *,build_official_invoice_snapshot(org,draft,version,
+                        (statement_timestamp() at time zone 'Europe/Ljubljana')::date) as payload from input
+                )
+                select (payload || jsonb_build_object('mode','PREVIEW',
+                    'reviewFingerprint',official_invoice_review_fingerprint(org,draft,version,payload)))::text
+                from reviewed
+                """,String.class,org,id,version);
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).cacheControl(CacheControl.noStore()).body(json);
+        } catch (org.springframework.dao.DataAccessException e) {
+            if (e.getMostSpecificCause() instanceof java.sql.SQLException sql) {
+                if ("P0002".equals(sql.getSQLState())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+                if ("23514".equals(sql.getSQLState())) throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft not ready for preview");
+            }
+            throw e;
+        }
+    }
+
     @GetMapping("/capabilities")
     public Map<String,Boolean> capabilities(Principal user, @PathVariable UUID org) {
         access.require(user,org,false);

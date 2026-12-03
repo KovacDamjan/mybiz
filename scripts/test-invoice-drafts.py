@@ -32,6 +32,8 @@ def req(path, expected=200, method="GET", body=None, csrf=False, form=False):
     try:
         with http.open(request, timeout=10) as response:
             status, data = response.status, response.read()
+            if "/official-preview?" in path and status == 200:
+                assert "no-store" in response.headers["Cache-Control"]
             if response.headers.get_content_type() == "application/pdf":
                 assert status == expected
                 assert data.startswith(b"%PDF-")
@@ -120,6 +122,7 @@ assert patched["service_date"] == today.isoformat()
 preflight = req(pre_path + "/issue-readiness")
 assert preflight["dataComplete"] and not preflight["liveIssuanceEnabled"]
 assert "VAT_STATUS_UNVERIFIED" in preflight["activationBlocks"]
+req(pre_path + "/official-preview?version=2", 409)
 assert not req(pre_path)["test_issuance"]
 attestation = {"expectedRevision": vat["revision"], "status": "SI_SMALL_BUSINESS_EXEMPT",
                "validFrom": today.isoformat(), "validThrough": today.isoformat(), "attested": True}
@@ -134,8 +137,22 @@ assert confirmed["status"] == "SI_SMALL_BUSINESS_EXEMPT"
 assert confirmed["validFrom"] == today.isoformat() and confirmed["recordedAt"]
 checked = req(pre_path + "/issue-readiness")
 assert checked["dataComplete"] and not checked["liveIssuanceEnabled"] and checked["activationBlocks"] == ["LIVE_ISSUANCE_DISABLED"]
+preview_path = pre_path + "/official-preview?version=2"
+peek = req(preview_path)
+assert len(peek["reviewFingerprint"]) == 64
+assert peek["mode"] == "PREVIEW" and "number" not in peek and "issuedBy" not in peek
+assert peek["seller"]["iban"] == "SI56191000000123438" and peek["buyer"]["name"] == "Test Customer"
+assert peek["dueDate"] == pre["dueDate"] and peek["serviceDate"] == today.isoformat()
+assert peek["total"] == patched["total"] and [line["amount"] for line in peek["lines"]] == ["2.06", "0.01"]
+assert req(preview_path) == peek and req(pre_path)["version"] == 2 and not req(pre_path)["test_issuance"]
+req(pre_path + "/official-preview?version=1", 409)
+req(pre_path + "/official-preview?version=0", 400)
+req(drafts + "/" + str(uuid.uuid4()) + "/official-preview?version=1", 404)
+req(f"/api/v1/organizations/{other_org}/invoice-drafts/{pre_path.split('/')[-1]}/official-preview?version=2", 403)
 req(vat_path, 200, "PUT", {"expectedRevision": confirmed["revision"], "status": "UNCONFIRMED"}, csrf=True)
 assert "VAT_STATUS_UNVERIFIED" in req(pre_path + "/issue-readiness")["activationBlocks"]
+req(preview_path, 409)
+print("Official invoice preview passed: saved amount, dates, tenant access, stale version and revoked VAT")
 print("Invoice VAT settings smoke passed: owner attestation, validity, stale writes and live issuance lock")
 req(f"/api/v1/organizations/{other_org}/invoice-drafts/{pre_path.split('/')[-1]}/issue-readiness", 403)
 print("Invoice readiness smoke passed: service date, complete data, tenant access and live issuance block")

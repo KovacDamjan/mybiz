@@ -39,3 +39,7 @@ References: [FURS VAT identification guidance](https://www.fu.gov.si/poslovni_do
 The internal database transaction validates the draft and latest VAT attestation, allocates a separate organization/year number, and inserts the exact snapshot and attestation reference. Retrying for the same draft returns the original number. TEST and official counters never interact; a TEST-issued draft is ineligible. A booked draft and its lines are locked at the database layer, and the ledger is immutable.
 
 The SQL integration test books synthetic fixtures inside an explicitly rolled-back transaction. There is still no HTTP endpoint, production switch, official PDF, e-invoice export or sending in this step. Do not treat the ledger implementation as approval to issue: the final workflow still requires compliance acceptance, a preview and explicit owner confirmation.
+
+### Final invoice review (read-only)
+
+On a saved draft, **Končni predogled / Final review** shows the seller, buyer, bank details, dates, lines, discounts and amount that the supported booking logic would use. It requires the saved version and a currently applicable VAT attestation. The preview shares validation and snapshot construction with booking, and has no number or write side effects. It is not approval, a billable invoice or a way to turn on official issuance. The current review can only be closed; the internal booking transaction requires a fingerprint of that same reviewed data. The fingerprint detects changes and does not replace signed-in ownership or a future explicit confirmation button.

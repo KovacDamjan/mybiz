@@ -1,6 +1,7 @@
-import {useEffect,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {type Locale} from './i18n';
 import {csrf} from './auth';
+import {OfficialInvoicePreview,type OfficialSnapshot} from './official-invoice-preview';
 import {InvoiceVatSettings} from './invoice-vat';
 
 type Line={key:string;productId:string|null;description:string;unit:string;quantity:string;price:string;discount:string};
@@ -45,6 +46,8 @@ function total(d:Draft): string {
 export function Invoices({org,locale,canWrite}:{org:string;locale:Locale;canWrite:boolean}){
  const t=label[locale];const base='/api/v1/organizations/'+org;
  const [rows,setRows]=useState<ListRow[]>([]),[partners,setPartners]=useState<Partner[]>([]),[products,setProducts]=useState<Product[]>([]),[units,setUnits]=useState<Unit[]>([]);
+ const officialTrigger=useRef<HTMLButtonElement>(null);
+ const [official,setOfficial]=useState<OfficialSnapshot|null>(null);
  const [readiness,setReadiness]=useState<Readiness|null>(null);
  const [canIssue,setCanIssue]=useState(false),[snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [page,setPage]=useState(0),[draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[preview,setPreview]=useState(false),[dirty,setDirty]=useState(false),[notice,setNotice]=useState<'saved'|'conflict'|'error'|null>(null);
@@ -59,8 +62,8 @@ export function Invoices({org,locale,canWrite}:{org:string;locale:Locale;canWrit
   api<ListRow[]>('/invoice-drafts?page='+page).then(x=>{if(active)setRows(x)}).catch(()=>{if(active){setRows([]);setNotice('error')}}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false};
  },[org,page]);
- function change(p:Partial<Draft>){setDraft(d=>d?{...d,...p}:d);setDirty(true);setReadiness(null);setNotice(null)}
- function replace(d:Draft){setDraft(d);setSnapshot(null);setReadiness(null);setPreview(false);setDirty(false);setNotice(null)}
+ function change(p:Partial<Draft>){setDraft(d=>d?{...d,...p}:d);setDirty(true);setReadiness(null);setOfficial(null);setNotice(null)}
+ function replace(d:Draft){setDraft(d);setSnapshot(null);setReadiness(null);setOfficial(null);setPreview(false);setDirty(false);setNotice(null)}
  const canReplace=()=>!dirty||window.confirm(t.unsaved);
  async function open(id:string){
   if(!canReplace())return;
@@ -88,6 +91,19 @@ export function Invoices({org,locale,canWrite}:{org:string;locale:Locale;canWrit
   try{setReadiness(await api<Readiness>('/invoice-drafts/'+draft.id+'/issue-readiness'))}
   catch{setNotice('error')}finally{setBusy(false)}
  }
+ async function openOfficialPreview(){
+  if(!draft||!draft.version||busy||dirty)return;
+  setBusy(true);setNotice(null);setReadiness(null);
+  try{
+   setOfficial(await api<OfficialSnapshot>('/invoice-drafts/'+draft.id+'/official-preview?version='+draft.version));
+  }catch(e){
+   if(e instanceof Error&&e.message==='409'){
+    try{const state=await api<Readiness>('/invoice-drafts/'+draft.id+'/issue-readiness');setReadiness(state);
+     if(state.dataComplete&&state.activationBlocks.every(code=>!code.startsWith('VAT_STATUS_')))setNotice('conflict');
+    }catch{setNotice('error')}
+   }else setNotice('error');
+  }finally{setBusy(false)}
+ }
  async function issueTest(){
   if(!draft||!canIssue||busy||dirty||!window.confirm(t.issueConfirm))return;
   setBusy(true);setNotice(null);
@@ -104,7 +120,7 @@ export function Invoices({org,locale,canWrite}:{org:string;locale:Locale;canWrit
  function move(i:number,by:number){if(!draft)return;const next=[...draft.lines];[next[i],next[i+by]]=[next[i+by],next[i]];change({lines:next})}
  const numeric=(text:string,value:string,set:(v:string)=>void,maxDecimals:number,min=0,max?:number)=><label>{text}<input type="number" required min={min} max={max} step={10**-maxDecimals} value={value} onChange={e=>set(e.target.value)}/></label>;
  return <section id="invoice-drafts" aria-label={t.title}>
-  <h2>{t.title}</h2><p>{t.notice}</p><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} onSaved={()=>setReadiness(null)}/>{notice&&<p role={notice==='saved'?'status':'alert'}>{t[notice]}</p>}
+  <h2>{t.title}</h2><p>{t.notice}</p><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} onSaved={()=>{setReadiness(null);setOfficial(null)}}/>{notice&&<p role={notice==='saved'?'status':'alert'}>{t[notice]}</p>}
   {canWrite&&<button type="button" disabled={busy} onClick={()=>{if(canReplace())replace(blank())}}>{t.new}</button>}
   {loading?<p role="status">{t.loading}</p>:rows.length?<ul>{rows.map(r=><li key={r.id}><button type="button" disabled={busy} onClick={()=>void open(r.id)}>{r.test_number&&r.test_number+' · '}{r.partner_name} · {r.invoice_date} · {(locale==='sl'?r.total.replace('.',','):r.total)+' EUR'}</button></li>)}</ul>:<p>{t.noRows}</p>}
   {page>0&&<button type="button" disabled={loading} onClick={()=>setPage(page-1)}>{t.previous}</button>} {rows.length===25&&<button type="button" disabled={loading} onClick={()=>setPage(page+1)}>{t.next}</button>}
@@ -125,13 +141,14 @@ export function Invoices({org,locale,canWrite}:{org:string;locale:Locale;canWrit
    <label>{t.catalog}<select value="" onChange={e=>{const p=products.find(x=>x.id===e.target.value);if(p)change({lines:[...draft.lines,{...line(),productId:p.id,description:(p.name+(p.description?'\n'+p.description:'')).slice(0,10000),unit:units.find(u=>u.id===p.unit_id)?.symbol??'',price:p.price_text,discount:p.discount_text}]})}}><option value="">+</option>{products.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
    {numeric(t.grandDiscount,draft.documentDiscount,documentDiscount=>change({documentDiscount}),2,0,100)}
    <label>{t.notes}<textarea maxLength={10000} value={draft.notes} onChange={e=>change({notes:e.target.value})}/></label>
-   <button type="button" aria-expanded={preview} onClick={()=>setPreview(!preview)}>{t.preview}</button> <button type="submit">{t.save}</button> {draft.version>0&&!dirty&&<button type="button" onClick={()=>void checkReadiness()}>{t.check}</button>} {canIssue&&draft.version>0&&!dirty&&<button type="button" onClick={()=>void issueTest()}>{t.issue}</button>}
+   <button type="button" aria-expanded={preview} onClick={()=>setPreview(!preview)}>{t.preview}</button> <button type="submit">{t.save}</button> {draft.version>0&&!dirty&&<button type="button" onClick={()=>void checkReadiness()}>{t.check}</button>} {draft.version>0&&!dirty&&<button ref={officialTrigger} type="button" aria-haspopup="dialog" onClick={()=>void openOfficialPreview()}>{locale==='sl'?'Končni predogled':'Final review'}</button>} {canIssue&&draft.version>0&&!dirty&&<button type="button" onClick={()=>void issueTest()}>{t.issue}</button>}
   </fieldset></form>}
   {readiness&&<div role="status">
    <p><strong>{readiness.dataComplete?t.checkReady:t.checkIssues}</strong></p>
    {readiness.errors.length>0&&<ul>{readiness.errors.map(code=><li key={code}>{readinessLabels[locale][code]??code}</li>)}</ul>}
    {!readiness.liveIssuanceEnabled&&<p>{t.checkGate} {readiness.activationBlocks.includes('VAT_STATUS_UNVERIFIED')&&t.checkVat}{readiness.activationBlocks.includes('VAT_STATUS_UNSUPPORTED')&&t.checkVatOther}{readiness.activationBlocks.includes('VAT_STATUS_OUTSIDE_PERIOD')&&t.checkVatDates}</p>}
   </div>}
+  {official&&<OfficialInvoicePreview data={official} locale={locale} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>officialTrigger.current?.focus())}}/>}
   {draft&&preview&&<div className="invoice-preview"><h3>{t.preview}</h3>
    {draft.testIssuance?.test_number&&<p><strong>{t.issued}: {draft.testIssuance.test_number}</strong> · {draft.testIssuance.issued_on}</p>}
    {(snapshot||!draft.testIssuance?.test_number)&&<>
