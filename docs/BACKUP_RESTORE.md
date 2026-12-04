@@ -31,6 +31,18 @@ These scripts refuse remote Docker contexts to avoid streaming confidential data
 
 The CI rehearsal takes a backup of the disposable synthetic dataset, compares source and restored schema/ledger summaries, checks nonempty archives, exact attachment digests and intact encrypted owner-factor state, and demonstrates that a corrupted archive is rejected. This is evidence for the development setup, not an actual Synology recovery.
 
+## Portainer rollback check (disposable Docker only)
+
+The one-stack check deliberately fails a candidate service after a simulated
+schema/data change on a **separate** candidate volume. It restores the
+checksum-verified, release-matched backup to a second fresh volume, verifies
+database summaries, then starts the exact known-good images. The health
+check, HTTPS owner sign-in and the exact saved draft must work on the fresh
+volume. The original volume is reopened separately to prove it is unchanged.
+This rehearsal uses one known-good build and an injected failure, not two
+different released versions or an actual Synology migration. No live
+restore or downgrade is automated.
+
 ## Actual recovery or rollback (deliberately not automated)
 
 1. Stop MyBiz writes and retain the original data volume untouched. Record the current and target release, image digests and database version. Keep and verify a recovery-point backup. Restore a PostgreSQL backup to a **new empty volume** using the compatible major version, not over the failing original.

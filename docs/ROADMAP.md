@@ -108,3 +108,9 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   formula-free Excel workbook in addition to CSV. Ordinary values are
   numeric, and exact decimal text preserves cents above Excel's precision
   limit. The export is not a DDD-DDD return.
+
+- The [Portainer rollback rehearsal](BACKUP_RESTORE.md#portainer-rollback-check-disposable-docker-only)
+  injects a candidate startup failure after a synthetic database change,
+  restores a matching snapshot into an empty volume, and requires the
+  pinned images, HTTPS sign-in and exact draft to work after recovery.
+  No real migration or NAS rollback is performed.

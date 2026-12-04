@@ -72,3 +72,10 @@ POT_DO_KOPIJE`. Ta ukaz ni živa obnovitev.
 že spremenjeni bazi. Pred vrnitvijo preveri združljivost ali obnovi preverjeno
 prednadgradno kopijo v ločen trajni volumen; prvotnega ne prepiši. Ohraniti
 je treba tudi pravilen ključ TOTP in prejšnji točen paket.
+
+
+Pri [preizkusu vrnitve v ločenem okolju](BACKUP_RESTORE.md#portainer-rollback-check-disposable-docker-only)
+namerno odpove kandidat po vzorčni spremembi baze. Prejšnje točne slike
+morajo nato delovati s potrjeno kopijo na drugem, praznem volumnu.
+To ni samodejna obnova na Synologyju niti zagotovilo, da je vsaka prihodnja
+migracija združljiva s prejšnjimi slikami.
