@@ -3,6 +3,7 @@
 
 import argparse
 import json
+from decimal import Decimal
 from hashlib import sha256
 from pathlib import Path
 from unittest import TestCase
@@ -164,7 +165,7 @@ CALCULATED_FIELDS = {
 
 
 
-def capture_doc(raw, calculated=False):
+def exact_fixture_json(raw):
     if len(raw) > 1024:
         raise ValueError("Unexpected capture size")
 
@@ -174,7 +175,11 @@ def capture_doc(raw, calculated=False):
             raise ValueError("Duplicate fixture member")
         return result
 
-    data = json.loads(raw, object_pairs_hook=unique_members)
+    return json.loads(raw, object_pairs_hook=unique_members)
+
+
+def capture_doc(raw, calculated=False):
+    data = exact_fixture_json(raw)
     label, revision, amounts = (
         ("MYBIZ_DDD_FICTIONAL_CALCULATION_2026", 4, CALCULATED_FIELDS) if calculated
         else ("MYBIZ_DDD_FICTIONAL_REVIEW_2026", 2, CAPTURE_FIELDS)
@@ -208,6 +213,60 @@ def check_capture(schema, raw, calculated=False):
     if doc.find(f".//{{{EDP}}}taxpayer/{{{EDP}}}taxNumber") is not None or at(doc,"d:body/d:DDD_DDD/d:Att16") is not None:
         raise ValueError("The capture probe must not contain identity or Annex 16")
     return present
+
+
+ANNEX_ROWS = [
+    dict(name="MYBIZ FICTIONAL ČEBELA", taxNo="10000001", kind="A", amount="0.10"),
+    dict(name="MYBIZ FICTIONAL ŽOLNA", taxNo="10000002", kind="B", amount="0.20"),
+    dict(name="MYBIZ FICTIONAL ŠKRJANEC", taxNo="10000004", kind="C", amount="100.01"),
+]
+ANNEX_TOTAL_CODES = {"A": "E10RelationTypeASum", "B": "E10RelationTypeBSum",
+                     "C": "E10RelationTypeCSum", "all": "E10Sum"}
+
+
+def annex_totals(rows):
+    amounts = {kind: sum((Decimal(row["amount"]) for row in rows if row["kind"] == kind), Decimal("0.00"))
+               for kind in "ABC"}
+    return {f: format(n, ".2f") for f, n in {**amounts, "all": sum(amounts.values())}.items()}
+
+
+def build_annex_capture(raw, calculated_raw):
+    data = exact_fixture_json(raw)
+    if type(data) is not dict or set(data) != {"fixture", "revision", "rows", "totals"} \
+            or data["fixture"] != "MYBIZ_DDD_FICTIONAL_ANNEX16_2026" \
+            or type(data["revision"]) is not int or data["revision"] != 5 \
+            or data["rows"] != ANNEX_ROWS or data["totals"] != annex_totals(ANNEX_ROWS):
+        raise ValueError("Only the expected fictional Annex 16 rows and totals are supported")
+    doc = capture_doc(calculated_raw, calculated=True)
+    flag = at(doc, "d:body/d:DDD_DDD/d:EnclosedAtt16")
+    flag.text = "true"
+    annex = xml.Element(f"{{{F}}}Att16")
+    flag.addnext(annex)
+    table = child(annex, "Table")
+    for item in data["rows"]:
+        row = child(table, "RowData")
+        for code, key in (("RelatedPersonName", "name"), ("TaxNo", "taxNo"), ("RelationType", "kind"), ("E10", "amount")):
+            child(row, code, item[key])
+    for kind, code in ANNEX_TOTAL_CODES.items():
+        child(annex, code, data["totals"][kind])
+    return doc
+
+
+def verify_annex_document(schema, doc):
+    schema.assertValid(doc)
+    part = at(doc, "d:body/d:DDD_DDD/d:Att01n")
+    actual_part = {xml.QName(e).localname: e.text for e in part if e.get(f"{{{XSI}}}nil") != "true"}
+    if actual_part != CALCULATED_FIELDS:
+        raise ValueError("Annex 16 changed the Part VI amounts")
+    annex = at(doc, "d:body/d:DDD_DDD/d:Att16")
+    if annex is None or at(doc, "d:body/d:DDD_DDD/d:EnclosedAtt16").text != "true":
+        raise ValueError("Annex 16 and its inclusion flag disagree")
+    rows = [dict(name=at(row,"d:RelatedPersonName").text, taxNo=at(row,"d:TaxNo").text,
+                 kind=at(row,"d:RelationType").text, amount=at(row,"d:E10").text)
+            for row in at(annex,"d:Table")]
+    actual_totals = {kind: at(annex,"d:" + code).text for kind,code in ANNEX_TOTAL_CODES.items()}
+    if rows != ANNEX_ROWS or actual_totals != annex_totals(rows):
+        raise ValueError("Restated Annex 16 rows or totals differ")
 
 
 def run_checks(schema):
@@ -272,6 +331,22 @@ def run_checks(schema):
     with test.assertRaises(ValueError):
         check_capture(schema, json.dumps(valid_capture), calculated=True)
 
+    annex_fixture = {"fixture": "MYBIZ_DDD_FICTIONAL_ANNEX16_2026", "revision": 5,
+                     "rows": ANNEX_ROWS, "totals": {"A":"0.10","B":"0.20","C":"100.01","all":"100.31"}}
+    def fresh_annex():
+        return parse_without_doctype(xml.tostring(build_annex_capture(json.dumps(annex_fixture),
+                    json.dumps(valid_calculated)),encoding="UTF-8"),parser())
+    verify_annex_document(schema, fresh_annex())
+    for path, corrupted in (("d:Att16/d:E10Sum","100.30"), ("d:Att01n/d:E10","14500.31"),
+                            ("d:EnclosedAtt16","false"), ("d:Att16/d:Table/d:RowData/d:RelationType","C")):
+        wrong = fresh_annex()
+        at(wrong,"d:body/d:DDD_DDD/"+path).text = corrupted
+        schema.assertValid(wrong)  # structure alone accepts these inconsistencies
+        with test.assertRaises(ValueError):
+            verify_annex_document(schema,wrong)
+    with test.assertRaises(ValueError):
+        build_annex_capture(json.dumps({**annex_fixture,"rows":[ANNEX_ROWS[0]]*3}),json.dumps(valid_calculated))
+
     with test.assertRaises(ValueError):
         parse_without_doctype(b'<!DOCTYPE sample><sample/>', parser())
     with test.assertRaises(OSError):
@@ -283,6 +358,7 @@ if __name__ == "__main__":
     args.add_argument("cache", type=Path, help="directory with the two byte-exact official XSDs")
     args.add_argument("--captured-fixture", type=Path, help="exact synthetic handoff from the rollback-only Java test")
     args.add_argument("--calculated-fixture", type=Path, help="exact synthetic calculation from the rollback-only Java test")
+    args.add_argument("--annex-fixture", type=Path, help="exact fictional Annex 16 from the rollback-only Java test")
     config = args.parse_args()
     schema = schema_from_cache(config.cache)
     run_checks(schema)
@@ -294,4 +370,11 @@ if __name__ == "__main__":
         with config.calculated_fixture.open("rb") as source:
             check_capture(schema, source.read(1025), calculated=True)
         print("DDD v11: saved synthetic review populated six computed fields without rounding; no liability or balance fields.")
+    if config.annex_fixture is not None:
+        if config.calculated_fixture is None:
+            args.error("--annex-fixture requires --calculated-fixture")
+        with config.annex_fixture.open("rb") as annex, config.calculated_fixture.open("rb") as calculated:
+            fixture_doc=build_annex_capture(annex.read(1025),calculated.read(1025))
+        verify_annex_document(schema,parse_without_doctype(xml.tostring(fixture_doc,encoding="UTF-8"),parser()))
+        print("DDD v11: saved synthetic Annex 16 rows, group totals and total matched without changing Part VI.")
     print("DDD v11: synthetic structure, negative cases and offline dependency pin passed.")

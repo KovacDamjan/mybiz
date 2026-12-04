@@ -29,7 +29,14 @@ class Ddd2026ReviewedInputsTest {
     private static final Map<String,String> EXPECTED_CALCULATED=Map.of(
         "E10","14400.00","E30","0.00","E90","0.00","E130","14400.00","E500","10760.00",
         "E510","3640.00","E630","3640.00","E763","3640.00","E780","728.00","E830","500.00");
-    private record Proof(Ddd2026ReviewedInputs.Captured base,Map<String,String> calculated) {}
+    private static final List<AnnualDisclosure.Entry> ANNEX_ROWS=List.of(
+        new AnnualDisclosure.Entry("MYBIZ FICTIONAL ČEBELA","10000001",AnnualDisclosure.Kind.A,"0.10","Synthetic underlying record A"),
+        new AnnualDisclosure.Entry("MYBIZ FICTIONAL ŽOLNA","10000002",AnnualDisclosure.Kind.B,"0.20","Synthetic underlying record B"),
+        new AnnualDisclosure.Entry("MYBIZ FICTIONAL ŠKRJANEC","10000004",AnnualDisclosure.Kind.C,"100.01","Synthetic underlying record C"));
+    private static final AnnualDisclosure.Totals ANNEX_TOTALS=new AnnualDisclosure.Totals("0.10","0.20","100.01","100.31");
+    private record Proof(Ddd2026ReviewedInputs.Captured base,Map<String,String> calculated,
+                         AnnualTaxReviewController.Review annex) {}
+
 
 
     @Test void capturesExplicitZeroAndBothOffsettingAmountsAndNothingElse() {
@@ -107,7 +114,15 @@ class Ddd2026ReviewedInputsTest {
             var calculated=Ddd2026ReconciliationFixture.candidate(evidence);
             assertEquals(EXPECTED_CALCULATED,calculated);
             assertFalse(calculated.containsValue("917.00"));
-            return new Proof(frozen,calculated);
+            var declared=new AnnualDisclosure.Input(AnnualDisclosure.Choice.DECLARED,"",ANNEX_ROWS);
+            controller.save(owner,org,2026,UUID.randomUUID(),new Save(4,true,input(zero,ASSESSED,"500.00","917.00","14400.00",declared)));
+            var annex=controller.read(owner,org,2026,5).getBody();
+            assertEquals(ANNEX_ROWS,annex.inputs().disclosure().entries());
+            assertEquals(ANNEX_TOTALS,annex.disclosureTotals());
+            assertEquals(AnnualDisclosure.Choice.NONE,saved.inputs().disclosure().choice());
+            assertEquals(common.amounts(),Ddd2026ReviewedInputs.capture(annex).amounts());
+            assertFalse(annex.filingAvailable());
+            return new Proof(frozen,calculated,annex);
         });
         assertEquals(0,db.queryForObject("select count(*) from annual_tax_review_revisions where organization_id=?",Integer.class,org));
         // An optional handoff to the offline pinned-XSD proof. Only this test's
@@ -122,6 +137,16 @@ class Ddd2026ReviewedInputsTest {
                 capture.base().revision(),capture.base().amounts());
             writeFixture(dir.resolve("ddd-2026-synthetic-calculation.json"),"MYBIZ_DDD_FICTIONAL_CALCULATION_2026",
                 4,capture.calculated());
+            var annex=capture.annex();
+            assertEquals(ANNEX_ROWS,annex.inputs().disclosure().entries());
+            assertEquals(ANNEX_TOTALS,annex.disclosureTotals());
+            var rows=annex.inputs().disclosure().entries().stream().map(row->Map.of(
+                "name",row.name(),"taxNo",row.taxId(),"kind",row.kind().name(),"amount",row.amount())).toList();
+            var totals=annex.disclosureTotals();
+            var payload=Map.of("fixture","MYBIZ_DDD_FICTIONAL_ANNEX16_2026","revision",annex.revision(),
+                "rows",rows,"totals",Map.of("A",totals.a(),"B",totals.b(),"C",totals.c(),"all",totals.total()));
+            Files.writeString(dir.resolve("ddd-2026-synthetic-annex16.json"),new ObjectMapper().writeValueAsString(payload),
+                java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE);
         }
     }
 
@@ -135,10 +160,13 @@ class Ddd2026ReviewedInputsTest {
         return input(split,advances,assessed,paid,"14400.01");
     }
     private static Input input(DirectionalAdjustment split,AdvanceEvidence advances,String assessed,String paid,String revenue) {
+        return input(split,advances,assessed,paid,revenue,
+                new AnnualDisclosure.Input(AnnualDisclosure.Choice.NONE,"Synthetic evidence: no Annex 16 rows",List.of()));
+    }
+    private static Input input(DirectionalAdjustment split,AdvanceEvidence advances,String assessed,String paid,String revenue,
+            AnnualDisclosure.Input disclosure) {
         return new Input(1,FROM,THROUGH,Regime.NORMIRANI,Insurance.PART_TIME,revenue,"Synthetic accounting record",
-                "0.00","Synthetic net note",assessed,paid,"0.00","Synthetic cash reconciliation",List.of(),
-                new AnnualDisclosure.Input(AnnualDisclosure.Choice.NONE,"Synthetic evidence: no Annex 16 rows",List.of()),
-                split,advances);
+                "0.00","Synthetic net note",assessed,paid,"0.00","Synthetic cash reconciliation",List.of(),disclosure,split,advances);
     }
     private static Review review(Status status,Input input,int year,int revision) {
         return new Review(year,revision,status,input,List.of(),false,STAMP,null,null);

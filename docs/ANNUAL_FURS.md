@@ -192,3 +192,14 @@ against the official schema. Use the same scratch setup and
 `--calculated-fixture ddd-2026-synthetic-calculation.json` for the offline
 check. It still leaves liability, either settlement direction, unaudited
 rounding and all non-rehearsed cases out, and sends nothing to eDavki.
+
+
+A third frozen synthetic replay reads saved Annex 16 rows and totals from
+the annual-review controller. It serializes the A/B/C rows and cent-exact
+subtotals without transferring local source notes, and verifies that the
+overall revenue in Part VI is unchanged. The probe also refuses a
+changed relationship code, an inconsistent sum, an incorrect inclusion
+flag or a changed Part VI value even when the XML schema accepts the
+structure. Use `--annex-fixture` with `--calculated-fixture` in the
+offline scratch run. This does not classify parties or establish that a
+complete annual return will be accepted in eDavki.
