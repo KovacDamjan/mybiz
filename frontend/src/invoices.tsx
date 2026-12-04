@@ -87,7 +87,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  const handledHash=useRef('');
  const [rows,setRows]=useState<ListRow[]>([]),[partners,setPartners]=useState<Partner[]>([]),[products,setProducts]=useState<Product[]>([]),[units,setUnits]=useState<Unit[]>([]);
  const officialTrigger=useRef<HTMLButtonElement>(null);
- const [official,setOfficial]=useState<OfficialSnapshot|null>(null);
+ const [official,setOfficial]=useState<{id:string;version:number;data:OfficialSnapshot}|null>(null);
  const [readiness,setReadiness]=useState<Readiness|null>(null);
  const [canIssue,setCanIssue]=useState(false),[snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [page,setPage]=useState(0),[draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[preview,setPreview]=useState(false),[dirty,setDirty]=useState(false),[notice,setNotice]=useState<'saved'|'conflict'|'error'|'notConvertible'|null>(null);
@@ -215,7 +215,8 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   if(!draft||!draft.version||busy||dirty)return;
   setBusy(true);setNotice(null);setReadiness(null);
   try{
-   setOfficial(await api<OfficialSnapshot>('/invoice-drafts/'+draft.id+'/official-preview?version='+draft.version));
+   const {id,version}=draft;
+   setOfficial({id,version,data:await fetchOfficialPreview(id,version)});
   }catch(e){
    if(e instanceof Error&&e.message==='409'){
     try{const state=await api<Readiness>('/invoice-drafts/'+draft.id+'/issue-readiness');setReadiness(state);
@@ -224,12 +225,15 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    }else setNotice('error');
   }finally{setBusy(false)}
  }
- async function rehearseReview(fingerprint:string){
-  if(!draft||!canIssue)throw Error('404');
+ function fetchOfficialPreview(id:string,version:number){
+  return api<OfficialSnapshot>('/invoice-drafts/'+id+'/official-preview?version='+version);
+ }
+ async function rehearseReview(target:{id:string;version:number},fingerprint:string){
+  if(!canIssue)throw Error('404');
   const token=await csrf();
-  const result=await api<{mode:string;confirmed:boolean;issued:boolean}>('/invoice-drafts/'+draft.id+'/official-preview/rehearsal',{
+  const result=await api<{mode:string;confirmed:boolean;issued:boolean}>('/invoice-drafts/'+target.id+'/official-preview/rehearsal',{
    method:'POST',headers:{'Content-Type':'application/json',[token.headerName]:token.token},
-   body:JSON.stringify({version:draft.version,reviewFingerprint:fingerprint,acknowledged:true})
+   body:JSON.stringify({version:target.version,reviewFingerprint:fingerprint,acknowledged:true})
   });
   if(result.mode!=='REHEARSAL'||!result.confirmed||result.issued!==false)throw Error('invalid response');
  }
@@ -379,6 +383,6 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    {readiness.errors.length>0&&<ul>{readiness.errors.map(code=><li key={code}>{readinessLabels[locale][code]??code}</li>)}</ul>}
    {!readiness.liveIssuanceEnabled&&<p>{t.checkGate} {readiness.activationBlocks.includes('VAT_STATUS_UNVERIFIED')&&t.checkVat}{readiness.activationBlocks.includes('VAT_STATUS_UNSUPPORTED')&&t.checkVatOther}{readiness.activationBlocks.includes('VAT_STATUS_OUTSIDE_PERIOD')&&t.checkVatDates}</p>}
   </div>}
-  {official&&<OfficialInvoicePreview data={official} locale={locale} onRehearse={canIssue?rehearseReview:undefined} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>officialTrigger.current?.focus())}}/>}
+  {official&&<OfficialInvoicePreview data={official.data} locale={locale} onRefresh={()=>fetchOfficialPreview(official.id,official.version)} onRehearse={canIssue?hash=>rehearseReview(official,hash):undefined} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>officialTrigger.current?.focus())}}/>}
  </section>;
 }

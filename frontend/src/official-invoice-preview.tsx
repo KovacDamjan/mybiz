@@ -9,20 +9,32 @@ export type OfficialSnapshot={
 };
 
 const labels={
- sl:{title:'Končni predogled računa',notice:'Predogled brez številke. Račun ni izdan in ga še ni mogoče izdati.',seller:'Izdajatelj',buyer:'Kupec',tax:'Davčna številka',registration:'Matična številka',issue:'Datum izdaje',service:'Datum storitve',due:'Rok plačila',payment:'Plačilo',transfer:'Bančno nakazilo',vat:'Status DDV',exempt:'Oprostitev za male davčne zavezance (po tvoji potrditvi)',discount:'Popust na račun',total:'Za plačilo',close:'Nazaj na osnutek',items:'Postavke računa',notes:'Opombe',rehearsal:'Preizkus potrditve',rehearsalHint:'S tem samo preizkusiš potrditev. Račun ne dobi številke in ostane osnutek.',acknowledge:'Pregledal sem podatke na računu.',confirm:'Preizkusi potrditev',checking:'Preverjam podatke …',confirmed:'Potrditev je uspela. Račun ni bil izdan.',stale:'Podatki so se spremenili. Zapri predogled in znova odpri osnutek.',error:'Potrditev ni uspela. Poskusi znova.'},
- en:{title:'Final invoice review',notice:'Preview without a number. This invoice has not been issued, and live issuance is unavailable.',seller:'Seller',buyer:'Customer',tax:'Tax number',registration:'Registration number',issue:'Issue date',service:'Service date',due:'Due date',payment:'Payment',transfer:'Bank transfer',vat:'VAT status',exempt:'Small-business exemption (as attested by you)',discount:'Invoice discount',total:'Amount due',close:'Back to draft',items:'Invoice lines',notes:'Notes',rehearsal:'Confirmation rehearsal',rehearsalHint:'This only tests the confirmation step. The invoice stays a draft and gets no number.',acknowledge:'I have reviewed the invoice details.',confirm:'Test confirmation',checking:'Checking details…',confirmed:'Confirmation passed. No invoice was issued.',stale:'The details have changed. Close the review and reopen the draft.',error:'Confirmation failed. Try again.'},
+ sl:{title:'Končni predogled računa',notice:'Predogled brez številke. Račun ni izdan in ga še ni mogoče izdati.',seller:'Izdajatelj',buyer:'Kupec',tax:'Davčna številka',registration:'Matična številka',issue:'Datum izdaje',service:'Datum storitve',due:'Rok plačila',payment:'Plačilo',transfer:'Bančno nakazilo',vat:'Status DDV',exempt:'Oprostitev za male davčne zavezance (po tvoji potrditvi)',discount:'Popust na račun',total:'Za plačilo',close:'Nazaj na osnutek',items:'Postavke računa',notes:'Opombe',rehearsal:'Preizkus potrditve',rehearsalHint:'S tem samo preizkusiš potrditev. Račun ne dobi številke in ostane osnutek.',acknowledge:'Pregledal sem podatke na računu.',confirm:'Preizkusi potrditev',checking:'Preverjam podatke …',confirmed:'Potrditev je uspela. Račun ni bil izdan.',stale:'Podatki so se spremenili. Osveži predogled in jih ponovno preveri.',refresh:'Osveži predogled',refreshing:'Osvežujem predogled …',refreshed:'Prikazani so osveženi podatki. Pred potrditvijo jih ponovno preglej.',reloadError:'Osvežitev ni uspela. Poskusi znova.',unavailable:'Predogleda ni več mogoče osvežiti. Vrni se na seznam in znova odpri shranjeni osnutek.',error:'Potrditev ni uspela. Poskusi znova.'},
+ en:{title:'Final invoice review',notice:'Preview without a number. This invoice has not been issued, and live issuance is unavailable.',seller:'Seller',buyer:'Customer',tax:'Tax number',registration:'Registration number',issue:'Issue date',service:'Service date',due:'Due date',payment:'Payment',transfer:'Bank transfer',vat:'VAT status',exempt:'Small-business exemption (as attested by you)',discount:'Invoice discount',total:'Amount due',close:'Back to draft',items:'Invoice lines',notes:'Notes',rehearsal:'Confirmation rehearsal',rehearsalHint:'This only tests the confirmation step. The invoice stays a draft and gets no number.',acknowledge:'I have reviewed the invoice details.',confirm:'Test confirmation',checking:'Checking details…',confirmed:'Confirmation passed. No invoice was issued.',stale:'The details have changed. Refresh the review and check them again.',refresh:'Refresh review',refreshing:'Refreshing review…',refreshed:'The details are refreshed. Review them again before confirming.',reloadError:'Could not refresh the review. Try again.',unavailable:'This review can no longer be refreshed. Return to the draft list and reopen the saved draft.',error:'Confirmation failed. Try again.'},
 };
 
-export function OfficialInvoicePreview({data,locale,onClose,onRehearse}:{data:OfficialSnapshot;locale:Locale;onClose:()=>void;onRehearse?:(fingerprint:string)=>Promise<void>}){
- const ref=useRef<HTMLDialogElement>(null), heading=useRef<HTMLHeadingElement>(null);
- const [ack,setAck]=useState(false),[phase,setPhase]=useState<'idle'|'checking'|'confirmed'|'stale'|'error'>('idle');
+export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,onRefresh}:{data:OfficialSnapshot;locale:Locale;onClose:()=>void;
+ onRehearse?:(fingerprint:string)=>Promise<void>;onRefresh:()=>Promise<OfficialSnapshot>}){
+ const ref=useRef<HTMLDialogElement>(null), heading=useRef<HTMLHeadingElement>(null),message=useRef<HTMLParagraphElement>(null);
+ const [data,setData]=useState(initial),[ack,setAck]=useState(false);
+ const [phase,setPhase]=useState<'idle'|'checking'|'confirmed'|'stale'|'error'|'refreshing'|'refreshed'|'reloadError'|'unavailable'>('idle');
+ const mayConfirm=phase==='idle'||phase==='refreshed'||phase==='error';
  const working=useRef(false);
  async function rehearse(event:FormEvent){
   event.preventDefault();
-  if(!onRehearse||!ack||working.current||phase==='confirmed'||phase==='stale')return;
+  if(!onRehearse||!ack||working.current||!mayConfirm)return;
   working.current=true;setPhase('checking');
   try{await onRehearse(data.reviewFingerprint);setPhase('confirmed')}
-  catch(e){setPhase(e instanceof Error&&e.message==='409'?'stale':'error')}
+  catch(e){setAck(false);setPhase(e instanceof Error&&['409','404'].includes(e.message)?'stale':'error')}
+  finally{working.current=false}
+ }
+ async function refresh(){
+  if(working.current||!['stale','reloadError'].includes(phase))return;
+  working.current=true;setAck(false);setPhase('refreshing');
+  try{
+   setData(await onRefresh());setPhase('refreshed');
+   heading.current?.focus();
+  }catch(e){setPhase(e instanceof Error&&['409','404'].includes(e.message)?'unavailable':'reloadError')}
   finally{working.current=false}
  }
  useEffect(()=>{
@@ -30,6 +42,8 @@ export function OfficialInvoicePreview({data,locale,onClose,onRehearse}:{data:Of
   dialog?.showModal();heading.current?.focus();
   return()=>dialog?.close();
  },[]);
+ const isAlert=['error','stale','reloadError','unavailable'].includes(phase);
+ useEffect(()=>{if(isAlert)message.current?.focus()},[phase,isAlert]);
  const t=labels[locale], decimal=(value:string)=>locale==='sl'?value.replace('.',','):value;
  const party=(title:string,record:Party)=><div><h4>{title}</h4>
   <address><strong>{record.name}</strong><br/>{record.address}<br/>{record.postalCode} {record.city}</address>
@@ -48,9 +62,10 @@ export function OfficialInvoicePreview({data,locale,onClose,onRehearse}:{data:Of
   {onRehearse&&<form className="official-rehearsal" onSubmit={rehearse} aria-labelledby="official-rehearsal-title">
    <h4 id="official-rehearsal-title">{t.rehearsal}</h4>
    <p>{t.rehearsalHint}</p>
-   <label><input type="checkbox" checked={ack} disabled={phase==='checking'||phase==='confirmed'||phase==='stale'} onChange={e=>setAck(e.target.checked)}/> {t.acknowledge}</label>
-   <button type="submit" disabled={!ack||phase==='checking'||phase==='confirmed'||phase==='stale'}>{t.confirm}</button>
-   {phase!=='idle'&&<p role={phase==='error'||phase==='stale'?'alert':'status'}>{t[phase]}</p>}
+   <label><input type="checkbox" checked={ack} disabled={!mayConfirm} onChange={e=>setAck(e.target.checked)}/> {t.acknowledge}</label>
+   <button type="submit" disabled={!ack||!mayConfirm}>{t.confirm}</button>
+   {phase!=='idle'&&<p ref={message} tabIndex={isAlert?-1:undefined} role={isAlert?'alert':'status'}>{t[phase]}</p>}
+   {(phase==='stale'||phase==='reloadError')&&<button type="button" className="secondary-button" onClick={()=>void refresh()}>{t.refresh}</button>}
   </form>}
   <button type="button" onClick={onClose}>{t.close}</button>
  </dialog>;

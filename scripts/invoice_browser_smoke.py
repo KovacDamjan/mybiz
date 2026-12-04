@@ -172,10 +172,41 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 assert js("return document.querySelector('.official-rehearsal button').disabled;")
                 click(".official-rehearsal input")
                 assert not js("return document.querySelector('.official-rehearsal button').disabled;")
-                click(".official-rehearsal button")
+                # Update the seller outside the open dialog, with the same versioned API used by a second tab.
+                def change_review_seller(update):
+                    return call("POST", root + "/execute/async", {"script": r"""
+                        const [update,done]=arguments;
+                        (async()=>{
+                          const me=await (await fetch('/api/v1/auth/me')).json();
+                          const url='/api/v1/organizations/'+me.organizations[0].id;
+                          const r=await fetch(url,{cache:'no-store'}), d=await r.json();
+                          const t=await (await fetch('/api/v1/auth/csrf')).json();
+                          if(update) window.reviewSellerName=d.legal_name;
+                          const value=update?'Sample seller changed while reviewing':window.reviewSellerName;
+                          return (await fetch(url,{method:'PUT',headers:{'Content-Type':'application/json',
+                            'If-Match':r.headers.get('ETag'),[t.headerName]:t.token},
+                            body:JSON.stringify({legalName:value,address:d.address,city:d.city,
+                              postalCode:d.postal_code,taxNumber:d.tax_number,registrationNumber:d.registration_number,iban:d.iban})})).status;
+                        })().then(done,e=>done(String(e)));
+                    """, "args":[update]})
+                assert change_review_seller(True)==200
+                click(".official-rehearsal button[type=submit]")
+                eventually(lambda: js("return document.querySelector('.official-rehearsal [role=alert]')?.textContent.includes('details have changed');"))
+                eventually(lambda: js("return document.activeElement.matches('.official-rehearsal [role=alert]');"))
+                assert js("""return document.querySelector('.official-rehearsal button[type=submit]').disabled
+                    && !document.querySelector('.official-rehearsal input').checked;""")
+                click(".official-rehearsal button[type=button]")
+                eventually(lambda: js("""return document.querySelector('dialog[open] .official-parties').textContent.includes(
+                    'Sample seller changed while reviewing');"""))
+                assert js("""return document.activeElement.id==='official-review-title'
+                    && document.querySelector('.official-rehearsal button[type=submit]').disabled
+                    && !document.querySelector('.official-rehearsal input').checked;""")
+                click(".official-rehearsal input")
+                click(".official-rehearsal button[type=submit]")
                 eventually(lambda: js("return document.querySelector('.official-rehearsal [role=status]')?.textContent?.includes('No invoice was issued');"))
+                assert change_review_seller(False)==200
                 assert js("return document.querySelector('.official-rehearsal button').disabled;")
-                print("Browser confirmed: explicit checkbox and test-only confirmation on mobile")
+                print("Browser confirmed: stale seller rejected, refreshed review requires fresh acknowledgment, no issuance")
             click("dialog[open] > button")
             eventually(dismissed_and_focused)
             print("Browser review passed: Slovenian desktop, English 390px, accessible label, Escape and focus return")
