@@ -25,3 +25,11 @@ scope and exact input boundaries, with optional independent spreadsheet
 reader validation. The browser suite verifies the Excel download link
 and localized filename on mobile. No third-party service receives the
 workbook or report data.
+
+### Year selection
+
+Type a four-digit reporting year (1900–9998) and press Enter or **Show**,
+or use the previous/next buttons. Invalid entries are explained without
+changing the displayed report or its downloads. The browser test checks
+keyboard submit and navigation at mobile width, then verifies that CSV
+and Excel are for the selected year.

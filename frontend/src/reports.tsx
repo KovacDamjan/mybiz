@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Icon} from './icons';
 import {type Locale} from './i18n';
 
@@ -7,7 +7,7 @@ type Annual={year:number;currency:'EUR';totals:Amounts;months:{month:number;amou
 const types=['invoiced','received','recordedExpenses'] as const;
 const tCopy={
  sl:{eyebrow:'POSLOVNI PREGLED',title:'Letni pregled',intro:'Izdani računi, prejeti denar in evidentirani stroški. Vsak znesek je prikazan po svojem datumu.',
- year:'Poslovno leto',show:'Prikaži',prev:'Prejšnje leto',next:'Naslednje leto',download:'Prenesi CSV',xlsx:'Prenesi Excel',monthly:'Po mesecih',month:'Mesec',total:'Skupaj',
+ year:'Poslovno leto',yearError:'Vnesi štirimestno leto med 1900 in 9998.',show:'Prikaži',prev:'Prejšnje leto',next:'Naslednje leto',download:'Prenesi CSV',xlsx:'Prenesi Excel',monthly:'Po mesecih',month:'Mesec',total:'Skupaj',
  loading:'Nalagam …',retry:'Poskusi znova',error:'Letnega pregleda ni bilo mogoče naložiti.',empty:'Za to leto še ni evidentiranih podatkov.',
  noticeTitle:'To ni davčni obračun',notice:'Pregled ne določa davčno priznanih prihodkov in ni obrazec DDD-DDD (DohDej). Evidentirani strošek ne pomeni, da je bil plačan.',
  invoiced:'Izdani računi',received:'Prejeta plačila',recordedExpenses:'Evidentirani stroški',
@@ -15,7 +15,7 @@ const tCopy={
  receivedDetail:'Po datumu prejema, tudi še nerazporejena plačila. Brez razveljavljenih vnosov.',
  recordedExpensesDetail:'Po datumu prejetega dokumenta. Brez arhiviranih vnosov.'},
  en:{eyebrow:'BUSINESS REPORT',title:'Annual overview',intro:'Booked invoices, money received and recorded expenses, each shown by its own date.',
- year:'Reporting year',show:'Show',prev:'Previous year',next:'Next year',download:'Download CSV',xlsx:'Download Excel',monthly:'By month',month:'Month',total:'Total',
+ year:'Reporting year',yearError:'Enter a four-digit year between 1900 and 9998.',show:'Show',prev:'Previous year',next:'Next year',download:'Download CSV',xlsx:'Download Excel',monthly:'By month',month:'Month',total:'Total',
  loading:'Loading…',retry:'Retry',error:'Could not load the annual overview.',empty:'Nothing has been recorded for this year.',
  noticeTitle:'Not a tax return',notice:'This overview does not determine taxable revenue and is not a DDD-DDD (DohDej) return. A recorded expense is not an outgoing payment.',
  invoiced:'Booked invoices',received:'Payments received',recordedExpenses:'Recorded expenses',
@@ -37,7 +37,8 @@ function formatMoney(value:string,locale:Locale){
 
 export function Reports({org,locale,active}:{org:string;locale:Locale;active:boolean}){
  const t=tCopy[locale],root='/api/v1/organizations/'+org+'/reports/annual';
- const [year,setYear]=useState(currYear),[draftYear,setDraftYear]=useState(()=>String(currYear()));
+ const [year,setYear]=useState(currYear),[invalidYear,setInvalidYear]=useState(false);
+ const yearField=useRef<HTMLInputElement>(null);
  const [report,setReport]=useState<Annual|null>(null),[error,setError]=useState(false),[loading,setLoading]=useState(false);
  const [revision,retry]=useState(0);
  useEffect(()=>{
@@ -53,9 +54,17 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
  },[root,active,year,revision]);
  function show(value:number){
   if(!Number.isInteger(value)||value<1900||value>9998)return;
-  setYear(value);setDraftYear(String(value));if(value===year)retry(x=>x+1);
+  if(yearField.current)yearField.current.value=String(value);
+  setInvalidYear(false);setYear(value);if(value===year)retry(x=>x+1);
  }
- function choose(e:FormEvent){e.preventDefault();show(Number(draftYear))}
+ function choose(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();
+  // Read the submitted field directly: mobile input and Enter do not wait for a React change render.
+  const raw=new FormData(e.currentTarget).get('year');
+  const value=typeof raw==='string'&&/^[0-9]{4}$/.test(raw)?Number(raw):0;
+  if(value<1900||value>9998){setInvalidYear(true);yearField.current?.focus();return}
+  show(value);
+ }
  const visible=report?.year===year&&!loading?report:null;
  const finest=visible?.months.flatMap(m=>types.map(k=>cents(m.amounts[k]))).reduce((a,b)=>a>b?a:b,1n)??1n;
  const monthFormat=new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{month:'short',timeZone:'UTC'});
@@ -64,9 +73,12 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
   <div className="report-controls">
    <form onSubmit={choose}><label htmlFor="report-year">{t.year}</label>
     <div><button className="secondary-button icon-button" type="button" aria-label={t.prev} title={t.prev} disabled={year<=1900} onClick={()=>show(year-1)}>‹</button>
-     <input id="report-year" type="number" inputMode="numeric" min={1900} max={9998} step={1} required value={draftYear} onChange={e=>setDraftYear(e.target.value)}/>
+     <input id="report-year" name="year" type="text" inputMode="numeric" autoComplete="off" ref={yearField}
+      defaultValue={String(year)} onInput={()=>setInvalidYear(false)} aria-invalid={invalidYear}
+      aria-describedby={invalidYear?'report-year-error':undefined}/>
      <button className="secondary-button icon-button" type="button" aria-label={t.next} title={t.next} disabled={year>=9998} onClick={()=>show(year+1)}>›</button>
      <button className="primary-button" type="submit">{t.show}</button></div>
+    {invalidYear&&<p id="report-year-error" className="feedback error" role="alert">{t.yearError}</p>}
    </form>
    {visible&&<div className="catalog-actions">
     <a className="secondary-button" href={root+'/csv?year='+year+'&locale='+locale} download><Icon name="download"/>{t.download}</a>

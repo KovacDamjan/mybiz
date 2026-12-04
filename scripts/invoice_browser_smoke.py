@@ -478,11 +478,26 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             print("Browser fixed assets passed: acquisition, archived supplier invoice navigation, cost increase and disposal on a bilingual 390px viewport")
             click("nav a[href='#reports']")
             eventually(lambda: js("return document.querySelector('#annual-heading').innerText==='Letni pregled';"))
-            field = find("#report-year")
-            call("POST", field + "/clear", {})
-            type_text("#report-year", "2025")
+            eventually(lambda: js("return !!document.querySelector('#reports a[download]');"))
+            initial_export=js("return document.querySelector('#reports a[download]').getAttribute('href');")
+            replace_text("#report-year","2e3")
             click("#reports button[type=submit]")
-            eventually(lambda: js("return document.querySelector('#reports [data-total=received]')?.textContent==='23,00 €';"))
+            eventually(lambda: js("return document.querySelector('#report-year-error')?.textContent.includes('štirimestno');"))
+            assert js("""return document.activeElement.id==='report-year'
+                && document.querySelector('#report-year').getAttribute('aria-invalid')==='true';""")
+            assert js("return document.querySelector('#reports a[download]').getAttribute('href');")==initial_export
+            replace_text("#report-year","2025")
+            assert js("return document.querySelector('#report-year').value==='2025';")
+            call("POST", find("#report-year") + "/value", {"text":"\ue007"})
+            eventually(lambda: js("""return document.querySelector('#reports [data-total=received]')?.textContent==='23,00 €'
+                && document.querySelector('#reports a[download]').href.includes('year=2025');"""))
+            assert js("return !document.querySelector('#report-year-error');")
+            click("#reports button[aria-label='Prejšnje leto']")
+            eventually(lambda: js("""return document.querySelector('#report-year').value==='2024'
+                && document.querySelector('#reports a[download]')?.href.includes('year=2024');"""))
+            click("#reports button[aria-label='Naslednje leto']")
+            eventually(lambda: js("""return document.querySelector('#report-year').value==='2025'
+                && document.querySelector('#reports [data-total=received]')?.textContent==='23,00 €';"""))
             assert js("return document.querySelector('#reports [data-total=recordedExpenses]').textContent==='40,15 €';")
             assert js("return document.querySelector('#reports [data-total=invoiced]').textContent==='0,00 €';")
             assert js("return document.querySelectorAll('#reports tbody tr').length===12 && document.querySelector('#reports tbody tr[data-month=\"1\"]').textContent.includes('22,39 €');")
