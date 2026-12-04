@@ -17,6 +17,7 @@ da ga bo lastnik uporabil po potrditvi končne izdaje. [Pogoji za izdajo](https:
   trajno podatkovno zbirko. Noben vsebnik nima objavljenih vrat. Spletni
   vhod je na notranjem Dockerjevem omrežju, dosegljiv z gostitelja za
   prehod prek DSM HTTPS.
+- Vodnik za [kopiranje in obnovo](BACKUP_RESTORE.md) je v paketu in je vključen v preverjanje kontrolne vsote.
 - V paketu ni gesel, ključev, poslovnih podatkov ali varnostne kopije.
 
 ## Namestitev na NAS po predaji končne izdaje

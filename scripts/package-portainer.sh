@@ -32,7 +32,7 @@ tag_image db "$3"
 tag_image backend "$4"
 tag_image frontend "$5"
 sed "s/@RELEASE_COMMIT@/$rev/g" "$root/deploy/portainer.compose.yml.in" > "$out/portainer.compose.yml"
-cp "$root/docs/PORTAINER_PACKAGE.md" "$out/"
+cp "$root/docs/PORTAINER_PACKAGE.md" "$root/docs/BACKUP_RESTORE.md" "$out/"
 mkdir "$out/scripts"
 for name in backup-common.sh backup-database.sh check-restored-database.sql verify-restore.sh verify-portainer-images.sh; do
     cp "$root/scripts/$name" "$out/scripts/"
@@ -40,4 +40,4 @@ done
 # Do not hide a failure in docker save behind a successful gzip exit.
 docker image save -o "$out/images.tar" "mybiz-nas-db:$rev" "mybiz-nas-backend:$rev" "mybiz-nas-frontend:$rev"
 gzip -n "$out/images.tar"
-(cd "$out" && sha256sum BUILD.info IMAGE_IDS portainer.compose.yml PORTAINER_PACKAGE.md images.tar.gz scripts/* > SHA256SUMS)
+(cd "$out" && sha256sum BUILD.info IMAGE_IDS portainer.compose.yml PORTAINER_PACKAGE.md BACKUP_RESTORE.md images.tar.gz scripts/* > SHA256SUMS)
