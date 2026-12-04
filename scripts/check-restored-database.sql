@@ -13,6 +13,27 @@ BEGIN
        AND to_regclass('price_history_by_product') IS NULL THEN
         RAISE EXCEPTION 'Missing catalog price history index';
     END IF;
+    -- Check the same append-only protection as the original schema, not just
+    -- the presence of the four tables. tgtype 27 is BEFORE UPDATE OR DELETE
+    -- FOR EACH ROW; a conditional, disabled or differently bound trigger
+    -- does not protect the annual dossier on a normal application connection.
+    IF EXISTS (
+        SELECT 1 FROM (VALUES
+            ('annual_tax_review_revisions','annual_tax_review_history'),
+            ('tax_filing_archive','tax_filing_archive_history'),
+            ('tax_filing_archive_files','tax_filing_files_history'),
+            ('tax_filing_archive_invalidations','tax_filing_invalidation_history')
+        ) expected(relation, trigger_name)
+        WHERE NOT EXISTS (
+            SELECT 1 FROM pg_trigger t
+            WHERE t.tgrelid=to_regclass(expected.relation)
+              AND t.tgname=expected.trigger_name AND t.tgenabled='O'
+              AND t.tgfoid=to_regprocedure('protect_annual_tax_review()')
+              AND t.tgtype=27 AND t.tgqual IS NULL AND NOT t.tgisinternal
+        )
+    ) THEN
+        RAISE EXCEPTION 'Missing or disabled append-only annual tax archive guard';
+    END IF;
     IF EXISTS (SELECT 1 FROM flyway_schema_history WHERE success AND version='27') AND (
        to_regprocedure('assert_complete_booked_sample_pair(uuid,uuid)') IS NULL OR NOT EXISTS (
          SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass('booked_invoice_sample_pdfs')
@@ -77,12 +98,18 @@ SELECT 'tax_review_revisions=' || count(*) || ':' ||
 SELECT 'tax_filings=' || count(*) || ':' ||
     encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,tax_year,id), ''), 'UTF8')), 'hex')
     FROM tax_filing_archive row_data;
+SELECT 'tax_filing_invalidations=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n'
+        ORDER BY organization_id,tax_year,filing_id), ''), 'UTF8')), 'hex')
+    FROM tax_filing_archive_invalidations row_data;
 SELECT 'expense_files=' || count(*) || ':' ||
     encode(sha256(convert_to(coalesce(string_agg(sha256, E'\n' ORDER BY organization_id,expense_id,id), ''), 'UTF8')), 'hex')
     FROM expense_attachments;
 SELECT 'tax_files=' || count(*) || ':' ||
-    encode(sha256(convert_to(coalesce(string_agg(sha256, E'\n' ORDER BY organization_id,tax_year,filing_id,slot), ''), 'UTF8')), 'hex')
-    FROM tax_filing_archive_files;
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n'
+        ORDER BY organization_id,tax_year,filing_id,slot), ''), 'UTF8')), 'hex')
+    FROM (SELECT organization_id,tax_year,filing_id,slot,file_name,format,sha256,recorded_by,recorded_at
+          FROM tax_filing_archive_files) row_data;
 
 SELECT 'recovery_codes=' || count(*) || ':' ||
     encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY user_id,digest), ''), 'UTF8')), 'hex')

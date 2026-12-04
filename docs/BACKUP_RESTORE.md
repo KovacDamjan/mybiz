@@ -31,6 +31,13 @@ These scripts refuse remote Docker contexts to avoid streaming confidential data
 
 The CI rehearsal takes a backup of the disposable synthetic dataset, compares source and restored schema/ledger summaries, checks nonempty archives, exact attachment digests and intact encrypted owner-factor state, and demonstrates that a corrupted archive is rejected. This is evidence for the development setup, not an actual Synology recovery.
 
+The annual FURS dossier is checked as a unit: saved review revisions, local
+filing records, invalidations, and each archived file's slot, name, format,
+checksum and audit metadata. File bytes are verified against their recorded
+checksum but never printed. A restored database is rejected if the expected
+append-only guard is missing or disabled on any of the four tax tables. A
+matching database restore does not validate any filing with eDavki.
+
 ## Portainer rollback check (disposable Docker only)
 
 The one-stack check deliberately fails a candidate service after a simulated
