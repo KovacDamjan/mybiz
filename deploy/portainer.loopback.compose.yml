@@ -1,0 +1,75 @@
+# Synology pilot only: one stack, one database volume, no published ports.
+# All processes share the DB container's network namespace. The DB and API
+# bind to loopback; only Nginx listens on the private web bridge.
+services:
+  db:
+    image: ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425-db@sha256:b801576b9389c727ffd2b9f9c2e0b3750efdb15707671ebfb2e3d12c8f49909c
+    platform: linux/amd64
+    restart: unless-stopped
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1"]
+    environment:
+      POSTGRES_DB: mybiz
+      POSTGRES_USER: mybiz
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a unique PostgreSQL password}
+    volumes:
+      - data:/var/lib/postgresql/data
+    networks:
+      loopbackweb:
+        ipv4_address: ${MYBIZ_LOOPBACK_IP:-172.30.253.2}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "mybiz", "-d", "mybiz"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    stop_grace_period: 60s
+  backend:
+    image: ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425-backend:latest
+    platform: linux/amd64
+    restart: unless-stopped
+    network_mode: service:db
+    environment:
+      DB_URL: jdbc:postgresql://127.0.0.1:5432/mybiz
+      DB_USER: mybiz
+      DB_PASSWORD: ${DB_PASSWORD:?Set a unique PostgreSQL password}
+      SERVER_ADDRESS: "127.0.0.1"
+      SERVER_PORT: "8081"
+      MYBIZ_OWNER_USERNAME: ${MYBIZ_OWNER_USERNAME:-}
+      MYBIZ_OWNER_PASSWORD: ${MYBIZ_OWNER_PASSWORD:-}
+      MYBIZ_ORGANIZATION_NAME: ${MYBIZ_ORGANIZATION_NAME:-}
+      MYBIZ_SECURE_COOKIE: "true"
+      MYBIZ_TOTP_KEY: ${MYBIZ_TOTP_KEY:?Set an independently stored 32-byte base64 key}
+      MYBIZ_TEST_ISSUANCE: "false"
+      MYBIZ_RECURRING_DRAFTS: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+        restart: true
+  frontend:
+    image: ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425-frontend-loopback:latest
+    platform: linux/amd64
+    restart: unless-stopped
+    network_mode: service:db
+    depends_on:
+      db:
+        condition: service_healthy
+        restart: true
+      backend:
+        condition: service_started
+        restart: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/health"]
+      start_period: 60s
+      interval: 20s
+      timeout: 5s
+      retries: 5
+networks:
+  loopbackweb:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${MYBIZ_LOOPBACK_SUBNET:-172.30.253.0/28}
+          ip_range: ${MYBIZ_LOOPBACK_DYNAMIC_RANGE:-172.30.253.8/29}
+volumes:
+  data:
+    external: true
+    name: ${MYBIZ_DB_VOLUME:-mybiz_data}

@@ -1,0 +1,97 @@
+name: Verify private Synology stack without per-deploy firewall rules
+on:
+  push:
+    branches: [develop]
+    paths: [.github/workflows/nas-pilot-loopback.yml, deploy/portainer.loopback.compose.yml]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  pilot:
+    if: github.event.repository.private && startsWith(github.event.head_commit.message, '[mybiz-loopback-pilot] ')
+    runs-on: ubuntu-24.04
+    env:
+      DB_PASSWORD: ci-private-loopback-fixture-only
+      MYBIZ_OWNER_USERNAME: ci-loopback
+      MYBIZ_OWNER_PASSWORD: ci-loopback-owner-fixture-only
+      MYBIZ_ORGANIZATION_NAME: CI Synthetic Loopback Check
+      MYBIZ_DB_VOLUME: mybiz_loopback_ci_data
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build a loopback-only frontend from the verified browser fix
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          export DOCKER_CONFIG="$RUNNER_TEMP/mybiz-loopback-registry"
+          mkdir -m 700 "$DOCKER_CONFIG"
+          echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          base=ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425
+          frontend="$base-frontend@sha256:9aca7d77c0ee8d9abba77cb6a6043b010d100f2cba8df9db22b174ec44875759"
+          db="$base-db@sha256:b801576b9389c727ffd2b9f9c2e0b3750efdb15707671ebfb2e3d12c8f49909c"
+          backend="$base-backend@sha256:5dc9faebbd5d34d1e0ad8f5e427e8825fe95176307a5c641b12e739c8bd68b0a"
+          for image in "$frontend" "$db" "$backend" "$base-backend:latest"; do docker pull --platform linux/amd64 "$image"; done
+          test "$(docker image inspect -f '{{.Id}}' "$backend")" = "$(docker image inspect -f '{{.Id}}' "$base-backend:latest")"
+          mkdir "$RUNNER_TEMP/context"
+          sed 's@http://backend:8080@http://127.0.0.1:8081@g' frontend/nginx.conf > "$RUNNER_TEMP/context/default.conf"
+          test "$(grep -c 'proxy_pass http://127.0.0.1:8081' "$RUNNER_TEMP/context/default.conf")" = 3
+          printf 'ARG BASE\nFROM $BASE\nCOPY default.conf /etc/nginx/conf.d/default.conf\n' |
+            docker build --platform linux/amd64 --build-arg "BASE=$frontend" -t mybiz-front-loopback:ci -f - "$RUNNER_TEMP/context"
+          printf 'services:\n  frontend:\n    image: mybiz-front-loopback:ci\n' >"$RUNNER_TEMP/loopback-ci.yml"
+      - name: Verify namespace, reachability, and persistence after actual recreation
+        run: |
+          export MYBIZ_TOTP_KEY="$(openssl rand -base64 32)"
+          compose(){ docker compose -p my-biz -f deploy/portainer.loopback.compose.yml -f "$RUNNER_TEMP/loopback-ci.yml" "$@"; }
+          docker volume create "$MYBIZ_DB_VOLUME" >/dev/null
+          # Seed once, then recreate the parent service and its dependents.
+          check(){
+            dbid="$(compose ps -q db)"
+            for svc in backend frontend; do
+              mode="$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$(compose ps -q "$svc")")"
+              [[ "$mode" == container:* ]]
+              test "$(docker inspect -f '{{.Id}}' "${mode#container:}")" = "$dbid"
+            done
+            test "$(docker inspect -f '{{len .HostConfig.PortBindings}}' "$dbid")" = 0
+            curl --noproxy '*' -fsS --retry 30 --retry-all-errors --retry-delay 2 http://172.30.253.2:8080/health | grep '"status":"UP"'
+            LANGS='sl-SI,sl;q=0.99,en-GB;q=0.98,en;q=0.97,de;q=0.96,fr;q=0.95,it;q=0.94,es;q=0.93,hr;q=0.92,pl;q=0.91,sv;q=0.9,cs;q=0.89'
+            test "$(curl --noproxy '*' -sS -H "Accept-Language: $LANGS" -o /dev/null -w '%{http_code}' http://172.30.253.2:8080/api/v1/auth/me)" = 401
+            if curl --noproxy '*' --max-time 3 -sSf http://172.30.253.2:8081/actuator/health; then exit 1; fi
+            if compose exec -T db pg_isready -t 3 -h 172.30.253.2 -p 5432; then exit 1; fi
+          }
+          compose up -d --no-build --pull never
+          check
+          compose exec -T db psql -X -qw -U mybiz -d mybiz -v ON_ERROR_STOP=1 \
+            -c "create table ci_loopback_restore_probe (v text); insert into ci_loopback_restore_probe values ('synthetic persisted')"
+          old_db="$(compose ps -q db)"
+          compose up -d --no-build --pull never --force-recreate db backend frontend
+          test "$(compose ps -q db)" != "$old_db"
+          check
+          compose exec -T db psql -X -qw -U mybiz -d mybiz -v ON_ERROR_STOP=1 -At \
+            -c "select v from ci_loopback_restore_probe" | grep -Fx 'synthetic persisted'
+      - name: Publish and verify only the private loopback frontend
+        run: |
+          remote=ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425-frontend-loopback
+          mkdir -m 700 "$RUNNER_TEMP/anon"
+          if docker --config "$RUNNER_TEMP/anon" manifest inspect "$remote:latest" >/dev/null 2>&1; then exit 1; fi
+          docker image tag mybiz-front-loopback:ci "$remote:latest"
+          docker push "$remote:latest"
+          docker pull --platform linux/amd64 "$remote:latest"
+          test "$(docker image inspect -f '{{.Id}}' "$remote:latest")" = "$(docker image inspect -f '{{.Id}}' mybiz-front-loopback:ci)"
+          if docker --config "$RUNNER_TEMP/anon" manifest inspect "$remote:latest" >"$RUNNER_TEMP/anon.log" 2>&1; then exit 1; fi
+          grep -Eiq 'denied|unauthorized|authentication required|forbidden|insufficient_scope' "$RUNNER_TEMP/anon.log"
+          mkdir "$RUNNER_TEMP/loopback-handoff"
+          cp deploy/portainer.loopback.compose.yml "$RUNNER_TEMP/loopback-handoff/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mybiz-private-loopback-compose
+          path: ${{ runner.temp }}/loopback-handoff/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove disposable test stack
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/loopback-ci.yml" ]; then
+            export MYBIZ_TOTP_KEY=disposable-cleanup
+            docker compose -p my-biz -f deploy/portainer.loopback.compose.yml -f "$RUNNER_TEMP/loopback-ci.yml" down
+            docker volume rm "$MYBIZ_DB_VOLUME"
+          fi
