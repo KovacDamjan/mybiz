@@ -1,0 +1,38 @@
+name: Publish private Synology pilot
+on:
+  push:
+    branches: [develop]
+    paths:
+      - .github/workflows/nas-pilot-registry.yml
+permissions:
+  actions: read
+  contents: read
+  packages: write
+concurrency: mybiz-nas-pilot-registry
+jobs:
+  publish:
+    if: github.event.repository.private && startsWith(github.event.head_commit.message, '[mybiz-private-registry] ')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the exact tested pilot bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: mybiz-private-nas-pilot-3ed810a5501401b06ef92119aea076663b33731e
+          path: ${{ runner.temp }}/pilot-input
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: 47325246425
+      - name: Push to private GHCR and verify digests and visibility
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_ACTOR: ${{ github.actor }}
+          GHCR_OWNER: ${{ github.repository_owner }}
+        run: |
+          bash scripts/publish-portainer-pilot.sh "$RUNNER_TEMP/pilot-input" "$RUNNER_TEMP/pilot-stack"
+      - name: Retain the verified Portainer stack
+        uses: actions/upload-artifact@v4
+        with:
+          name: mybiz-private-ghcr-portainer-stack
+          path: ${{ runner.temp }}/pilot-stack/
+          if-no-files-found: error
+          retention-days: 7
