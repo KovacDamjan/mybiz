@@ -99,7 +99,37 @@ ostati zavrnjen, izvoz DDD-DDD pa onemogočen.
 To ni samodejna obnova na Synologyju niti zagotovilo, da je vsaka prihodnja
 migracija združljiva s prejšnjimi slikami.
 
-## DSM požarni zid po ponovnem ustvarjanju stacka
+## Pilot na Synologyju brez ročnih pravil po deployu
+
+Uporabi [Compose za lokalne notranje povezave](../deploy/portainer.loopback.compose.yml)
+iz [preverjenega zasebnega paketa](https://github.com/KovacDamjan/mybiz/actions/runs/47339570632#artifacts).
+V istem stacku ostanejo en lastnik, ista slika PostgreSQL in zunanji volumen
+`mybiz_data`. Frontend in backend imata oznako `latest` v zasebnem GHCR.
+Notranji povezavi uporabljata lokalna naslova `127.0.0.1:8081` in
+`127.0.0.1:5432`; nobena od teh vrat ni objavljena na gostitelju.
+DSM vodi zasebni HTTPS MyBiza na **HTTP 172.26.0.2:8080**.
+
+Enkratni prehod s starega stacka, ki uporablja isti `172.26.0.0/16`:
+
+1. Shrani stari YAML in preverjeno kopijo, če že vsebuje podatke, ki jih
+   želiš obdržati. V Portainerju ustavi samo `my-biz`. Nikoli ne briši
+   `mybiz_data` in ne spreminjaj gesla baze ali ključa TOTP.
+2. V Portainerjevem seznamu omrežij preveri, da staro `my-biz_private`
+   ne zaseda več podomrežja. Če ostane prazno, odstrani samo to omrežje;
+   omrežja, ki ima priklopljene vsebnike, ne odstranjuj.
+3. V istem stacku ohrani vrednosti spremenljivk, naloži novi Compose,
+   ponovno prenesi slike in zaženi. Po zdravem frontendu v obstoječem
+   DSM pravilu MyBiz spremeni le cilj na `172.26.0.2:8080`.
+   Ohrani ločen Portainerjev vhod in zasebno omejitev HTTPS dostopa.
+4. Odpri MyBiz, preveri prijavo in obstoječi vzorčni zapis. Izolirani
+   preizkus je obnovil sintetični zapis po zamenjavi starega mostu in
+   ponovni postavitvi vseh treh vsebnikov; ni dokaz zagona na lastnikovem NAS-u.
+
+Naslednji deployi uporabljajo isto konfiguracijo. Za ta Compose se ne
+namešča in ne zaganja spodnje skripte požarnega zidu. Pilot je še vedno
+samo za vzorčne podatke, brez pravih računov ali oddaje v eDavke.
+
+## DSM požarni zid za starejši stack z ločenimi mostovi
 
 Če je PostgreSQL zdrav, backend pa se ponovno zaganja z `08001` /
 `Connect timed out`, najprej preveri dejanski promet. Na konfiguraciji
