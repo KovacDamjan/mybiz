@@ -1,9 +1,12 @@
 # MyBiz: paket za eno namestitev v Portainerju
 
-**Razvojni preizkus paketa, ne končna izdaja.** Paket z oznako
-`production_release=not_authorized` v datoteki `BUILD.info` ni namenjen
-namestitvi ali pravim poslovnim podatkom. Spodnji postopek je pripravljen vnaprej,
-da ga bo lastnik uporabil po potrditvi končne izdaje. [Pogoji za izdajo](https://github.com/KovacDamjan/mybiz/blob/develop/docs/NAS_RELEASE_CHECKLIST.md).
+**Ne za poslovno uporabo.** Oznaka `production_release=not_authorized` v
+`BUILD.info` pomeni, da pravi poslovni podatki, izdaja in oddaja še niso
+odobreni. Paket `deployment_scope=isolated-ci` je le za avtomatske preizkuse
+in ni za NAS. Posebej predani paket `deployment_scope=synthetic-private-nas`
+lahko lastnik uporabi za eno zasebno namestitev in preizkus z izmišljenimi
+podatki. Uporablja prazno podatkovno zbirko in izklopljeno izdajanje računov.
+To ni končna izdaja. [Pogoji za izdajo](https://github.com/KovacDamjan/mybiz/blob/develop/docs/NAS_RELEASE_CHECKLIST.md).
 
 ## Kaj vsebuje potrjeni paket
 
@@ -20,11 +23,11 @@ da ga bo lastnik uporabil po potrditvi končne izdaje. [Pogoji za izdajo](https:
 - Vodnik za [kopiranje in obnovo](BACKUP_RESTORE.md) je v paketu in je vključen v preverjanje kontrolne vsote.
 - V paketu ni gesel, ključev, poslovnih podatkov ali varnostne kopije.
 
-## Namestitev na NAS po predaji končne izdaje
+## Namestitev na NAS po predaji točnega paketa
 
-1. Prenesi prav paket, ki je naveden v predaji končne izdaje; ne uporabi
-   kar zadnje razvojne veje ali označenega razvojnega artefakta. V razširjeni
-   mapi preveri `sha256sum -c SHA256SUMS`. Če karkoli ne ustreza, ne nadaljuj.
+1. Prenesi točni paket iz zasebne predaje; ne uporabi kar zadnje razvojne
+   veje ali CI artefakta. V razširjeni mapi preveri `sha256sum -c SHA256SUMS`
+   in dogovorjeni obseg v `BUILD.info`. Če karkoli ne ustreza, ne nadaljuj.
 2. Slike enkrat naloži s `sudo docker image load -i images.tar.gz` in preveri
    z `sudo sh scripts/verify-portainer-images.sh`. Za novo prazno namestitev
    v Portainerju ustvari imenovani volume `mybiz_data`, če ga še ni.

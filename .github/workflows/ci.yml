@@ -223,7 +223,13 @@ jobs:
         if: ${{ !cancelled() && matrix.test_issuance == 'true' && steps.build.outcome == 'success' }}
         env:
           DB_PASSWORD: ci-ephemeral-only
+          PILOT_REQUESTED: ${{ github.event_name == 'push' && github.event.repository.private && github.ref == 'refs/heads/develop' && startsWith(github.event.head_commit.message, '[mybiz-nas-pilot] ') }}
         run: |
+          # A pilot is retained only for an owner-requested private handoff.
+          export MYBIZ_PACKAGE_SCOPE=isolated-ci
+          if [[ "$PILOT_REQUESTED" == true ]]; then
+            export MYBIZ_PACKAGE_SCOPE=synthetic-private-nas
+          fi
           images=()
           for service in db backend frontend; do
             container="$(docker compose ps -q "$service")"
@@ -236,6 +242,15 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: mybiz-portainer-rehearsal-${{ github.sha }}
+          path: ${{ runner.temp }}/mybiz-portainer/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+      - name: Retain the single private NAS pilot
+        if: ${{ success() && github.event_name == 'push' && github.event.repository.private && github.ref == 'refs/heads/develop' && startsWith(github.event.head_commit.message, '[mybiz-nas-pilot] ') && matrix.test_issuance == 'true' && steps.nas_package.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mybiz-private-nas-pilot-${{ github.sha }}
           path: ${{ runner.temp }}/mybiz-portainer/
           if-no-files-found: error
           retention-days: 7

@@ -16,8 +16,10 @@ for image in "$3" "$4" "$5"; do
     [ "${#hex}" -eq 64 ] || die 'Malformed Docker image ID.'
     [ "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$image")" = linux/amd64 ]         || die 'This package is only for the Linux amd64 Synology target.'
 done
+scope=${MYBIZ_PACKAGE_SCOPE:-isolated-ci}
+case "$scope" in isolated-ci|synthetic-private-nas) ;; *) die 'Invalid package scope.' ;; esac
 mkdir -- "$out"
-printf 'source_commit=%s\nplatform=linux/amd64\nproduction_release=not_authorized\n' "$rev" > "$out/BUILD.info"
+printf 'source_commit=%s\nplatform=linux/amd64\nproduction_release=not_authorized\ndeployment_scope=%s\n' "$rev" "$scope" > "$out/BUILD.info"
 
 tag_image() {
     tag=mybiz-nas-$1:$rev
