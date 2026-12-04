@@ -410,3 +410,9 @@ button.icon-button:disabled{opacity:.42}
 #receivable-snapshot dt{font-size:.8rem;color:var(--muted)}
 #receivable-snapshot dd{margin:0;font-size:1.15rem;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #receivable-snapshot .receivable-date{margin:8px 0 0}
+
+#tax-amount-comparison{margin-bottom:10px}
+#tax-compare-result p{font-size:.78rem;color:var(--muted);margin:8px 0}
+#tax-compare-result table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.74rem;overflow-wrap:anywhere}
+#tax-compare-result :is(th,td){padding:5px 3px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+#tax-compare-result th:first-child{width:42%}

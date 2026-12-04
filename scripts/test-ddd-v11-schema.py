@@ -5,7 +5,11 @@ import argparse
 import json
 from decimal import Decimal
 from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+from urllib.request import ProxyHandler, build_opener
 from unittest import TestCase
 
 from lxml import etree as xml
@@ -295,6 +299,58 @@ def verify_annex_document(schema, doc):
         raise ValueError("Restated Annex 16 rows or totals differ")
 
 
+def rehearse_local_download(schema, annex_raw, calculated_raw):
+    """Round-trip the exact synthetic file bytes, never writing a release artifact."""
+    doc = build_annex_capture(annex_raw, calculated_raw)
+    verify_annex_document(schema, doc)
+    payload = xml.tostring(doc, encoding="UTF-8", xml_declaration=True)
+    filename = "MYBIZ-SYNTHETIC-DO-NOT-FILE-DDD-DDD-2026.xml"
+    headers = {
+        "Content-Type": "application/xml; charset=UTF-8",
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Length": str(len(payload)),
+    }
+
+    class OfflineDownload(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path != "/sample":
+                self.send_error(404)
+                return
+            self.send_response(200)
+            for name, value in headers.items():
+                self.send_header(name, value)
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *_):
+            pass
+
+    # Loopback only, with a fixed synthetic response and no input or upload.
+    # Bypass any configured proxies so the file never leaves this process host.
+    with HTTPServer(("127.0.0.1", 0), OfflineDownload) as server, \
+            TemporaryDirectory(prefix="mybiz-offline-ddd-") as directory:
+        server.timeout = 3
+        thread = Thread(target=server.handle_request, daemon=True)
+        thread.start()
+        path = Path(directory) / filename
+        client = build_opener(ProxyHandler({}))
+        try:
+            with client.open(f"http://127.0.0.1:{server.server_port}/sample", timeout=3) as response:
+                if response.status != 200 or any(response.headers.get(k) != v for k, v in headers.items()):
+                    raise ValueError("Synthetic download response does not match the file contract")
+                with path.open("xb") as target:
+                    target.write(response.read(len(payload) + 1))
+        finally:
+            thread.join(timeout=4)
+        transferred = path.read_bytes()
+        if sha256(transferred).digest() != sha256(payload).digest():
+            raise ValueError("Local transfer changed the bytes")
+        verify_annex_document(schema, parse_without_doctype(transferred, parser()))
+    return filename, len(payload)
+
+
 def run_checks(schema):
     test = TestCase()
     for annex in (False, True):
@@ -363,6 +419,9 @@ def run_checks(schema):
         return parse_without_doctype(xml.tostring(build_annex_capture(json.dumps(annex_fixture),
                     json.dumps(valid_calculated)),encoding="UTF-8"),parser())
     verify_annex_document(schema, fresh_annex())
+    name, size = rehearse_local_download(schema, json.dumps(annex_fixture), json.dumps(valid_calculated))
+    test.assertEqual(name, "MYBIZ-SYNTHETIC-DO-NOT-FILE-DDD-DDD-2026.xml")
+    test.assertGreater(size, 1000)
     for where, value in (
         (lambda doc: doc.find(f"{{{EDP}}}Header/{{{EDP}}}taxpayer/{{{EDP}}}name"), "UNVERIFIED TEST SUBJECT"),
         (lambda doc: at(doc, "d:body/d:DDD_DDD/d:PeriodStart"), "2026-02-01T00:00:00"),
@@ -419,7 +478,6 @@ if __name__ == "__main__":
         if config.calculated_fixture is None:
             args.error("--annex-fixture requires --calculated-fixture")
         with config.annex_fixture.open("rb") as annex, config.calculated_fixture.open("rb") as calculated:
-            fixture_doc=build_annex_capture(annex.read(1025),calculated.read(1025))
-        verify_annex_document(schema,parse_without_doctype(xml.tostring(fixture_doc,encoding="UTF-8"),parser()))
-        print("DDD v11: saved synthetic Annex 16 rows, group totals and total matched without changing Part VI.")
+            rehearse_local_download(schema, annex.read(1025), calculated.read(1025))
+        print("DDD v11: a temporary synthetic XML file round-tripped with exact Part VI and Annex 16; no file retained or uploaded.")
     print("DDD v11: synthetic structure, negative cases and offline dependency pin passed.")

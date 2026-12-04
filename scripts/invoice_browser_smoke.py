@@ -729,6 +729,17 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelector('#tax-review .report-notice').textContent.includes('ne izdela XML-ja');")
             assert js("return document.querySelector('#tax-disclosure-total').textContent==='10,25 EUR' && document.querySelector('[data-disclosure=id]').value==='10000001';")
             assert js("return document.querySelector('#tax-directional-increases').value==='0.30' && document.querySelector('#tax-directional-decreases').value==='0.30' && document.querySelector('label:has(#tax-directional-decreases)').textContent.includes('Zmanjšanja');")
+            click("#tax-compare-open")
+            eventually(lambda: js("return document.querySelectorAll('#tax-compare-result tbody tr').length===6;"))
+            assert js("""const col=(key)=>[...document.querySelectorAll('[data-tax-change="'+key+'"] td')].map(e=>e.textContent).join('|');
+                return col('assessed')==='Ni vneseno|0,00 EUR' && col('paid')==='Ni vneseno|12,20 EUR'
+                    && col('increases')==='Ni vneseno|0,30 EUR' && !document.querySelector('[data-tax-change=revenueAmount]');""")
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('[data-tax-change=assessed] td').textContent==='Not entered';"))
+            assert js("return document.querySelector('#tax-compare-result thead').textContent.includes('Revision 1');")
+            click("#locale option[value='sl']")
+            eventually(lambda: js("return document.querySelector('[data-tax-change=assessed] td').textContent==='Ni vneseno';"))
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             verify_tax_print("sl","Delovni izpis letnega pregleda · 2024","Različica 2 · Podatki pregledani",
                 "Ni uradni obračun in ni za oddajo.",["680,20 EUR","0,00 EUR","12,20 EUR"],["10000001","Sample employer"])
             js("window.mybizTestOpen=window.open;window.open=()=>null;")
@@ -745,6 +756,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             call("POST", find("#tax-year") + "/value", {"text":"\ue007"})
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2026-01-01';"))
             assert js("return !document.querySelector('#tax-year-error');")
+            assert js("return !document.querySelector('#tax-amount-comparison');")
             assert js("return document.querySelectorAll('#tax-ddd-map [data-ddd-field]').length===4;")
             assert js("return document.querySelector('#tax-ddd-map [data-ddd-field=\"2\"] dd').textContent==='Ni vneseno';")
             type_text("#tax-accountingRevenue", "680,20")

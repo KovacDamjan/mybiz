@@ -1,6 +1,6 @@
 # Annual FURS reporting (first release)
 
-Owner priority, updated 4 December 2026 (before credit-note work): support the annual **DDD-DDD / DohDej** workflow for the Slovenian part-time sole proprietor using normirani odhodki. This is a separate release requirement from the internal annual cash and invoice reports.
+Owner priority, updated 4 December 2026: support the annual **DDD-DDD / DohDej** workflow for the Slovenian part-time sole proprietor using normirani odhodki. The first release is **download only**: MyBiz prepares the XML for a verified tax period; the owner imports and files it manually. No eDavki login, SOAP client, direct submission, signing, or synchronization is part of MyBiz. This is separate from the internal annual reports.
 
 ## Coverage and evidence required
 - Show tax year, status and supported reporting period. Start with a regular annual return; explicitly block unsupported special or partial-year returns instead of fabricating data.
@@ -183,23 +183,34 @@ calculated, copied from the structural example or set to zero. This
 deliberately incomplete sample is **not** an importable filing and no XML
 file is written. Do not send it to beta or production eDavki.
 
+### Comparing saved amounts
+
+The FURS history can compare a saved revision with its predecessor in the
+same year. The view shows only changed amounts, preserves the distinction
+between blank and explicit zero, and treats equivalent decimal formats as
+equal. Unsaved edits are never compared. This does not compare evidence,
+calculate liability or prepare an official return.
+
 ## BETA eDavki acceptance path
 
-FURS publishes a separate [BETA portal](https://beta.edavki.durs.si/) and a
-[general BETA SOAP endpoint](https://edavki.durs.si/EdavkiPortal/OPENPORTAL/CommonPages/Opdynp/PageD.aspx?category=technicals_webservice).
+FURS publishes a separate [BETA portal](https://beta.edavki.durs.si/).
 The [BETA access instructions](https://beta.edavki.durs.si/EdavkiPortal/OpenPortal/CommonPages/Opdynp/PageD.aspx?category=beta_edavki_cp)
 require separate registration and permissions; production records and access
 are not synchronized. Confirm an authorized synthetic BETA profile before
-any test. For the first release prefer manual BETA XML import and validation,
-following the [DDD-DDD instructions](https://edavki.durs.si/EdavkiPortal/PersonalPortal/Pages/Help/sl/Documents_New_DDD_DDD.htm).
-A successful local schema check or a generic SOAP method is not acceptance
+any portal test. Work on the local download independently; using the app
+never requires BETA registration. A manual BETA import, where authorized,
+can verify the file without adding any portal integration. Follow the [DDD-DDD instructions](https://edavki.durs.si/EdavkiPortal/PersonalPortal/Pages/Help/sl/Documents_New_DDD_DDD.htm).
+A successful local schema check is not acceptance
 of this form or year. No signed submission or production call is needed for
 the manual validation gate, and no credentials belong in the repository.
 
 1. **Offline regression.** The TEST CI job runs the roll-back-only PostgreSQL
    fixtures through the XML check, against the byte-pinned official XSDs, and
    checks all three settlement directions separately. It fetches public schema
-   files only. It never writes an XML file or connects to an eDavki portal.
+   files only. A fixed synthetic XML attachment is transferred on loopback
+   to a temporary directory, reopened and verified byte-for-byte, checked
+   against both locked schemas and the expected Part VI/Annex 16 values,
+   then deleted. No file is retained as a CI artifact or sent to eDavki.
    The offline fixture has no taxpayer number and is not an upload candidate.
    The database-derived probes also pin the whole synthetic assessment profile
    and distinguish omitted values encoded as nil from explicit amounts. Tests

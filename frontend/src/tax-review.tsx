@@ -92,6 +92,70 @@ function normalized(v:string|null,signed:boolean){
  if(!(signed?/^-?\d{1,22}(\.\d{1,2})?$/:/^\d{1,22}(\.\d{1,2})?$/).test(n))throw Error('amount');
  return n;
 }
+const comparisonCopy={
+ sl:{open:'Primerjaj s prejšnjo različico',close:'Zapri primerjavo',field:'Znesek',
+  none:'Med shranjenima različicama ni sprememb zneskov.',missing:'Ni vneseno',
+  note:'Primerjava prikazuje samo shranjene zneske. Ne primerja virov in ne izračuna davka.'},
+ en:{open:'Compare with previous revision',close:'Close comparison',field:'Amount',
+  none:'No amounts changed between the saved revisions.',missing:'Not entered',
+  note:'Only saved amounts are compared. This does not compare evidence or calculate tax.'}
+};
+const amountPairs=[
+ ['revenueAmount',(x:Inputs)=>x.accountingRevenue],['adjustment',(x:Inputs)=>x.adjustment],
+ ['decreases',(x:Inputs)=>x.directionalAdjustment?.decreases??null],
+ ['increases',(x:Inputs)=>x.directionalAdjustment?.increases??null],
+ ['assessed',(x:Inputs)=>x.advancesAssessed],['paid',(x:Inputs)=>x.advancesPaid],
+ ['contributions',(x:Inputs)=>x.contributionsRecorded]
+] as const;
+
+function canonicalSavedAmount(value:string|null){
+ const n=normalized(value,true);
+ if(n===null)return null;
+ const [whole,fraction='']=n.replace(/^-/,'').split('.');
+ const hundredths=BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'));
+ const sign=n.startsWith('-')&&hundredths!==0n?'-':'';
+ return sign+String(hundredths/100n)+'.'+String(hundredths%100n).padStart(2,'0');
+}
+
+function TaxAmountComparison({root,saved,locale}:{root:string;saved:Review;locale:Locale}){
+ const c=comparisonCopy[locale],t=copies[locale],previous=saved.revision-1;
+ const [open,setOpen]=useState(false),[request,retry]=useState(0);
+ type Line={label:typeof amountPairs[number][0];before:string|null;after:string|null};
+ const [result,setResult]=useState<{request:number;rows:Line[]|null}|null>(null);
+ useEffect(()=>{
+  if(!open)return;
+  const abort=new AbortController();
+  fetch(root+saved.year+'?revision='+previous,{cache:'no-store',signal:abort.signal})
+   .then(async r=>{
+    if(!r.ok)throw Error(String(r.status));
+    const prior=await r.json() as Review;
+    if(prior.year!==saved.year||prior.revision!==previous)throw Error('Different revision');
+    const rows=amountPairs.map(([label,read])=>({label,before:canonicalSavedAmount(read(prior.inputs)),
+     after:canonicalSavedAmount(read(saved.inputs))})).filter(row=>row.before!==row.after);
+    if(!abort.signal.aborted)setResult({request,rows});
+   }).catch(()=>{if(!abort.signal.aborted)setResult({request,rows:null})});
+  return()=>abort.abort();
+ },[root,saved,previous,open,request]);
+ const current=result?.request===request?result:null;
+ const display=(value:string|null)=>value===null?c.missing:(locale==='sl'?value.replace('.',','):value)+' EUR';
+ return <div id="tax-amount-comparison">
+  <button id="tax-compare-open" className="secondary-button" type="button" aria-expanded={open}
+   aria-controls="tax-compare-result" onClick={()=>{if(!open)retry(x=>x+1);setOpen(!open)}}>{open?c.close:c.open}</button>
+  <div id="tax-compare-result" hidden={!open}>
+   {open&&<><p>{c.note}</p>
+   {!current?<p role="status">{t.loading}</p>:current.rows===null?<div className="feedback error">
+    <p role="alert">{t.error}</p><button className="secondary-button" type="button" onClick={()=>retry(x=>x+1)}>{t.retry}</button>
+   </div>:current.rows.length===0?<p role="status">{c.none}</p>:<table>
+    <thead><tr><th scope="col">{c.field}</th><th scope="col">{t.revision} {previous}</th><th scope="col">{t.revision} {saved.revision}</th></tr></thead>
+    <tbody>{current.rows.map(row=><tr data-tax-change={row.label} key={row.label}>
+     <th scope="row">{t[row.label]}</th><td>{display(row.before)}</td><td>{display(row.after)}</td>
+    </tr>)}</tbody>
+   </table>}
+   </>}
+  </div>
+ </div>;
+}
+
 const fieldMap={
  sl:{heading:'Povezava z obrazcem DDD-DDD',details:'Del VI · pregled vnosov za 2026',unmapped:'Za izbrano leto povezava s polji obrazca še ni preverjena. Vnose lahko še vedno shraniš.',
    note:'Prikazani so tvoji vnosi, ne izračun davka. Pregled ni pripravljen za oddajo.',
@@ -382,6 +446,8 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
     </div>
     <DddFieldMap year={year} inputs={draft} dirty={dirty} revision={loaded.revision} locale={locale}/>
     <div className="paper-card"><header className="paper-heading"><h2>{t.history}</h2></header>
+     {active&&!dirty&&!busy&&loaded.revision>1&&<TaxAmountComparison key={year+':'+loaded.revision} root={root} saved={loaded} locale={locale}/>}
+
      {historyError?<p role="alert">{t.error}</p>:!history?<p>{t.loading}</p>:history.items.length?<ul className="tax-history">
       {history.items.map(x=><li key={x.revision}><button type="button" className="document-row" disabled={busy} onClick={()=>openRevision(x.revision)}>
        <span><strong>{t.revision} {x.revision}</strong><small>{formatHistory(x.recordedAt)}</small></span><span>{t[x.status]}</span></button></li>)}
