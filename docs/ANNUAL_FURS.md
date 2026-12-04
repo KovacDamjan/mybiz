@@ -201,6 +201,10 @@ the manual validation gate, and no credentials belong in the repository.
    checks all three settlement directions separately. It fetches public schema
    files only. It never writes an XML file or connects to an eDavki portal.
    The offline fixture has no taxpayer number and is not an upload candidate.
+   The database-derived probes also pin the whole synthetic assessment profile
+   and distinguish omitted values encoded as nil from explicit amounts. Tests
+   reject schema-valid changes to residency, insurance, regular assessment and
+   attachment flags. These guards freeze the fixture, not the live portal rules.
 2. **Before an authorized BETA rehearsal.** Record the release commit, exact
    supported year/period, verified rules and intended scenario, approved
    synthetic BETA subject, the reviewed version of the XSD, and independently

@@ -153,26 +153,35 @@ def at(doc, path):
     return doc.find(path, namespaces={"d": F})
 
 
-def verify_probe_envelope(doc):
-    header = doc.find(f"{{{EDP}}}Header")
-    subject = doc.find(f"{{{EDP}}}Header/{{{EDP}}}taxpayer")
-    name = doc.find(f"{{{EDP}}}Header/{{{EDP}}}taxpayer/{{{EDP}}}name")
-    signatures = doc.find(f"{{{EDP}}}Signatures")
-    if any(e is None for e in (header, subject, name, signatures)) \
-            or list(header) != [subject] or list(subject) != [name] \
-            or name.text != "MYBIZ SYNTHETIC SCHEMA PROBE - DO NOT FILE" \
-            or len(signatures) or (signatures.text or "").strip():
-        raise ValueError("The offline envelope must remain anonymous, unsigned and labelled synthetic")
-    form = at(doc, "d:body/d:DDD_DDD")
-    for field, expected in {
-        "PeriodStart": "2026-01-01T00:00:00",
-        "PeriodEnd": "2026-12-31T00:00:00",
-        "VrstaOdhodkov": "Normirani",
-        "ProgramSignature": "SYNTHETIC - DO NOT FILE",
-    }.items():
-        element = at(form, "d:" + field)
-        if element is None or element.text != expected:
-            raise ValueError(f"{field} differs from the fixed offline rehearsal")
+def verify_probe_envelope(doc, with_annex=False):
+    """Match the whole fixed synthetic envelope apart from checked payloads."""
+    expected = fixture(with_annex)
+    editable = {f"{{{F}}}Att01n"}
+    if with_annex:
+        editable.add(f"{{{F}}}Att16")
+
+    def scaffold(root):
+        form = at(root, "d:body/d:DDD_DDD")
+
+        def shape(node):
+            children = tuple(shape(item) for item in node
+                             if node is not form or item.tag not in editable)
+            return node.tag, dict(node.attrib), node.text, node.tail, children
+
+        return shape(root)
+
+    if scaffold(doc) != scaffold(expected):
+        raise ValueError("The fixed synthetic envelope or assessment profile changed")
+
+
+def verify_part_vi(doc, expected):
+    part = at(doc, "d:body/d:DDD_DDD/d:Att01n")
+    if part is None or list(part.attrib) or [item.tag for item in part] != [f"{{{F}}}{code}" for code in PART_VI]:
+        raise ValueError("Part VI field structure differs from the frozen source")
+    for code, item in zip(PART_VI, part):
+        attributes = {} if code in expected else {f"{{{XSI}}}nil": "true"}
+        if dict(item.attrib) != attributes or item.text != expected.get(code) or len(item):
+            raise ValueError(f"{code}: Part VI differs from the frozen source or invents a value")
 
 
 # This exact fixture is generated from a rollback-only database test, not a
@@ -228,13 +237,10 @@ def check_capture(schema, raw, calculated=False):
     doc = parse_without_doctype(xml.tostring(capture_doc(raw, calculated), encoding="UTF-8"), parser())
     schema.assertValid(doc)
     verify_probe_envelope(doc)
-    part = at(doc, "d:body/d:DDD_DDD/d:Att01n")
-    present = {xml.QName(e).localname: e.text for e in part if e.get(f"{{{XSI}}}nil") != "true"}
-    if present != (CALCULATED_FIELDS if calculated else CAPTURE_FIELDS) or not all(e.text is None for e in part if e.get(f"{{{XSI}}}nil") == "true"):
-        raise ValueError("Wire evidence differs from the frozen source or invents a value")
-    if at(doc,"d:body/d:DDD_DDD/d:Att16") is not None:
-        raise ValueError("The calculation-only probe must not contain Annex 16")
-    return present
+    expected = CALCULATED_FIELDS if calculated else CAPTURE_FIELDS
+    verify_part_vi(doc, expected)
+    return expected
+
 
 
 ANNEX_ROWS = [
@@ -276,11 +282,8 @@ def build_annex_capture(raw, calculated_raw):
 
 def verify_annex_document(schema, doc):
     schema.assertValid(doc)
-    verify_probe_envelope(doc)
-    part = at(doc, "d:body/d:DDD_DDD/d:Att01n")
-    actual_part = {xml.QName(e).localname: e.text for e in part if e.get(f"{{{XSI}}}nil") != "true"}
-    if actual_part != CALCULATED_FIELDS:
-        raise ValueError("Annex 16 changed the Part VI amounts")
+    verify_probe_envelope(doc, with_annex=True)
+    verify_part_vi(doc, CALCULATED_FIELDS)
     annex = at(doc, "d:body/d:DDD_DDD/d:Att16")
     if annex is None or at(doc, "d:body/d:DDD_DDD/d:EnclosedAtt16").text != "true":
         raise ValueError("Annex 16 and its inclusion flag disagree")
@@ -364,6 +367,10 @@ def run_checks(schema):
         (lambda doc: doc.find(f"{{{EDP}}}Header/{{{EDP}}}taxpayer/{{{EDP}}}name"), "UNVERIFIED TEST SUBJECT"),
         (lambda doc: at(doc, "d:body/d:DDD_DDD/d:PeriodStart"), "2026-02-01T00:00:00"),
         (lambda doc: at(doc, "d:body/d:DDD_DDD/d:ProgramSignature"), "UNVERIFIED SIGNATURE LABEL"),
+        (lambda doc: at(doc, "d:body/d:DDD_DDD/d:TaxSubjectExt/d:Resident"), "false"),
+        (lambda doc: at(doc, "d:body/d:DDD_DDD/d:SocialSecurityType2"), "false"),
+        (lambda doc: at(doc, "d:body/d:DDD_DDD/d:AssessmentOfTaxStatus/d:IsAssessmentOfTaxRegular"), "false"),
+        (lambda doc: at(doc, "d:body/d:DDD_DDD/d:EnclosedAtt03"), "true"),
     ):
         wrong = fresh_annex()
         where(wrong).text = value
@@ -377,6 +384,11 @@ def run_checks(schema):
         schema.assertValid(wrong)  # structure alone accepts these inconsistencies
         with test.assertRaises(ValueError):
             verify_annex_document(schema,wrong)
+    wrong = fresh_annex()
+    at(wrong, "d:body/d:DDD_DDD/d:Att01n/d:E850").set(f"{{{XSI}}}nil", "1")
+    schema.assertValid(wrong)  # equivalent XSD boolean, not the pinned test representation
+    with test.assertRaises(ValueError):
+        verify_annex_document(schema, wrong)
     with test.assertRaises(ValueError):
         build_annex_capture(json.dumps({**annex_fixture,"rows":[ANNEX_ROWS[0]]*3}),json.dumps(valid_calculated))
 
