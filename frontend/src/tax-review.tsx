@@ -5,6 +5,7 @@ import {FilingArchive} from './filing-archive';
 import {AnnualDisclosure,disclosureReady,normalizeDisclosure,type Disclosure} from './annual-disclosure';
 import {RevenueEvidence,evidenceWireTotal,type RevenueItem} from './revenue-evidence';
 import {type Locale} from './i18n';
+import {openTaxPrint,type TaxPrintSection} from './tax-review-print';
 
 type Regime='UNCONFIRMED'|'NORMIRANI'|'OTHER';
 type Insurance='UNCONFIRMED'|'PART_TIME'|'OTHER_OR_CHANGED';
@@ -74,6 +75,14 @@ const copies={
 };
 type CopyKey=keyof typeof copies.sl;
 const yearNow=()=>Number(new Intl.DateTimeFormat('en',{timeZone:'Europe/Ljubljana',year:'numeric'}).format(new Date()));
+const printCopies={
+ sl:{open:'Odpri izpis',command:'Natisni / shrani PDF',title:'Delovni izpis letnega pregleda',warning:'Ni uradni obračun in ni za oddajo.',
+  savedOnly:'Za izpis najprej shrani spremembe.',blocked:'Brskalnik ni odprl izpisa. Dovoli pojavna okna za MyBiz in poskusi znova.',
+  missing:'Ni vneseno',annex:'Priloga 16',annexNone:'Brez takih prihodkov',annexDeclared:'Vnosi v pregledu'},
+ en:{open:'Open print view',command:'Print / save PDF',title:'Working annual review printout',warning:'Not an official tax return. Do not file.',
+  savedOnly:'Save changes before printing.',blocked:'The browser did not open the print view. Allow pop-ups for MyBiz and try again.',
+  missing:'Not entered',annex:'Annex 16',annexNone:'No such revenue',annexDeclared:'Entries in review'}
+};
 const moneyKeys=['accountingRevenue','adjustment','advancesAssessed','advancesPaid','contributionsRecorded'] as const;
 type MoneyKey=typeof moneyKeys[number];
 
@@ -167,6 +176,7 @@ function indicators(year:number,v:Inputs):CopyKey[]{
 
 export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale;canWrite:boolean;active:boolean}){
  const t=copies[locale],root='/api/v1/organizations/'+org+'/tax/annual-review/';
+ const pt=printCopies[locale];
  const [year,setYear]=useState(yearNow),[invalidYear,setInvalidYear]=useState(false);
  const yearField=useRef<HTMLInputElement>(null);
  const [revision,setRevision]=useState<number|null>(null),[loaded,setLoaded]=useState<Review|null>(null),[draft,setDraft]=useState<Inputs|null>(null);
@@ -174,6 +184,7 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
  const [reload,setReload]=useState(0),[pastPages,setPastPages]=useState<number[]>([]);
  const [history,setHistory]=useState<History|null>(null),[historyError,setHistoryError]=useState(false);
  const [notice,setNotice]=useState<{key:CopyKey;error?:boolean}|null>(null);
+ const [printError,setPrintError]=useState(false);
  const [archiveDirty,setArchiveDirty]=useState(false);
  const pending=useRef<{signature:string;id:string}|null>(null);
  const [loadError,setLoadError]=useState(false);
@@ -205,6 +216,7 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
  function leave(){return !dirty||window.confirm(t.discard)}
  function openRevision(value:number|null){
   if(busy||!leave())return;
+  setPrintError(false);
   setDirty(false);setNotice(null);setAck(false);setRevision(value);setReload(x=>x+1);
  }
  function chooseYear(e:FormEvent<HTMLFormElement>){
@@ -217,6 +229,7 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
    if(yearField.current)yearField.current.value=String(year);
    return;
   }
+  setPrintError(false);
   setDirty(false);setAck(false);setNotice(null);setRevision(null);setPastPages([]);setYear(n);setReload(x=>x+1);
  }
  function patch(values:Partial<Inputs>){if(draft){setDraft({...draft,...values});setDirty(true);setAck(false)}}
@@ -259,6 +272,30 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
  const editable=valid&&!readonly;
  const formatHistory=(stamp:string)=>new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{timeZone:'Europe/Ljubljana',
   dateStyle:'short',timeStyle:'short'}).format(new Date(stamp));
+ function printSaved(){
+  if(!active||!valid||!loaded||!loaded.revision||loaded.year!==year||dirty||busy)return;
+  const v=loaded.inputs;
+  const show=(value:string|null|undefined)=>value?.trim()?value:pt.missing;
+  const euro=(value:string|null|undefined)=>value==null?pt.missing:value.replace('.',locale==='sl'?',':'.')+' EUR';
+  const span=(start:string|null|undefined,end:string|null|undefined)=>show(start)+' / '+show(end);
+  const annex=v.disclosure;
+  const sections:TaxPrintSection[]=[
+   {title:t.period,rows:[[t.year,String(loaded.year)],[t.start,show(v.periodStart)],[t.end,show(v.periodEnd)],
+    [t.regime,v.regime==='NORMIRANI'?t.norm:v.regime==='OTHER'?t.other:t.unknown],
+    [t.insurance,v.insurance==='PART_TIME'?t.part:v.insurance==='OTHER_OR_CHANGED'?t.otherInsurance:t.unknown]]},
+   {title:t.revenue,rows:[[t.revenueAmount,euro(v.accountingRevenue)],[t.revenueSource,show(v.revenueSource)],
+    [t.decreases,euro(v.directionalAdjustment?.decreases)],[t.increases,euro(v.directionalAdjustment?.increases)],
+    [t.directionSource,show(v.directionalAdjustment?.source)],[t.adjustment,euro(v.adjustment)],[t.adjustmentSource,show(v.adjustmentSource)]]},
+   {title:t.reconciliation,rows:[[t.assessed,euro(v.advancesAssessed)],[t.paid,euro(v.advancesPaid)],
+    [t.contributions,euro(v.contributionsRecorded)],[t.reconcileSource,show(v.reconciliationSource)],
+    [t.advanceEvidence,span(v.advanceEvidence?.periodStart,v.advanceEvidence?.periodEnd)],[t.advanceSource,show(v.advanceEvidence?.source)]]},
+   {title:pt.annex,rows:[[pt.annex,annex?.choice==='DECLARED'?pt.annexDeclared+': '+annex.entries.length:
+      annex?.choice==='NONE'?pt.annexNone:pt.missing]]}
+  ];
+  const subtitle=t.revision+' '+loaded.revision+' · '+t[loaded.status]+
+   (loaded.recordedAt?' · '+formatHistory(loaded.recordedAt):'');
+  setPrintError(!openTaxPrint(locale,pt.title+' · '+loaded.year,subtitle,pt.warning,sections,pt.command));
+ }
  const amount=(key:MoneyKey,label:string)=> <label>{label}<input id={'tax-'+key} value={draft?.[key]??''}
   inputMode="decimal" maxLength={26} onChange={e=>patch({[key]:e.target.value})}/></label>;
  const reference=(key:'revenueSource'|'adjustmentSource'|'reconciliationSource',label:string)=><label className="expense-wide">{label}
@@ -274,12 +311,16 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
    <button type="button" className="secondary-button" onClick={()=>document.getElementById('tax-filing-archive')?.focus()}>{t.archiveLink}</button></div>
   <aside className="report-notice"><strong>{t.noticeTitle}</strong><p>{t.notice}</p></aside>
   {notice&&<p className={'feedback '+(notice.error?'error':'success')} role={notice.error?'alert':'status'}>{t[notice.key]}</p>}
+  {printError&&<p className="feedback error" role="alert">{pt.blocked}</p>}
   {loadError?<div className="feedback error"><p role="alert">{t.error}</p>
    <button className="secondary-button" type="button" onClick={()=>openRevision(null)}>{t.retry}</button></div>
   :!valid?<p className="loading" role="status">{t.loading}</p>:draft&&loaded&&<div className="tax-workspace">
    <form id="tax-inputs" className="paper-card" onSubmit={save} aria-label={t.title}>
     <header className="paper-heading"><div><p>{year}{loaded.revision>0?' · '+t.revision+' '+loaded.revision:''}</p><h2>{t.period}</h2></div>
      <span className="pill" data-tax-status>{dirty?t.DRAFT:t[loaded.status]}</span></header>
+    {loaded.revision>0&&<div><button id="tax-print-open" className="secondary-button" type="button" disabled={dirty||busy}
+     aria-describedby={dirty?'tax-print-unsaved':undefined} onClick={printSaved}>{pt.open}</button>
+     {dirty&&<p id="tax-print-unsaved">{pt.savedOnly}</p>}</div>}
     {revision!==null&&<p className="credit-test-note">{t.past}</p>}
     <fieldset className="document-fields" disabled={busy||readonly}>
      <div className="finance-fields">

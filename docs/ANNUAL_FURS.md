@@ -137,6 +137,17 @@ directional evidence, and cash advances paid do not appear in position 25.
 Other selected years keep the working form without suggesting a verified
 year-specific mapping. There is no computed tax, XML or submit action.
 
+## Local print view
+
+Open the print view from a saved revision, including a historical revision.
+Unsaved edits cannot be printed as a saved review. The browser can print
+the view or save it as PDF using its own dialog. The view identifies the
+year, revision and status, separates assessed advances from cash paid,
+and shows missing values distinctly from zero. It gives the Annex 16
+finding or entry count without printing counterparties' names and tax
+numbers. No archived attachments are copied. The printout is a working
+summary, explicitly not an official return, and has no filing action.
+
 
 The field reference marks available amounts whose source is missing. In the
 working form for any selected year, the owner can record **separate

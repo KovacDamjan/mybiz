@@ -1,4 +1,5 @@
 """Drive Chromium through ChromeDriver. Uses only synthetic Compose test data."""
+import base64
 import json
 import os
 import shutil
@@ -581,6 +582,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-review .feedback.success')?.textContent==='Draft saved.';"))
             type_text("#tax-advancesAssessed", "0")
             type_text("#tax-advancesPaid", "12,20")
+            assert js("""return document.querySelector('#tax-print-open').disabled
+                && document.querySelector('#tax-print-unsaved').textContent.includes('Save changes');""")
             type_text("#tax-contributionsRecorded", "34,50")
             type_text("#tax-reconciliationSource", "Sample advances and contributions")
             assert js("return document.querySelector('#tax-confirm').disabled;")
@@ -610,6 +613,40 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-inputs fieldset')?.disabled&&document.querySelector('#tax-advancesPaid')?.value==='';"))
             assert js("return document.querySelector('#revenue-ref-0').value==='EVIDENCE-24' && document.querySelector('#revenue-evidence [data-evidence-total]').textContent==='€680.20';")
             assert js("return !document.querySelector('#tax-directional').checked && !document.querySelector('#tax-directional-increases');")
+            def verify_tax_print(locale, title, revision, warning, required, missing):
+                original = call("GET", root + "/window")
+                prior = set(call("GET", root + "/window/handles"))
+                click("#tax-print-open")
+                opened = eventually(lambda: list(set(call("GET", root + "/window/handles")) - prior))
+                assert len(opened)==1
+                call("POST", root + "/window", {"handle":opened[0]})
+                try:
+                    eventually(lambda: js("return !!document.querySelector('#tax-print-command') && !!document.querySelector('article');"))
+                    report=js("""return {
+                        lang:document.documentElement.lang, title:document.title,
+                        text:document.querySelector('article').textContent,
+                        scriptCount:document.scripts.length,
+                        external:document.querySelectorAll('a,link,img,iframe').length,
+                        independent:window.opener===null
+                    };""")
+                    assert report["lang"]==locale and report["title"]==title, report
+                    assert all(v in report["text"] for v in [revision,warning,*required]), report
+                    assert all(v not in report["text"] for v in missing), report
+                    assert report["scriptCount"]==0 and report["external"]==0 and report["independent"], report
+                    out=call("POST",root+"/goog/cdp/execute",{"cmd":"Page.printToPDF","params":{"preferCSSPageSize":True}})
+                    pdf=base64.b64decode(out["data"],validate=True)
+                    assert pdf.startswith(b"%PDF-") and len(pdf)>1000
+                    if shutil.which("pdftotext"):
+                        text=subprocess.run(["pdftotext","-","-"],input=pdf,check=True,capture_output=True).stdout.decode()
+                        for item in [warning,*required]:
+                            assert item in text, text
+                        assert "Print / save PDF" not in text and "Natisni / shrani PDF" not in text
+                finally:
+                    call("DELETE",root+"/window")
+                    call("POST",root+"/window",{"handle":original})
+
+            verify_tax_print("en","Working annual review printout · 2024","Revision 1 · Draft",
+                "Not an official tax return. Do not file.",["680.20 EUR","Not entered"],["12.20 EUR","10000001"])
 
             click("//section[@id='tax-review']//button[normalize-space(.)='Open latest revision']", "xpath")
             eventually(lambda: js("return document.querySelector('#tax-advancesPaid')?.value==='12.20';"))
@@ -618,6 +655,12 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelector('#tax-review .report-notice').textContent.includes('ne izdela XML-ja');")
             assert js("return document.querySelector('#tax-disclosure-total').textContent==='10,25 EUR' && document.querySelector('[data-disclosure=id]').value==='10000001';")
             assert js("return document.querySelector('#tax-directional-increases').value==='0.30' && document.querySelector('#tax-directional-decreases').value==='0.30' && document.querySelector('label:has(#tax-directional-decreases)').textContent.includes('Zmanjšanja');")
+            verify_tax_print("sl","Delovni izpis letnega pregleda · 2024","Različica 2 · Podatki pregledani",
+                "Ni uradni obračun in ni za oddajo.",["680,20 EUR","0,00 EUR","12,20 EUR"],["10000001","Sample employer"])
+            js("window.mybizTestOpen=window.open;window.open=()=>null;")
+            click("#tax-print-open")
+            eventually(lambda: js("return document.querySelector('#tax-review [role=alert]')?.textContent.includes('pojavna okna');"))
+            js("window.open=window.mybizTestOpen;delete window.mybizTestOpen;")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             assert js("return document.querySelector('#tax-ddd-map [data-ddd-unmapped]')!==null;")
             replace_text("#tax-year", "2026.0")
