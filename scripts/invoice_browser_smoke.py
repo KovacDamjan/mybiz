@@ -538,10 +538,52 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             """, "args":[]})
             assert xlsx_check==["Download Excel",True,200,'attachment; filename="mybiz-2025-business-en.xlsx"',True],xlsx_check
 
+            def verify_annual_print(lang, title, warning, totals):
+                original = call("GET", root + "/window")
+                prior = set(call("GET", root + "/window/handles"))
+                click("#annual-print-open")
+                opened = eventually(lambda: list(set(call("GET", root + "/window/handles")) - prior))
+                assert len(opened) == 1
+                call("POST", root + "/window", {"handle": opened[0]})
+                try:
+                    eventually(lambda: js("return !!document.querySelector('#annual-print-command');"))
+                    view = js("""return {
+                        lang:document.documentElement.lang, title:document.title,
+                        warning:document.querySelector('aside').textContent,
+                        rows:document.querySelectorAll('tbody tr').length,
+                        totals:[...document.querySelectorAll('tfoot td')].map(e=>e.textContent),
+                        independent:window.opener===null,
+                        external:document.querySelectorAll('a,link,img,iframe,script').length
+                    };""")
+                    assert view["lang"] == lang and view["title"] == title, view
+                    assert warning in view["warning"] and view["rows"] == 12 and view["totals"] == totals, view
+                    assert view["independent"] and view["external"] == 0, view
+                    result = call("POST", root + "/goog/cdp/execute",
+                        {"cmd":"Page.printToPDF", "params":{"preferCSSPageSize":True}})
+                    pdf = base64.b64decode(result["data"], validate=True)
+                    assert pdf.startswith(b"%PDF-") and len(pdf) > 1000
+                    if shutil.which("pdftotext"):
+                        printed = subprocess.run(["pdftotext","-","-"],input=pdf,check=True,capture_output=True).stdout.decode()
+                        assert warning in printed and title in printed and all(value in printed for value in totals), printed
+                        assert "Print / save PDF" not in printed and "Natisni / shrani PDF" not in printed
+                finally:
+                    call("DELETE", root + "/window")
+                    call("POST", root + "/window", {"handle":original})
+
+            verify_annual_print("en", "Annual overview · 2025", "Not a tax return", ["€0.00","€23.00","€40.15"])
+            click("#locale option[value='sl']")
+            eventually(lambda: js("return document.querySelector('#annual-heading').innerText==='Letni pregled';"))
+            verify_annual_print("sl", "Letni pregled · 2025", "To ni davčni obračun", ["0,00 €","23,00 €","40,15 €"])
+            js("window.mybizTestOpen=window.open;window.open=()=>null;")
+            click("#annual-print-open")
+            eventually(lambda: js("return document.querySelector('#reports [role=alert]')?.textContent.includes('pojavna okna');"))
+            js("window.open=window.mybizTestOpen;delete window.mybizTestOpen;")
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('#annual-heading').innerText==='Annual overview';"))
             click("#reports button[aria-label='Previous year']")
             eventually(lambda: js("return document.querySelector('#reports [data-total=received]')?.textContent==='€10.11';"))
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
-            print("Browser annual report passed: choose year, separate totals, monthly rows, localized CSV and Excel downloads and mobile layout")
+            print("Browser annual report passed: choose year, separate totals, monthly rows, localized CSV, Excel and PDF print views, blocked pop-ups and mobile layout")
             click("nav a[href='#tax-review']")
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Annual FURS review';"))
             field = find("#tax-year")

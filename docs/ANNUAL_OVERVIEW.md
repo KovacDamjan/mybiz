@@ -8,7 +8,10 @@ date. Recorded costs are not outgoing payments. This is not a DDD-DDD
 return, a determination of taxable revenue, or an eDavki export.
 
 Choose the reporting year, then download localized CSV or Excel from the
-same screen. The workbook contains one localized sheet with plain period
+same screen. **Open print view** opens the on-screen year in a separate tab;
+use **Print / save PDF** there. It includes all twelve months, the annual
+totals and the explicit non-filing warning. The print view uses the loaded
+report in the selected language without fetching or sending anything. The workbook contains one localized sheet with plain period
 labels, numeric amounts formatted to two decimal places, a frozen header
 and a calculated-on-the-server total. There are no formulas, links, macros
 or user-entered text in the workbook. Because

@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Icon} from './icons';
+import {openAnnualPrint} from './annual-report-print';
 import {type Locale} from './i18n';
 
 type Amounts={invoiced:string;received:string;recordedExpenses:string};
@@ -7,7 +8,7 @@ type Annual={year:number;currency:'EUR';totals:Amounts;months:{month:number;amou
 const types=['invoiced','received','recordedExpenses'] as const;
 const tCopy={
  sl:{eyebrow:'POSLOVNI PREGLED',title:'Letni pregled',intro:'Izdani računi, prejeti denar in evidentirani stroški. Vsak znesek je prikazan po svojem datumu.',
- year:'Poslovno leto',yearError:'Vnesi štirimestno leto med 1900 in 9998.',show:'Prikaži',prev:'Prejšnje leto',next:'Naslednje leto',download:'Prenesi CSV',xlsx:'Prenesi Excel',monthly:'Po mesecih',month:'Mesec',total:'Skupaj',
+ year:'Poslovno leto',yearError:'Vnesi štirimestno leto med 1900 in 9998.',show:'Prikaži',prev:'Prejšnje leto',next:'Naslednje leto',download:'Prenesi CSV',xlsx:'Prenesi Excel',printOpen:'Odpri izpis',printCommand:'Natisni / shrani PDF',printError:'Izpisa ni bilo mogoče odpreti. Preveri, ali brskalnik dovoli pojavna okna.',monthly:'Po mesecih',month:'Mesec',total:'Skupaj',
  loading:'Nalagam …',retry:'Poskusi znova',error:'Letnega pregleda ni bilo mogoče naložiti.',empty:'Za to leto še ni evidentiranih podatkov.',
  noticeTitle:'To ni davčni obračun',notice:'Pregled ne določa davčno priznanih prihodkov in ni obrazec DDD-DDD (DohDej). Evidentirani strošek ne pomeni, da je bil plačan.',
  invoiced:'Izdani računi',received:'Prejeta plačila',recordedExpenses:'Evidentirani stroški',
@@ -15,7 +16,7 @@ const tCopy={
  receivedDetail:'Po datumu prejema, tudi še nerazporejena plačila. Brez razveljavljenih vnosov.',
  recordedExpensesDetail:'Po datumu prejetega dokumenta. Brez arhiviranih vnosov.'},
  en:{eyebrow:'BUSINESS REPORT',title:'Annual overview',intro:'Booked invoices, money received and recorded expenses, each shown by its own date.',
- year:'Reporting year',yearError:'Enter a four-digit year between 1900 and 9998.',show:'Show',prev:'Previous year',next:'Next year',download:'Download CSV',xlsx:'Download Excel',monthly:'By month',month:'Month',total:'Total',
+ year:'Reporting year',yearError:'Enter a four-digit year between 1900 and 9998.',show:'Show',prev:'Previous year',next:'Next year',download:'Download CSV',xlsx:'Download Excel',printOpen:'Open print view',printCommand:'Print / save PDF',printError:'Could not open the print view. Check whether your browser allows pop-ups.',monthly:'By month',month:'Month',total:'Total',
  loading:'Loading…',retry:'Retry',error:'Could not load the annual overview.',empty:'Nothing has been recorded for this year.',
  noticeTitle:'Not a tax return',notice:'This overview does not determine taxable revenue and is not a DDD-DDD (DohDej) return. A recorded expense is not an outgoing payment.',
  invoiced:'Booked invoices',received:'Payments received',recordedExpenses:'Recorded expenses',
@@ -39,15 +40,15 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
  const t=tCopy[locale],root='/api/v1/organizations/'+org+'/reports/annual';
  const [year,setYear]=useState(currYear),[invalidYear,setInvalidYear]=useState(false);
  const yearField=useRef<HTMLInputElement>(null);
- const [report,setReport]=useState<Annual|null>(null),[error,setError]=useState(false),[loading,setLoading]=useState(false);
- const [revision,retry]=useState(0);
+ const [report,setReport]=useState<{scope:string;value:Annual}|null>(null),[error,setError]=useState(false),[loading,setLoading]=useState(false);
+ const [revision,retry]=useState(0),[printError,setPrintError]=useState(false);
  useEffect(()=>{
   if(!active)return;
   const abort=new AbortController();
-  setLoading(true);setError(false);
+  setLoading(true);setError(false);setPrintError(false);
   fetch(root+'?year='+year,{cache:'no-store',signal:abort.signal})
    .then(r=>{if(!r.ok)throw Error(String(r.status));return r.json() as Promise<Annual>})
-   .then(x=>{if(!abort.signal.aborted)setReport(x)})
+   .then(x=>{if(!abort.signal.aborted)setReport({scope:root,value:x})})
    .catch(()=>{if(!abort.signal.aborted){setReport(null);setError(true)}})
    .finally(()=>{if(!abort.signal.aborted)setLoading(false)});
   return()=>abort.abort();
@@ -65,9 +66,18 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
   if(value<1900||value>9998){setInvalidYear(true);yearField.current?.focus();return}
   show(value);
  }
- const visible=report?.year===year&&!loading?report:null;
+ const visible=active&&report?.scope===root&&report.value.year===year&&!loading?report.value:null;
  const finest=visible?.months.flatMap(m=>types.map(k=>cents(m.amounts[k]))).reduce((a,b)=>a>b?a:b,1n)??1n;
  const monthFormat=new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{month:'short',timeZone:'UTC'});
+ function openPrint(snapshot:Annual){
+  const values=(amounts:Amounts)=>types.map(key=>formatMoney(amounts[key],locale));
+  setPrintError(!openAnnualPrint({
+   locale,title:t.title+' · '+snapshot.year,subtitle:t.intro,
+   warning:t.noticeTitle+'. '+t.notice,heads:[t.month,...types.map(key=>t[key])],
+   rows:snapshot.months.map(m=>[monthFormat.format(new Date(Date.UTC(2020,m.month-1,1))),...values(m.amounts)]),
+   total:[t.total,...values(snapshot.totals)],printLabel:t.printCommand
+  }));
+ }
  return <section id="reports" className="sales-workspace" aria-labelledby="annual-heading">
   <header className="sales-hero"><div><span className="eyebrow">{t.eyebrow}</span><h1 id="annual-heading">{t.title}</h1><p>{t.intro}</p></div></header>
   <div className="report-controls">
@@ -83,8 +93,10 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
    {visible&&<div className="catalog-actions">
     <a className="secondary-button" href={root+'/csv?year='+year+'&locale='+locale} download><Icon name="download"/>{t.download}</a>
     <a className="secondary-button" href={root+'/xlsx?year='+year+'&locale='+locale} download><Icon name="download"/>{t.xlsx}</a>
+    <button id="annual-print-open" className="secondary-button" type="button" onClick={()=>openPrint(visible)}>{t.printOpen}</button>
    </div>}
   </div>
+  {printError&&visible&&<p className="feedback error" role="alert">{t.printError}</p>}
   <aside className="report-notice"><strong>{t.noticeTitle}</strong><p>{t.notice}</p></aside>
   {loading||(!report&&!error)?<p className="loading" role="status">{t.loading}</p>:error?<div className="feedback error">
    <p role="alert">{t.error}</p><button className="secondary-button" type="button" onClick={()=>retry(x=>x+1)}>{t.retry}</button>
