@@ -15,7 +15,7 @@ services:
       - data:/var/lib/postgresql/data
     networks:
       loopbackweb:
-        ipv4_address: ${MYBIZ_LOOPBACK_IP:-172.30.253.2}
+        ipv4_address: ${MYBIZ_LOOPBACK_IP:-172.26.0.2}
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "mybiz", "-d", "mybiz"]
       interval: 5s
@@ -67,8 +67,8 @@ networks:
     internal: true
     ipam:
       config:
-        - subnet: ${MYBIZ_LOOPBACK_SUBNET:-172.30.253.0/28}
-          ip_range: ${MYBIZ_LOOPBACK_DYNAMIC_RANGE:-172.30.253.8/29}
+        - subnet: ${MYBIZ_LOOPBACK_SUBNET:-172.26.0.0/16}
+          ip_range: ${MYBIZ_LOOPBACK_DYNAMIC_RANGE:-172.26.0.8/29}
 volumes:
   data:
     external: true
