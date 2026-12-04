@@ -9,7 +9,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +57,23 @@ public class PaymentReceiptsController {
                 and (not ? or open_total>0)
             order by due_on asc,issued_on asc,invoice_id limit 25 offset ?
             """,RecurringDrafts.today(),org,mode.name(),partnerId,partnerId,openOnly,page*25);
+    }
+
+    public record ReceivableSummary(LocalDate asOf,String currency,String outstanding,String overdue) {}
+
+    @GetMapping("/receivables/summary")
+    @Transactional(readOnly=true)
+    public ResponseEntity<ReceivableSummary> receivableSummary(Principal user,@PathVariable UUID org){
+        access.require(user,org,false);
+        var asOf=RecurringDrafts.today();
+        var summary=db.queryForObject("""
+            select coalesce(sum(open_total),0.00),
+                   coalesce(sum(open_total) filter (where due_on < ?),0.00)
+            from receivable_balances
+            where organization_id=? and source_mode='OFFICIAL' and open_total>0
+            """,(rs,row)->new ReceivableSummary(asOf,"EUR",rs.getBigDecimal(1).setScale(2).toPlainString(),
+                rs.getBigDecimal(2).setScale(2).toPlainString()),asOf,org);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(summary);
     }
 
     @GetMapping("/receipts")

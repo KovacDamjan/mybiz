@@ -41,6 +41,11 @@ def anonymous_denial():
         assert error.code == 401, error.code
 
 anonymous_denial()
+try:
+    urllib.request.urlopen(base+"/api/v1/organizations/"+absent+"/finance/receivables/summary",timeout=5)
+    raise AssertionError("Anonymous balance summary was allowed")
+except urllib.error.HTTPError as error:
+    assert error.code == 401, error.code
 with subprocess.Popen([driver,f"--port={port}"],stdout=subprocess.DEVNULL) as process:
     root = None
     try:
@@ -137,6 +142,37 @@ with subprocess.Popen([driver,f"--port={port}"],stdout=subprocess.DEVNULL) as pr
         click("#credits button[form=credit-editor]")
         eventually(lambda: js("return document.querySelector('#credits .feedback.success')?.textContent==='Credit note draft saved.';"))
         assert js("return !!document.querySelector(arguments[0]);",source_link)
+        balances = js("""const [buyer,draft,other,done]=arguments;
+            (async()=>{
+              const me=await (await fetch('/api/v1/auth/me')).json();
+              const auth='/api/v1/auth/';
+              const finance='/api/v1/organizations/'+me.organizations[0].id+'/finance/';
+              const summary=async()=>{
+                const response=await fetch(finance+'receivables/summary');
+                if(!response.ok||response.headers.get('cache-control')!=='no-store')throw Error('summary headers');
+                const data=await response.json();
+                if(data.currency!=='EUR'||!/^\\d{4}-\\d{2}-\\d{2}$/.test(data.asOf))throw Error('summary metadata');
+                return data;
+              };
+              const put=async(path,value)=>{
+                const token=await (await fetch(auth+'csrf')).json();
+                const response=await fetch(finance+path,{method:'PUT',headers:{
+                  'Content-Type':'application/json',[token.headerName]:token.token
+                },body:JSON.stringify(value)});
+                if(!response.ok)throw Error('fixture request failed: '+response.status);
+              };
+              const before=await summary(), date=before.asOf;
+              const receipt='receipts/'+crypto.randomUUID();
+              await put(receipt,{mode:'OFFICIAL',partnerId:buyer,paidOn:date,currency:'EUR',
+                amount:'0.60',note:'Synthetic partial receipt',allocations:[{invoiceId:draft,amount:'0.60'}]});
+              const partial=await summary();
+              await put(receipt+'/void',{reason:'Synthetic receipt reversal'});
+              const restored=await summary();
+              const forbidden=await fetch('/api/v1/organizations/'+other+'/finance/receivables/summary');
+              return {values:[before,partial,restored].map(x=>[x.outstanding,x.overdue]),denied:forbidden.status};
+            })().then(done,e=>done({error:String(e)}));""",buyer,draft,absent,async_=True)
+        assert balances=={"values":[["1.55","0.00"],["0.95","0.00"],["1.55","0.00"]],"denied":403},balances
+        print("Receivable summary: booked invoice, exact partial allocation, reversal, and denial across organizations.")
         print("Booked invoice: authenticated frozen details, scoped JSON, literal text, SL desktop and EN 390px partner navigation.")
     finally:
         if root:

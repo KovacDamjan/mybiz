@@ -503,6 +503,12 @@ else:
     req(finance + "/receivables?mode=TEST",404)
     req(finance + "/receipts?mode=TEST",404)
     print("TEST finance mode is disabled")
+# The official summary must stay empty even when TEST mode has open invoices.
+snapshot_before=datetime.now(ZoneInfo("Europe/Ljubljana")).date().isoformat()
+summary=req(finance + "/receivables/summary")
+assert summary.pop("asOf") in (snapshot_before,datetime.now(ZoneInfo("Europe/Ljubljana")).date().isoformat())
+assert summary == {"currency":"EUR","outstanding":"0.00","overdue":"0.00"}, summary
+req(f"/api/v1/organizations/{other_org}/finance/receivables/summary",403)
 from expense_smoke import verify_expenses
 asset_expense = verify_expenses(req, http, base, api, other_org, partner_id)
 from asset_smoke import verify_assets
