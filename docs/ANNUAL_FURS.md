@@ -203,3 +203,20 @@ flag or a changed Part VI value even when the XML schema accepts the
 structure. Use `--annex-fixture` with `--calculated-fixture` in the
 offline scratch run. This does not classify parties or establish that a
 complete annual return will be accepted in eDavki.
+
+### Isolated Part VI settlement comparisons
+
+The [published normirani form, positions 20–27](https://www.uradni-list.si/files/RS_-2025-005-00174-OB~P001-0000.PDF#page=9)
+and the pinned v11 schema describe the signed comparison of positions
+23, 24 and 25. An offline test checks a fictional domestic case with
+independently stated zeros for foreign credit, its adjustment and
+withholding; missing or nonzero special items and sub-cent inputs are
+rejected. It covers amounts below, above and exactly equal to the
+assessment, plus a one-cent difference on either side. Recorded cash paid
+never replaces position 25, including if cash equals the synthetic tax.
+
+The result is a checked arithmetic direction for the fixture only, not a
+payment or refund instruction or a claim that the portal will accept an
+XML representation for the inactive field or the excess amount. The probe
+intentionally leaves E810/E840/E850 out of the database-to-XML bridge
+until representation and applicable year rules can be verified.
