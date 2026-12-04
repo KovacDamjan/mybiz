@@ -8,6 +8,17 @@ lahko lastnik uporabi za eno zasebno namestitev in preizkus z izmišljenimi
 podatki. Uporablja prazno podatkovno zbirko in izklopljeno izdajanje računov.
 To ni končna izdaja. [Pogoji za izdajo](https://github.com/KovacDamjan/mybiz/blob/develop/docs/NAS_RELEASE_CHECKLIST.md).
 
+## Zasebni register in oznaki latest
+
+Pri različici za zasebni GHCR lahko uporabita frontend in backend oznako
+`:latest`, ki jo GitHub premakne le ob izrecni predaji in preverjenih
+nespremenljivih slikah iz [seznama pilotnih slik](../deploy/nas-pilot-latest.txt).
+To ni povezava s poljubnimi razvojnimi spremembami. PostgreSQL naj ostane
+pripet na točen digest. Pri naslednji posodobitvi v Portainerju izberi
+ponovni prenos slik in posodobi obstoječi stack; samodejna posodobitev na
+NAS-u ni vklopljena. Pred posodobitvijo backenda z migracijo izdelaj
+varnostno kopijo in preveri postopek obnove.
+
 ## Kaj vsebuje potrjeni paket
 
 - `BUILD.info` navaja točen Git commit in arhitekturo. Synology DS425+

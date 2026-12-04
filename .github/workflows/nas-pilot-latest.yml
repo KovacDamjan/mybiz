@@ -1,0 +1,51 @@
+name: Promote verified private pilot aliases
+on:
+  push:
+    branches: [develop]
+    paths: [deploy/nas-pilot-latest.txt]
+permissions:
+  actions: read
+  contents: read
+  packages: write
+concurrency: mybiz-promote-nas-pilot-latest
+jobs:
+  promote:
+    if: github.event.repository.private && startsWith(github.event.head_commit.message, '[mybiz-promote-pilot] ')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Point only application aliases at verified immutable images
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          prefix=ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir -m 700 "$scratch/auth" "$scratch/anon"
+          export DOCKER_CONFIG="$scratch/auth"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          while read -r part run commit digest extra; do
+            case "$part" in backend|frontend) ;; *) exit 1 ;; esac
+            [[ "$run" =~ ^[0-9]+$ && "$commit" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ && -z "$extra" ]]
+            [[ ! -e "$scratch/$part.raw" ]]
+            proof=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '.conclusion+" "+.head_sha')
+            [[ "$proof" == "success $commit" ]]
+            image="$prefix-$part"
+            docker buildx imagetools inspect --raw "$image@$digest" > "$scratch/$part.raw"
+            jq -e '.config.digest | startswith("sha256:")' "$scratch/$part.raw" >/dev/null
+            if docker --config "$scratch/anon" manifest inspect "$image:latest" >/dev/null 2>&1; then
+              echo "Refusing to overwrite an anonymously visible alias." >&2; exit 1
+            fi
+          done <deploy/nas-pilot-latest.txt
+          [[ -f "$scratch/backend.raw" && -f "$scratch/frontend.raw" ]]
+          while read -r part run commit digest; do
+            image="$prefix-$part"
+            docker buildx imagetools create --prefer-index=false --tag "$image:latest" "$image@$digest"
+            docker buildx imagetools inspect --raw "$image:latest" > "$scratch/$part.alias"
+            cmp "$scratch/$part.raw" "$scratch/$part.alias"
+            if docker --config "$scratch/anon" manifest inspect "$image:latest" >"$scratch/anonymous" 2>&1; then
+              echo "Refusing handoff because this alias is visible without login." >&2; exit 1
+            fi
+            grep -Eiq 'denied|unauthorized|authentication required|forbidden|insufficient_scope' "$scratch/anonymous"
+            printf 'Verified private alias %s:latest = %s\n' "$image" "$digest"
+          done <deploy/nas-pilot-latest.txt
