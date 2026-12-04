@@ -88,3 +88,8 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   independent of cash paid, offsetting adjustments remain unsupported, and
   fractional-cent results block the check rather than guessing legal rounding.
   This is not a DDD-DDD builder or exporter. See [FURS reporting](ANNUAL_FURS.md).
+
+- The [credit sample restore](CREDIT_NOTE_DRAFTS.md#isolated-credit-pdf-restore-rehearsal)
+  reproduces both marked bilingual credit pairs and their archived original
+  in a separate PostgreSQL database, with exact bytes and snapshot hashes.
+  Records remain immutable; this is not a production posting or restore.

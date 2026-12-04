@@ -125,5 +125,20 @@ or wrong posting hash leave neither a posting nor a partial pair. A subsequent
 retry succeeds with the original review. Once committed, an exact retry reads
 the stored bytes without recalculating the document; an altered request is
 rejected. The original archive is untouched. This proves an internal design in
-a scratch schema, not an actual-issued-credit ledger, legal retention, or
-backup/restore of the credit pair. Nothing goes through the running application.
+a scratch schema, not an actual-issued-credit ledger or evidence of legal
+retention. Nothing goes through the running application.
+
+
+### Isolated credit PDF restore rehearsal
+
+After the transaction test, [the restore check](../scripts/test-credit-pdf-restore.sh)
+takes a custom PostgreSQL dump of the disposable credit schema. It refuses to
+reuse an existing database, restores in a single transaction into a fresh
+database, and compares the two synthetic credit pairs and both original
+language PDFs byte-for-byte, with their persisted SHA-256 values. It also
+checks both snapshot bytes and fingerprints, original and posting identity,
+the two exact credit amounts, and the absence of allocated cash for the sample.
+The restored rows stay immutable and the restored database cannot post even
+through the scratch function. The backup and restored bytes remain confined
+to the disposable run; no real records, deployable schema changes, publication,
+or production restore are involved.
