@@ -307,6 +307,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 click("//div[@id='credit-batch']//label[contains(.,'Batch sample half 1')]/input","xpath")
                 click("#credit-batch-calculate")
                 eventually(lambda: js("return document.querySelector('#credit-batch [role=alert]')?.textContent.includes('exceed');"))
+                eventually(lambda: js("return document.querySelector('[data-credit-batch-blocked-line]')?.textContent.includes('Line 1');"))
+                assert js("return document.querySelector('#credit-batch .credit-test-note').textContent.includes('not credits already issued');")
                 click(".credit-batch-selected li:first-child button")
                 click("//div[@id='credit-batch']//label[contains(.,'Batch sample half 2')]/input","xpath")
                 click("#credit-batch-calculate")

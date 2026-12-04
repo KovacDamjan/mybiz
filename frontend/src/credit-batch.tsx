@@ -9,15 +9,15 @@ type Result={result:'WITHIN_LIMIT'|'OVER_QUANTITY'|'ZERO_AMOUNT';rejectedDraft:s
  credits:{id:string;amount:string}[];total:string|null;remaining:string|null};
 const labels={
  sl:{title:'Skupni pregled dobropisov',open:'Preveri več osnutkov',close:'Zapri pregled',instructions:'Izberi do 10 shranjenih osnutkov za ta račun. Vrstni red izbire določi porazdelitev centov, ne pa skupnega zneska.',
- pending:'To je izračun brez knjiženja. Račun in evidence se ne spremenijo.',check:'Izračunaj skupaj',loading:'Nalagam …',fail:'Pregleda ni bilo mogoče pripraviti.',stale:'Eden od osnutkov se je spremenil. Zapri pregled in znova odpri shranjeni osnutek.',
- exceeds:'Izbrane količine presegajo količino na izvirnem računu.',zero:'Eden od osnutkov bi po zaokroževanju znašal 0,00 €.',line:'Postavka',selected:'Vrstni red',total:'Skupaj za dobropis',remaining:'Preostanek izvirnega zneska',previous:'Prejšnja stran',next:'Naslednja stran'},
+ pending:'Izračun upošteva samo izbrane osnutke, ne že izdanih dobropisov. Ničesar ne knjiži in ne rezervira.',check:'Izračunaj skupaj',loading:'Nalagam …',fail:'Pregleda ni bilo mogoče pripraviti.',stale:'Eden od osnutkov se je spremenil. Zapri pregled in znova odpri shranjeni osnutek.',
+ exceeds:'Izbrane količine presegajo količino na izvirnem računu.',zero:'Eden od osnutkov bi po zaokroževanju znašal 0,00 €.',line:'Postavka',selected:'Vrstni red',total:'Skupaj za dobropis',remaining:'Preostanek po tem izračunu',previous:'Prejšnja stran',next:'Naslednja stran'},
  en:{title:'Combined credit review',open:'Check multiple drafts',close:'Close review',instructions:'Select up to 10 saved drafts for this invoice. Selection order determines how cents are allocated, not the combined total.',
- pending:'This is a calculation only. It does not post credits or change the invoice or records.',check:'Calculate combined total',loading:'Loading…',fail:'Could not prepare the review.',stale:'One of the drafts changed. Close the review and reopen the saved draft.',
- exceeds:'The selected quantities exceed the quantities on the original invoice.',zero:'One draft would be worth €0.00 after rounding.',line:'Line',selected:'Selection order',total:'Combined credit amount',remaining:'Remaining original amount',previous:'Previous page',next:'Next page'}
+ pending:'This calculation counts only selected drafts, not credits already issued. It does not post or reserve anything.',check:'Calculate combined total',loading:'Loading…',fail:'Could not prepare the review.',stale:'One of the drafts changed. Close the review and reopen the saved draft.',
+ exceeds:'The selected quantities exceed the quantities on the original invoice.',zero:'One draft would be worth €0.00 after rounding.',line:'Line',selected:'Selection order',total:'Combined credit amount',remaining:'Remaining in this calculation',previous:'Previous page',next:'Next page'}
 };
 
-export function CreditBatch({root,source,mode,current,locale,format}:{root:string;source:string;mode:string;current:Choice;
- locale:Locale;format:(s:string)=>string}){
+export function CreditBatch({root,source,mode,current,locale,lines,format}:{root:string;source:string;mode:string;current:Choice;
+ locale:Locale;lines:readonly {position:number;description:string}[];format:(s:string)=>string}){
  const t=labels[locale],url=root+'/sources/'+source;
  const [open,setOpen]=useState(false),[page,setPage]=useState(0),[list,setList]=useState<Page|null>(null);
  const [choices,setChoices]=useState<Choice[]>([current]),[busy,setBusy]=useState(false),[result,setResult]=useState<Result|null>(null);
@@ -49,6 +49,7 @@ export function CreditBatch({root,source,mode,current,locale,format}:{root:strin
   }catch(e){setError((e as Error).message==='409'?'stale':'fail')}
   finally{setBusy(false)}
  }
+ const blockedLine=result?.sourcePosition==null?undefined:lines.find(line=>line.position===result.sourcePosition);
  return <div id="credit-batch" className="paper-card credit-batch">
   <header className="paper-heading"><h2>{t.title}</h2></header>
   <button type="button" className="secondary-button" disabled={busy} aria-expanded={open} aria-controls="credit-batch-details" onClick={()=>{
@@ -75,7 +76,10 @@ export function CreditBatch({root,source,mode,current,locale,format}:{root:strin
    {error&&<p className="feedback error" role="alert">{t[error]}</p>}
    {result&&result.result!=='WITHIN_LIMIT'&&<div className="feedback error" role="alert">
     <strong>{result.result==='OVER_QUANTITY'?t.exceeds:t.zero}</strong>
-    <p>{choices.find(c=>c.id===result.rejectedDraft)?.reason}{result.sourcePosition!==null&&' · '+t.line+' '+(result.sourcePosition+1)}</p>
+    <p>{choices.find(c=>c.id===result.rejectedDraft)?.reason}</p>
+    {result.sourcePosition!==null&&<p data-credit-batch-blocked-line>
+     {t.line} {result.sourcePosition+1}{blockedLine&&': '+blockedLine.description}
+    </p>}
    </div>}
    {result?.result==='WITHIN_LIMIT'&&<div className="credit-batch-result" role="status">
     <dl>{result.credits.map(c=><div key={c.id}><dt>{choices.find(x=>x.id===c.id)?.reason}</dt><dd>{format(c.amount)}</dd></div>)}

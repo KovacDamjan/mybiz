@@ -11,3 +11,6 @@
 .credit-batch-options small,.credit-batch-result dd{white-space:nowrap;margin:0}
 .credit-batch-selected ol{counter-reset:credits}
 .credit-batch-selected li::before{counter-increment:credits;content:counter(credits) "."}
+
+.credit-batch [role=alert]{overflow-wrap:anywhere}
+.credit-batch [role=alert] p{margin:.35rem 0 0}

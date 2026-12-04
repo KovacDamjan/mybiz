@@ -2,7 +2,7 @@
 
 Open **Dobropisi / Credit notes**, choose a booked invoice and enter a reason and the quantity to credit on each affected line. Use all quantities for a full draft. Test sources are offered only when the explicit test configuration is enabled and cannot be promoted into the official path.
 
-The editor reads the immutable source invoice, including its buyer, issue date, reference and line amounts. Saving adds a separate versioned draft and never edits the invoice, allocates a number, creates a payment, changes a tax or finance balance, or sends a document. The database prevents switching the linked source. The draft is not an issued credit note.
+The editor reads the immutable source invoice, including its buyer, issue date, reference and line amounts. For a booked source, open the original read-only detail in another tab to keep unsaved quantities and notes in place. Saving adds a separate versioned draft and never edits the invoice, allocates a number, creates a payment, changes a tax or finance balance, or sends a document. The database prevents switching the linked source. The draft is not an issued credit note.
 
 The current draft calculation supports domestic EUR bank-transfer snapshots (the currently supported exempt status for official sources). It allocates the original document discount by differences of cumulative rounded line totals; selecting all original quantities reproduces the original amount exactly. Partial quantities within a line are prorated against that line's net maximum. Duplicate line selections, out-of-range quantities, and totals of zero are rejected. This is a calculation for a single draft, not a balance reservation; before activating issuance, reconcile cumulative posted credits with remaining quantity and amount and enforce this atomically.
 
@@ -20,7 +20,7 @@ For each line, the proposed amount is the difference of the rounded cumulative
 entitlement before and after that selection. For example, two halves of €1.55
 are €0.78 and €0.77, not €0.78 twice. Quantities are capped on each line even
 when value remains on other lines. A proposed zero-value credit or a quantity
-over the cap rejects the entire simulation. Order can move a cent between
+over the cap rejects the entire simulation and identifies the affected original line. Order can move a cent between
 drafts, but not change the total for an accepted fixed set of quantities.
 
 The preview does not reserve anything, edit drafts, assign numbers, post a

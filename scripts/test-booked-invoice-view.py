@@ -105,6 +105,38 @@ with subprocess.Popen([driver,f"--port={port}"],stdout=subprocess.DEVNULL) as pr
         assert js("return !document.querySelector('.booked-invoice').innerText.includes('Sample frozen buyer');")
         click(".booked-invoice a[href='#partners']")
         eventually(lambda: js("return !!document.querySelector('#partner-activity')?.offsetWidth;"))
+        click("nav a[href='#credits']")
+        eventually(lambda: js("return [...(document.querySelector('#credits select')?.options||[])].some(o=>o.value===arguments[0]);",draft))
+        js("""const select=document.querySelector('#credits select'); select.value=arguments[0];
+            select.dispatchEvent(new Event('change',{bubbles:true}));""",draft)
+        eventually(lambda: js("return document.querySelector('.credit-original')?.textContent.includes('Sample frozen buyer');"))
+        source_link=f".credit-original a[href='#booked-invoice/{draft}']"
+        assert js("const a=document.querySelector(arguments[0]); return a.target==='_blank' && a.rel.includes('noopener');",source_link)
+        assert js("return document.querySelector('.credit-original a').textContent==='Open original invoice (new tab)';")
+        select_locale("sl")
+        assert js("return document.querySelector('.credit-original a').textContent==='Odpri izvirni račun (nov zavihek)';")
+        select_locale("en")
+        element=call("POST",root+"/element",{"using":"css selector","value":"#credit-editor textarea"})
+        call("POST",root+"/element/"+next(iter(element.values()))+"/value",{"text":"Sample partial correction"})
+        element=call("POST",root+"/element",{"using":"css selector","value":"#credit-editor input[type=number]"})
+        call("POST",root+"/element/"+next(iter(element.values()))+"/value",{"text":"1.25"})
+        eventually(lambda: js("return document.querySelector('#credits .summary-money')?.textContent==='€0.78';"))
+        original_handle=call("GET",root+"/window")
+        click(source_link)
+        def new_tab():
+            return next((x for x in call("GET",root+"/window/handles") if x!=original_handle),False)
+        eventually(new_tab)
+        call("POST",root+"/window",{"handle":new_tab()})
+        eventually(lambda: js("return document.querySelector('.booked-invoice')?.innerText.includes('Sample frozen buyer');"))
+        assert_view("Booked invoice ","1.55 EUR")
+        call("DELETE",root+"/window")
+        call("POST",root+"/window",{"handle":original_handle})
+        assert js("""return document.querySelector('#credit-editor textarea').value==='Sample partial correction'
+            && document.querySelector('#credit-editor input[type=number]').value==='1.25'
+            && document.querySelector('#credits .summary-money').textContent==='€0.78';""")
+        click("#credits button[form=credit-editor]")
+        eventually(lambda: js("return document.querySelector('#credits .feedback.success')?.textContent==='Credit note draft saved.';"))
+        assert js("return !!document.querySelector(arguments[0]);",source_link)
         print("Booked invoice: authenticated frozen details, scoped JSON, literal text, SL desktop and EN 390px partner navigation.")
     finally:
         if root:
