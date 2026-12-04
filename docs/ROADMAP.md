@@ -128,3 +128,7 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   enable legal issuance or delivery.
 
 - The 2026 FURS workspace now shows a read-only reference to four Part VI fields, without tax calculation, export or filing.
+
+- The FURS review accepts only a four-digit year. Invalid input or a cancelled
+  year change leaves the open draft and history in place; the form explains
+  invalid input in both languages and keeps focus on the year field.

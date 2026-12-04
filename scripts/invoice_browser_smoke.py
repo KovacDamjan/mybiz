@@ -553,6 +553,22 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#tax-insurance option[value=PART_TIME]")
             type_text("#tax-accountingRevenue", "680,20")
             type_text("#tax-revenueSource", "Sample reconciled revenue")
+            for bad_year in ("2e3", "02024", "9999"):
+                replace_text("#tax-year", bad_year)
+                call("POST", find("#tax-year") + "/value", {"text":"\ue007"})
+                eventually(lambda: js("""return document.querySelector('#tax-year-error')?.textContent.includes('four-digit')
+                    && document.activeElement.id==='tax-year';"""))
+                assert js("""return document.querySelector('#tax-year').getAttribute('aria-describedby')==='tax-year-error'
+                    && document.querySelector('#tax-year').getAttribute('aria-invalid')==='true'
+                    && document.querySelector('#tax-period-start').value==='2024-01-01'
+                    && document.querySelector('#tax-accountingRevenue').value==='680,20'
+                    && document.querySelector('#tax-revenueSource').value==='Sample reconciled revenue';""")
+            replace_text("#tax-year", "2025")
+            click("#tax-review .report-controls button")
+            call("POST", root+"/alert/dismiss", {})
+            eventually(lambda: js("""return document.querySelector('#tax-year').value==='2024'
+                && !document.querySelector('#tax-year-error')
+                && document.querySelector('#tax-accountingRevenue').value==='680,20';"""))
             click("//div[@id='revenue-evidence']//button[normalize-space(.)='Add external item']", "xpath")
             type_text("#revenue-ref-0", "EVIDENCE-24")
             type_text("#revenue-amount-0", "680,20")
@@ -604,10 +620,14 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelector('#tax-directional-increases').value==='0.30' && document.querySelector('#tax-directional-decreases').value==='0.30' && document.querySelector('label:has(#tax-directional-decreases)').textContent.includes('Zmanjšanja');")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             assert js("return document.querySelector('#tax-ddd-map [data-ddd-unmapped]')!==null;")
-            call("POST",find("#tax-year")+"/clear",{})
-            type_text("#tax-year", "2026")
+            replace_text("#tax-year", "2026.0")
             click("#tax-review .report-controls button")
+            eventually(lambda: js("return document.querySelector('#tax-year-error')?.textContent.includes('štirimestno');"))
+            assert js("return document.querySelector('#tax-period-start').value==='2024-01-01' && document.activeElement.id==='tax-year';")
+            replace_text("#tax-year", "2026")
+            call("POST", find("#tax-year") + "/value", {"text":"\ue007"})
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2026-01-01';"))
+            assert js("return !document.querySelector('#tax-year-error');")
             assert js("return document.querySelectorAll('#tax-ddd-map [data-ddd-field]').length===4;")
             assert js("return document.querySelector('#tax-ddd-map [data-ddd-field=\"2\"] dd').textContent==='Ni vneseno';")
             type_text("#tax-accountingRevenue", "680,20")

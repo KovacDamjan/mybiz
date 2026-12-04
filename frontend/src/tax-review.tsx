@@ -18,7 +18,7 @@ type Review={year:number;revision:number;status:Status;inputs:Inputs;reviewBlock
 type History={items:{revision:number;status:Status;recordedAt:string}[];nextBefore:number|null};
 const copies={
  sl:{title:'Letni obračun FURS',eyebrow:'DDD-DDD / DOHDEJ',intro:'Zberi in preveri podatke za letni davčni obračun, ločeno od poslovnega pregleda.',
- archiveLink:'Odpri arhiv oddaj',year:'Davčno leto',show:'Prikaži leto',period:'Obdobje in status',start:'Od',end:'Do',regime:'Način ugotavljanja davčne osnove',insurance:'Status zavarovanja za obdobje',
+ archiveLink:'Odpri arhiv oddaj',year:'Davčno leto',show:'Prikaži leto',yearError:'Vnesi štirimestno leto med 1900 in 9998.',period:'Obdobje in status',start:'Od',end:'Do',regime:'Način ugotavljanja davčne osnove',insurance:'Status zavarovanja za obdobje',
  unknown:'Še ni potrjeno',norm:'Dejanski prihodki in normirani odhodki',other:'Drugačen način',part:'Popoldanski s.p.',otherInsurance:'Drugačen ali spremenjen status',
  revenue:'Prihodki in uskladitve',revenueAmount:'Potrjeni prihodki po računovodskih pravilih (EUR)',revenueSource:'Vir zneska prihodkov',adjustment:'Neto uskladitev iz prejšnjega vnosa (EUR)',
  adjustmentHelp:'Starejši neto vnos se ne pretvori samodejno v povečanja ali zmanjšanja.',adjustmentSource:'Pojasnilo in vir uskladitve',
@@ -45,7 +45,7 @@ const copies={
  ADJUSTMENT_SOURCE_REQUIRED:'Dodaj pojasnilo in vir uskladitve.',RECONCILIATION_REQUIRED:'Vnesi odmerjene in plačane akontacije, prispevke in njihov vir.',
  DISCLOSURE_REQUIRED:'Dopolni pregled za Prilogo 16: potrdi, da takih prihodkov ni bilo, ali navedi prihodke in vire.'},
  en:{title:'Annual FURS review',eyebrow:'DDD-DDD / DOHDEJ',intro:'Collect and review the inputs for the annual tax return, separately from the business overview.',
- archiveLink:'Open filed returns archive',year:'Tax year',show:'Show year',period:'Period and status',start:'From',end:'To',regime:'Tax regime',insurance:'Insurance status for the period',
+ archiveLink:'Open filed returns archive',year:'Tax year',show:'Show year',yearError:'Enter a four-digit year between 1900 and 9998.',period:'Period and status',start:'From',end:'To',regime:'Tax regime',insurance:'Insurance status for the period',
  unknown:'Not confirmed',norm:'Actual revenue and flat-rate expenses',other:'Another regime',part:'Part-time sole proprietor',otherInsurance:'Different or changed status',
  revenue:'Revenue and adjustments',revenueAmount:'Confirmed accounting revenue (EUR)',revenueSource:'Source of accounting revenue',adjustment:'Net adjustment from an earlier entry (EUR)',
  adjustmentHelp:'An earlier net entry is never split into increases and decreases automatically.',adjustmentSource:'Explanation and source of adjustment',
@@ -167,7 +167,8 @@ function indicators(year:number,v:Inputs):CopyKey[]{
 
 export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale;canWrite:boolean;active:boolean}){
  const t=copies[locale],root='/api/v1/organizations/'+org+'/tax/annual-review/';
- const [year,setYear]=useState(yearNow),[yearField,setYearField]=useState(()=>String(yearNow()));
+ const [year,setYear]=useState(yearNow),[invalidYear,setInvalidYear]=useState(false);
+ const yearField=useRef<HTMLInputElement>(null);
  const [revision,setRevision]=useState<number|null>(null),[loaded,setLoaded]=useState<Review|null>(null),[draft,setDraft]=useState<Inputs|null>(null);
  const [dirty,setDirty]=useState(false),[ack,setAck]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
  const [reload,setReload]=useState(0),[pastPages,setPastPages]=useState<number[]>([]);
@@ -206,15 +207,21 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
   if(busy||!leave())return;
   setDirty(false);setNotice(null);setAck(false);setRevision(value);setReload(x=>x+1);
  }
- function chooseYear(e:FormEvent){
-  e.preventDefault();const n=Number(yearField);
-  if(!Number.isInteger(n)||n<1900||n>9998)return;
-  if((dirty||(archiveDirty&&n!==year))&&!window.confirm(t.discard))return;
+ function chooseYear(e:FormEvent<HTMLFormElement>){
+  e.preventDefault();if(busy)return;
+  const raw=new FormData(e.currentTarget).get('year');
+  const n=typeof raw==='string'&&/^[0-9]{4}$/.test(raw)?Number(raw):0;
+  if(n<1900||n>9998){setInvalidYear(true);yearField.current?.focus();return}
+  setInvalidYear(false);
+  if((dirty||(archiveDirty&&n!==year))&&!window.confirm(t.discard)){
+   if(yearField.current)yearField.current.value=String(year);
+   return;
+  }
   setDirty(false);setAck(false);setNotice(null);setRevision(null);setPastPages([]);setYear(n);setReload(x=>x+1);
  }
  function patch(values:Partial<Inputs>){if(draft){setDraft({...draft,...values});setDirty(true);setAck(false)}}
  async function save(e:FormEvent){
-  e.preventDefault();if(!draft||!loaded||busy||revision!==null||!canWrite)return;
+  e.preventDefault();if(!draft||loaded?.year!==year||loading||busy||revision!==null||!canWrite)return;
   const submitter=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement|null;
   const reviewed=submitter?.value==='reviewed';
   if(reviewed&&!ack)return;
@@ -259,9 +266,11 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
  return <section id="tax-review" className="sales-workspace" aria-labelledby="tax-heading">
   <header className="sales-hero"><div><span className="eyebrow">{t.eyebrow}</span><h1 id="tax-heading">{t.title}</h1><p>{t.intro}</p></div></header>
   <div className="report-controls"><form onSubmit={chooseYear}>
-   <label htmlFor="tax-year">{t.year}</label><div><input id="tax-year" type="number" min={1900} max={9998} step={1} required
-    inputMode="numeric" disabled={busy} value={yearField} onChange={e=>setYearField(e.target.value)}/>
-    <button className="secondary-button" type="submit" disabled={busy}>{t.show}</button></div></form>
+   <label htmlFor="tax-year">{t.year}</label><div><input id="tax-year" name="year" type="text"
+    inputMode="numeric" autoComplete="off" disabled={busy} ref={yearField} defaultValue={String(year)}
+    onInput={()=>setInvalidYear(false)} aria-invalid={invalidYear} aria-describedby={invalidYear?'tax-year-error':undefined}/>
+    <button className="secondary-button" type="submit" disabled={busy}>{t.show}</button></div>
+    {invalidYear&&<p id="tax-year-error" className="feedback error" role="alert">{t.yearError}</p>}</form>
    <button type="button" className="secondary-button" onClick={()=>document.getElementById('tax-filing-archive')?.focus()}>{t.archiveLink}</button></div>
   <aside className="report-notice"><strong>{t.noticeTitle}</strong><p>{t.notice}</p></aside>
   {notice&&<p className={'feedback '+(notice.error?'error':'success')} role={notice.error?'alert':'status'}>{t[notice.key]}</p>}
