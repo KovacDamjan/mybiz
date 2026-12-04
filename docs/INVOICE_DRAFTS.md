@@ -123,3 +123,10 @@ without rendering or renumbering; a mismatched review fails. No invoice or
 fixture survives the test. The join is test code only, never a live issue
 entry point, legal original or delivery action.
 
+A second test uses real concurrent transactions on a newly created schema-only
+database. PostgreSQL must report that the second request is blocked while the
+first renders the PDFs. Neither booking nor samples are visible from a third
+connection at that point. If the first request fails, the second commits both
+sample files with the first free number. If the first commits, the duplicate
+returns the same number and exact stored files without rendering again. The
+disposable database is dropped by CI; no live invoice endpoint is enabled.

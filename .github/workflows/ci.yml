@@ -98,6 +98,24 @@ jobs:
           MYBIZ_BOOKED_TRANSACTION_REHEARSAL=1 mvn -B -f backend/pom.xml -Dtest=BookedInvoiceTransactionRehearsalTest test
           sh scripts/test-booked-pdf-restore.sh "$MYBIZ_BOOKED_SAMPLE_FIXTURE"
           rm -- "$MYBIZ_BOOKED_SAMPLE_FIXTURE"
+      - name: Verify concurrent invoice confirmation in an isolated database
+        if: matrix.test_issuance == 'true'
+        shell: bash
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: |
+          export JAVA_HOME="${JAVA_HOME_21_X64:?}"
+          db_container="$(docker compose ps -q db)"
+          db_host="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$db_container")"
+          docker compose exec -T db createdb -U mybiz mybiz_invoice_concurrency
+          trap 'docker compose exec -T db dropdb -U mybiz --if-exists --force mybiz_invoice_concurrency' EXIT
+          docker compose exec -T db pg_dump -U mybiz --schema-only --no-owner --no-acl mybiz |
+            docker compose exec -T db psql -X -q -U mybiz -d mybiz_invoice_concurrency -v ON_ERROR_STOP=1
+          export MYBIZ_INVOICE_CONCURRENCY_DB_URL="jdbc:postgresql://$db_host:5432/mybiz_invoice_concurrency"
+          export MYBIZ_PDF_DB_URL="jdbc:postgresql://$db_host:5432/mybiz"
+          export MYBIZ_PDF_DB_PASSWORD="$DB_PASSWORD" MYBIZ_BOOKED_TRANSACTION_REHEARSAL=1
+          mvn -B -f backend/pom.xml -Dtest=BookedInvoiceTransactionRehearsalTest#concurrentConfirmationReusesCommittedPairAndCanRecoverFromFirstFailure test
+          docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select not exists(select 1 from official_invoices)" | grep -Fx t
       - name: Rehearse credit posting in a disposable PostgreSQL database
         if: matrix.test_issuance == 'true'
         env:

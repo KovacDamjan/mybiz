@@ -7,6 +7,11 @@ import java.io.UncheckedIOException;
 import java.security.Principal;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -130,16 +135,134 @@ class BookedInvoiceTransactionRehearsalTest {
         assertEquals(0L,db.queryForObject("select count(*) from organizations where id in (?,?)",Long.class,org,other));
     }
 
+    @Test
+    @EnabledIfEnvironmentVariable(named="MYBIZ_INVOICE_CONCURRENCY_DB_URL",matches=".+")
+    void concurrentConfirmationReusesCommittedPairAndCanRecoverFromFirstFailure() throws Exception {
+        var ds=new DriverManagerDataSource(System.getenv("MYBIZ_INVOICE_CONCURRENCY_DB_URL"),"mybiz",
+            System.getenv("MYBIZ_PDF_DB_PASSWORD"));
+        db=new JdbcTemplate(ds);
+        access=new OrganizationAccess(db);
+        // The races involve real commits. Run only on a fresh isolated database dropped by the caller.
+        assertEquals(Boolean.TRUE,db.queryForObject("""
+            select current_database()='mybiz_invoice_concurrency' and not exists(select 1 from organizations)
+                and not exists(select 1 from official_invoices) and not exists(select 1 from booked_invoice_sample_pdfs)
+            """,Boolean.class),"A fresh isolated concurrency database is required");
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+        nested=new TransactionTemplate(tx.getTransactionManager());
+        nested.setPropagationBehavior(TransactionDefinition.PROPAGATION_NESTED);
+        var secondDraft=UUID.randomUUID();
+        var issue=tx.execute(status->{
+            var day=seed();
+            seedDraft(secondDraft,day);
+            return day;
+        });
+        race(tx,draft,issue,true,1);
+        race(tx,secondDraft,issue,false,2);
+        assertEquals(2L,count("official_invoices"));
+        assertEquals(4L,count("booked_invoice_sample_pdfs"));
+        assertEquals(2L,db.queryForObject("select last_number from official_invoice_sequences where organization_id=?",Long.class,org));
+        for(var table:List.of("test_invoice_issuances","test_invoice_sequences","payment_receipts","invoice_delivery_events"))
+            assertEquals(0L,count(table),table);
+    }
+
+    private void race(TransactionTemplate tx,UUID draftId,LocalDate issue,boolean firstFails,long expectedNumber) throws Exception {
+        var review=db.queryForObject("""
+            select official_invoice_review_fingerprint(?,?,1,build_official_invoice_snapshot(?,?,1,?))
+            """,String.class,org,draftId,org,draftId,issue);
+        assertNotNull(review);
+        var pauseReached=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        var firstPid=new AtomicInteger();
+        var secondPid=new AtomicInteger();
+        var secondRenders=new AtomicInteger();
+        var first=new InvoicePdfRenderer(new ObjectMapper()) {
+            @Override Document renderBookedSample(BookedData data,boolean sl) throws IOException {
+                if(!sl){
+                    pauseReached.countDown();
+                    try {
+                        if(!release.await(20,TimeUnit.SECONDS))throw new AssertionError("Rehearsal failed to release first confirmation");
+                    } catch(InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new AssertionError(e);
+                    }
+                    if(firstFails)throw new IOException("Synthetic failure rendering English SAMPLE during concurrent confirmation");
+                }
+                return super.renderBookedSample(data,sl);
+            }
+        };
+        var second=new InvoicePdfRenderer(new ObjectMapper()) {
+            @Override Document renderBookedSample(BookedData data,boolean sl) throws IOException {
+                secondRenders.incrementAndGet();
+                return super.renderBookedSample(data,sl);
+            }
+        };
+        try(var workers=Executors.newFixedThreadPool(2)){
+            var a=workers.submit(()->attempt(tx,draftId,review,firstPid,first));
+            try {
+                assertTrue(pauseReached.await(20,TimeUnit.SECONDS),"First confirmation did not reach PDF rendering");
+                var b=workers.submit(()->attempt(tx,draftId,review,secondPid,second));
+                awaitBlockingLock(firstPid.get(),secondPid);
+                assertEquals(0,secondRenders.get());
+                assertEquals(0L,db.queryForObject("select count(*) from official_invoices where organization_id=? and draft_id=?",
+                    Long.class,org,draftId),"No partially issued invoice should be visible");
+                assertEquals(0L,db.queryForObject("select count(*) from booked_invoice_sample_pdfs where organization_id=? and draft_id=?",
+                    Long.class,org,draftId));
+                release.countDown();
+                var result=b.get(20,TimeUnit.SECONDS);
+                assertEquals(expectedNumber,result.sequence());
+                assertEquals(2,result.samples().size());
+                if(firstFails){
+                    var failed=assertThrows(ExecutionException.class,()->a.get(20,TimeUnit.SECONDS));
+                    assertInstanceOf(UncheckedIOException.class,failed.getCause());
+                    assertEquals(2,secondRenders.get());
+                } else {
+                    var duplicate=a.get(20,TimeUnit.SECONDS);
+                    assertEquals(0,secondRenders.get(),"Duplicate confirmation must not render PDFs again");
+                    assertEquals(duplicate.sequence(),result.sequence());
+                    for(int i=0;i<2;i++){
+                        assertEquals(duplicate.samples().get(i).sha256(),result.samples().get(i).sha256());
+                        assertArrayEquals(duplicate.samples().get(i).content(),result.samples().get(i).content());
+                    }
+                }
+            } finally {
+                release.countDown();
+            }
+        }
+    }
+
+    private Captured attempt(TransactionTemplate tx,UUID draftId,String review,AtomicInteger pid,InvoicePdfRenderer renderer){
+        return tx.execute(status->{
+            db.execute("set local statement_timeout = '20s'");
+            pid.set(db.queryForObject("select pg_backend_pid()",Integer.class));
+            return capture(owner,org,draftId,review,true,renderer);
+        });
+    }
+
+    private void awaitBlockingLock(int lockOwner,AtomicInteger contender) throws InterruptedException {
+        var deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(10);
+        while(System.nanoTime()<deadline){
+            var pid=contender.get();
+            if(pid!=0&&Boolean.TRUE.equals(db.queryForObject("select ?=any(pg_blocking_pids(?))",Boolean.class,lockOwner,pid)))
+                return;
+            Thread.sleep(25);
+        }
+        fail("Second confirmation did not reach the lock held by the first");
+    }
+
     private Captured capture(Principal principal,UUID organization,String review,boolean allowSamples,InvoicePdfRenderer renderer) {
+        return capture(principal,organization,draft,review,allowSamples,renderer);
+    }
+
+    private Captured capture(Principal principal,UUID organization,UUID draftId,String review,boolean allowSamples,InvoicePdfRenderer renderer) {
         return nested.execute(status->{
             access.require(principal,organization,true);
             var mode=new TestInvoiceIssuance(db,allowSamples);
             if(!mode.enabled())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             UUID actor=db.queryForObject("select id from users where username=? and enabled",UUID.class,principal.getName());
             long number=db.queryForObject("select sequence_number from book_official_invoice(?,?,1,?,?)",
-                Long.class,organization,draft,actor,review);
+                Long.class,organization,draftId,actor,review);
             try {
-                var files=new BookedSampleArchive(db,access,mode,renderer).archivePair(principal,organization,draft);
+                var files=new BookedSampleArchive(db,access,mode,renderer).archivePair(principal,organization,draftId);
                 return new Captured(number,files);
             } catch(IOException e) {
                 throw new UncheckedIOException(e); // outer savepoint also covers the number and audit capture
@@ -162,19 +285,23 @@ class BookedInvoiceTransactionRehearsalTest {
             insert into business_partners(id,organization_id,name,address,postal_code,city,country,kind,payment_days,discount,active)
                 values(?,?,'Synthetic buyer','Vzorčna ulica 2','1000','Ljubljana','SI','CUSTOMER',10,0,true)
             """,buyer,org);
-        db.update("""
-            insert into invoice_drafts(id,organization_id,partner_id,invoice_date,service_date,due_date,document_discount,total,version)
-                values(?,?,?,?,?,?,0,10.00,1)
-            """,draft,org,buyer,issue,issue,issue.plusDays(10));
-        db.update("""
-            insert into invoice_draft_lines(organization_id,draft_id,position,description,unit,quantity,price,discount,amount)
-                values(?,?,0,'Synthetic service','ura',1,10.00,0,10.00)
-            """,org,draft);
+        seedDraft(draft,issue);
         db.update("""
             insert into invoice_vat_attestations(organization_id,status,valid_from,valid_through,recorded_by)
                 values(?,'SI_SMALL_BUSINESS_EXEMPT',?,?,?)
             """,org,issue,issue,ownerId);
         return issue;
+    }
+
+    private void seedDraft(UUID draftId,LocalDate issue) {
+        db.update("""
+            insert into invoice_drafts(id,organization_id,partner_id,invoice_date,service_date,due_date,document_discount,total,version)
+                values(?,?,?,?,?,?,0,10.00,1)
+            """,draftId,org,buyer,issue,issue,issue.plusDays(10));
+        db.update("""
+            insert into invoice_draft_lines(organization_id,draft_id,position,description,unit,quantity,price,discount,amount)
+                values(?,?,0,'Synthetic service','ura',1,10.00,0,10.00)
+            """,org,draftId);
     }
 
     private long count(String table) {
