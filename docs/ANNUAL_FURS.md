@@ -147,3 +147,12 @@ draft but stops that revision from being marked reviewed. Old reviews with
 no such evidence remain unchanged and do not get a positive source indicator.
 A source indicator means an entry was provided; MyBiz does not verify its
 authenticity or accept a real return.
+
+
+A test-source-only adapter reads back a saved 2026 working review and captures
+exactly E10, E30, E90 and E830. It requires separately sourced evidence even
+when a local review could be marked reviewed without it, and refuses a draft
+or a different year. Its result has no derived amounts, person data, XML
+serialization, file download or submit path. The disposable PostgreSQL test
+reads the actual persisted revision through the annual-review controller;
+a later draft cannot change it, and all test rows roll back.

@@ -98,6 +98,17 @@ jobs:
           MYBIZ_BOOKED_TRANSACTION_REHEARSAL=1 mvn -B -f backend/pom.xml -Dtest=BookedInvoiceTransactionRehearsalTest test
           sh scripts/test-booked-pdf-restore.sh "$MYBIZ_BOOKED_SAMPLE_FIXTURE"
           rm -- "$MYBIZ_BOOKED_SAMPLE_FIXTURE"
+      - name: Rehearse DDD input capture from saved synthetic revisions
+        if: matrix.test_issuance == 'true'
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: |
+          export JAVA_HOME="${JAVA_HOME_21_X64:?}"
+          db_container="$(docker compose ps -q db)"
+          db_host="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$db_container")"
+          export MYBIZ_DDD_REVIEW_DB_URL="jdbc:postgresql://$db_host:5432/mybiz"
+          export MYBIZ_DDD_REVIEW_DB_PASSWORD="$DB_PASSWORD"
+          mvn -B -f backend/pom.xml -Dtest=Ddd2026ReviewedInputsTest test
       - name: Verify concurrent invoice confirmation in an isolated database
         if: matrix.test_issuance == 'true'
         shell: bash
