@@ -87,3 +87,29 @@ bajtne vrednosti njegove sintetične priponke. Prenos brez prijave mora
 ostati zavrnjen, izvoz DDD-DDD pa onemogočen.
 To ni samodejna obnova na Synologyju niti zagotovilo, da je vsaka prihodnja
 migracija združljiva s prejšnjimi slikami.
+
+## DSM požarni zid po ponovnem ustvarjanju stacka
+
+Če je PostgreSQL zdrav, backend pa se ponovno zaganja z `08001` /
+`Connect timed out`, najprej preveri dejanski promet. Na konfiguraciji
+pilota `my-biz` je DSM veriga `FORWARD_FIREWALL` pred običajnim Dockerjevim
+preverjanjem. Ponovna postavitev lahko ustvari drug most in drugačne
+naslove, zato začasna pravila s starimi naslovi prenehajo delovati.
+
+[Namenska skripta za ta stack](../deploy/synology-mybiz-firewall.sh) poišče
+aktualne vsebnike in notranja mostova. `--check` je samo za branje.
+`--apply` doda označena, ozka pravila za frontend → backend (8080) in
+backend → baza (5432) ter njune odgovore. Vsako velja znotraj pravega
+mostu in promet vrne v obstoječe Dockerjeve verige; ne objavi vrat.
+`--remove` odstrani le lastna zapomnjena pravila. Skripta ne spreminja
+stacka, volumna, poverilnic, reverse proxyja ali pravil za druge storitve.
+
+Skripto preglej, shrani v mapo, v katero lahko piše samo skrbnik, in na
+NAS-u najprej preizkusi `sudo sh /POT/synology-mybiz-firewall.sh --check`,
+nato `--apply`. Pred periodičnim zagonom preveri delujoč MyBiz in uporabi
+kopijo skripte v mapi, v katero lahko piše samo root. Pri obnovi DSM pravil
+ali ponovni postavitvi lahko isti ukaz ponoviš; ne naredi dvojnikov. Po
+lastnikovi potrditvi se lahko isti `--apply` nastavi v
+[DSM Task Schedulerju](https://kb.synology.com/en-uk/DSM/help/DSM/AdminCenter/system_taskscheduler).
+Ne shranjuj in ne obnavljaj celotnega požarnega zidu zaradi MyBiza.
+Simulacijski test ne nadomesti preizkusa na dejanskem NAS-u.
