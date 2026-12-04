@@ -1,6 +1,8 @@
 """Authenticated report and CSV checks for the disposable database."""
 import csv
 import io
+import xml.etree.ElementTree as ET
+import zipfile
 import urllib.error
 import urllib.request
 from uuid import uuid4
@@ -82,4 +84,49 @@ def verify_annual_report(req, http, base, api, other_org, buyer):
             assert len(table) == 14 and len(table[0]) == 4 and table[-1][0] == label
             assert table[1][0] == "2025-01" and table[-2][0] == "2025-12"
             assert table[-1][2:] == [paid, expense_total], table
-    print("Annual report passed: separate year/month dates, exact totals, TEST/archive/void exclusions, authentication, and localized CSV")
+    for path, code in [(other + "/xlsx?year=2025", 403), (root + "/xlsx?year=1899", 400),
+                       (root + "/xlsx?year=2025&locale=unknown", 400)]:
+        req(path, code)
+    try:
+        urllib.request.urlopen(base + root + "/xlsx?year=2025", timeout=10)
+        raise AssertionError("Anonymous XLSX unexpectedly succeeded")
+    except urllib.error.HTTPError as error:
+        assert error.code == 401, error.code
+    for language, sheet_name, heading, label in [
+        ("sl", "Letni pregled", "Izdani računi EUR", "Skupaj"),
+        ("en", "Annual overview", "Booked invoices EUR", "Total"),
+    ]:
+        with http.open(base + root + "/xlsx?year=2025&locale=" + language, timeout=10) as result:
+            assert result.headers.get_content_type() == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            assert result.headers["Cache-Control"] == "no-store"
+            assert result.headers["X-Content-Type-Options"] == "nosniff"
+            assert result.headers["Content-Disposition"] == f'attachment; filename="mybiz-2025-business-{language}.xlsx"'
+            workbook = result.read()
+        ns = {"s": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+        with zipfile.ZipFile(io.BytesIO(workbook)) as pack:
+            assert set(pack.namelist()) == {"[Content_Types].xml", "_rels/.rels",
+                "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/worksheets/sheet1.xml"}
+            assert pack.testzip() is None
+            internal = ET.fromstring(pack.read("xl/workbook.xml"))
+            assert internal.find(".//s:sheet", ns).get("name") == sheet_name
+            sheet = ET.fromstring(pack.read("xl/worksheets/sheet1.xml"))
+            assert not sheet.findall(".//s:f", ns) and not sheet.findall(".//s:hyperlink", ns)
+            cells = {c.get("r"): c for c in sheet.findall(".//s:c", ns)}
+            for coordinate, expected in {"B1": heading, "A2": "2025-01", "A13": "2025-12", "A14": label}.items():
+                assert cells[coordinate].get("t") == "inlineStr"
+                assert cells[coordinate].find("s:is/s:t", ns).text == expected
+            for coordinate, expected in {"B2": "0.00", "C2": "22.39", "D2": "30.12", "C3":"0.61",
+                                        "D3":"10.03", "B14":"0.00", "C14":"23.00", "D14":"40.15"}.items():
+                assert cells[coordinate].get("t") == "n" and cells[coordinate].find("s:v", ns).text == expected
+            assert "DDD-DDD" in cells["A16"].find("s:is/s:t", ns).text
+        try:
+            from openpyxl import load_workbook
+        except ImportError:
+            pass  # The independent package/worksheet assertions above run without a test dependency.
+        else:
+            book = load_workbook(io.BytesIO(workbook))
+            tab = book[sheet_name]
+            assert tab.freeze_panes == "A2" and tab["C14"].number_format == "#,##0.00"
+            assert tab["D14"].value == 40.15 and tab["B14"].data_type == "n"
+            book.close()
+    print("Annual report passed: separate dates, exact totals, exclusions, authentication, localized CSV and numeric formula-free XLSX")

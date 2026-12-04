@@ -7,7 +7,7 @@ type Annual={year:number;currency:'EUR';totals:Amounts;months:{month:number;amou
 const types=['invoiced','received','recordedExpenses'] as const;
 const tCopy={
  sl:{eyebrow:'POSLOVNI PREGLED',title:'Letni pregled',intro:'Izdani računi, prejeti denar in evidentirani stroški. Vsak znesek je prikazan po svojem datumu.',
- year:'Poslovno leto',show:'Prikaži',prev:'Prejšnje leto',next:'Naslednje leto',download:'Prenesi CSV',monthly:'Po mesecih',month:'Mesec',total:'Skupaj',
+ year:'Poslovno leto',show:'Prikaži',prev:'Prejšnje leto',next:'Naslednje leto',download:'Prenesi CSV',xlsx:'Prenesi Excel',monthly:'Po mesecih',month:'Mesec',total:'Skupaj',
  loading:'Nalagam …',retry:'Poskusi znova',error:'Letnega pregleda ni bilo mogoče naložiti.',empty:'Za to leto še ni evidentiranih podatkov.',
  noticeTitle:'To ni davčni obračun',notice:'Pregled ne določa davčno priznanih prihodkov in ni obrazec DDD-DDD (DohDej). Evidentirani strošek ne pomeni, da je bil plačan.',
  invoiced:'Izdani računi',received:'Prejeta plačila',recordedExpenses:'Evidentirani stroški',
@@ -15,7 +15,7 @@ const tCopy={
  receivedDetail:'Po datumu prejema, tudi še nerazporejena plačila. Brez razveljavljenih vnosov.',
  recordedExpensesDetail:'Po datumu prejetega dokumenta. Brez arhiviranih vnosov.'},
  en:{eyebrow:'BUSINESS REPORT',title:'Annual overview',intro:'Booked invoices, money received and recorded expenses, each shown by its own date.',
- year:'Reporting year',show:'Show',prev:'Previous year',next:'Next year',download:'Download CSV',monthly:'By month',month:'Month',total:'Total',
+ year:'Reporting year',show:'Show',prev:'Previous year',next:'Next year',download:'Download CSV',xlsx:'Download Excel',monthly:'By month',month:'Month',total:'Total',
  loading:'Loading…',retry:'Retry',error:'Could not load the annual overview.',empty:'Nothing has been recorded for this year.',
  noticeTitle:'Not a tax return',notice:'This overview does not determine taxable revenue and is not a DDD-DDD (DohDej) return. A recorded expense is not an outgoing payment.',
  invoiced:'Booked invoices',received:'Payments received',recordedExpenses:'Recorded expenses',
@@ -68,7 +68,10 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
      <button className="secondary-button icon-button" type="button" aria-label={t.next} title={t.next} disabled={year>=9998} onClick={()=>show(year+1)}>›</button>
      <button className="primary-button" type="submit">{t.show}</button></div>
    </form>
-   {visible&&<a className="secondary-button" href={root+'/csv?year='+year+'&locale='+locale} download><Icon name="download"/>{t.download}</a>}
+   {visible&&<div className="catalog-actions">
+    <a className="secondary-button" href={root+'/csv?year='+year+'&locale='+locale} download><Icon name="download"/>{t.download}</a>
+    <a className="secondary-button" href={root+'/xlsx?year='+year+'&locale='+locale} download><Icon name="download"/>{t.xlsx}</a>
+   </div>}
   </div>
   <aside className="report-notice"><strong>{t.noticeTitle}</strong><p>{t.notice}</p></aside>
   {loading||(!report&&!error)?<p className="loading" role="status">{t.loading}</p>:error?<div className="feedback error">

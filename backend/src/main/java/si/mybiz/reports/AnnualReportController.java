@@ -77,6 +77,19 @@ public class AnnualReportController {
             .header("X-Content-Type-Options","nosniff").body(bytes);
     }
 
+    @GetMapping(value="/xlsx",produces="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    public ResponseEntity<byte[]> exportWorkbook(Principal user,@PathVariable UUID org,@RequestParam Integer year,
+            @RequestParam(defaultValue="sl") String locale) {
+        if(!"sl".equals(locale)&&!"en".equals(locale))throw bad();
+        var report=load(user,org,year);
+        byte[] bytes=AnnualWorkbook.write(report,locale.equals("sl"));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+            .contentLength(bytes.length)
+            .header("Content-Disposition",ContentDisposition.attachment().filename("mybiz-"+year+"-business-"+locale+".xlsx").build().toString())
+            .header("X-Content-Type-Options","nosniff").body(bytes);
+    }
+
     private static void csvRow(StringBuilder csv,String label,Totals value,boolean sl) {
         char separator=sl?';':',';
         csv.append(label).append(separator).append(csvAmount(value.invoiced(),sl))

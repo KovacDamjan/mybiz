@@ -103,3 +103,8 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   detail. Desktop and mobile show dates, parties, lines and totals from the
   immutable record, not today's editable profiles. This is not a legal PDF,
   nor an issuance, sending or payment action.
+
+- The [internal annual overview](ANNUAL_OVERVIEW.md) can download a bilingual,
+  formula-free Excel workbook in addition to CSV. Ordinary values are
+  numeric, and exact decimal text preserves cents above Excel's precision
+  limit. The export is not a DDD-DDD return.

@@ -1,6 +1,6 @@
 # MyBiz: pogoji za prvo namestitev na Synology
 
-**Stanje 3. 12. 2026: razvojna različica, še ne za poslovno uporabo.**
+**Stanje 4. 12. 2026: razvojna različica, še ne za poslovno uporabo.**
 Cilj je ena namestitev v Portainerju, en lastnik, ena trajna baza in dostop
 prek zasebnega HTTPS. Lastnik namestitev izvede sam. Preizkusi z vzorčnimi
 podatki, obnovitev in preizkus uvoza v eDavke ne zahtevajo drugega strežniškega
@@ -27,3 +27,14 @@ opozarja, da bi ob uveljavitvi ZIURS njegove določbe vplivale tudi na leto
 2026. Pred sprostitvijo pravila za zadevno leto ponovno preverimo veljavno
 besedilo in navodila. Zbiranje podlag, uskladitve in interna poročila lahko
 napredujejo ločeno; niso dokaz pripravljenosti uradnega obračuna.
+
+
+## Preverjeno v ločenem okolju
+
+[Preizkusi CI](https://github.com/KovacDamjan/mybiz/actions/runs/47263260108)
+so uspešni za različico s pregledom zaklenjenega računa. Vključujejo eno
+namestitev in obnovo v laboratoriju, ne na lastnikovem NAS-u. Preizkusi
+vzorčnih računov in dobropisov ter obnove PDF-jev ne pomenijo, da je
+dejanska izdaja omogočena. Prav tako letni poslovni pregled in njegovi
+izvozi ne nadomestijo neodvisno potrjenega izračuna DDD-DDD in uradnega
+testnega uvoza. Paket za končno poslovno uporabo zato še ni predan.

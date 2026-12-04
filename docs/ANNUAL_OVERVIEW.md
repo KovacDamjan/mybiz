@@ -1,15 +1,27 @@
-# Annual business overview (not the FURS return)
+# Internal annual overview
 
-**Letni pregled / Annual overview** shows monthly and annual EUR totals for a selected calendar year. Use the year control or previous/next buttons. Download the same 12 months and grand totals as CSV: Slovenian uses semicolons and decimal commas; English uses commas and decimal points. The report is computed from the current database, not an archived copy of a past return.
+The annual overview and both exports share a single organization-scoped
+report. All twelve months and annual totals distinguish booked invoices by
+issue date, non-voided official-ledger receipts by receipt date (including
+unallocated receipts), and recorded unarchived costs by supplier document
+date. Recorded costs are not outgoing payments. This is not a DDD-DDD
+return, a determination of taxable revenue, or an eDavki export.
 
-| Series | Included | Business date |
-| --- | --- | --- |
-| Booked invoices | Domestic EUR bank-transfer invoices supported by the official ledger. Drafts, test invoices and credit-note drafts are excluded. Outside invoices are not imported here. | Date of issue |
-| Payments received | All recorded non-voided official EUR receipts, including unapplied amounts. A receipt counts once regardless of the invoices it was allocated to. | Date the money was received |
-| Recorded expenses | Active, non-archived supplier expense records, by gross amount. A record is not a payment and there is no outgoing cash series yet. | Date on the supplier document |
+Choose the reporting year, then download localized CSV or Excel from the
+same screen. The workbook contains one localized sheet with plain period
+labels, numeric amounts formatted to two decimal places, a frozen header
+and a calculated-on-the-server total. There are no formulas, links, macros
+or user-entered text in the workbook. Because
+[Excel guarantees only 15 significant digits](https://support.microsoft.com/en-us/excel/change-formula-recalculation-iteration-or-precision-in-excel),
+magnitudes beyond the 15-digit cents limit are literal localized text to
+preserve every cent; spreadsheet functions do not include those text cells
+when summing a range. Use the already calculated annual totals for such
+values. The package uses the documented
+[SpreadsheetML structure](https://learn.microsoft.com/en-us/office/open-xml/spreadsheet/structure-of-a-spreadsheetml-document).
 
-December 31 and January 1 belong to different report years. Invoices and receipts for the same sale can appear in different months or years. Blank months are represented by zero totals, making the comparison and CSV consistent. Exports contain only numeric totals and fixed headings, not partner data.
-
-This is not a cash-flow statement, a determination of recognized accounting revenue or the DDD-DDD (DohDej) return. See [FURS annual reporting](ANNUAL_FURS.md) for the separate first-release acceptance requirement. Nothing is submitted.
-
-Checks cover the actual booked invoice fixture, regular receipts and unapplied amounts, TEST/draft/void/archive exclusions, December/January boundaries, cent precision, organization/user access, both CSV formats and the bilingual mobile workflow.
+The [authenticated report tests](../scripts/annual_report_smoke.py) check
+the two file headers, the package and cell types, signed-in organization
+scope and exact input boundaries, with optional independent spreadsheet
+reader validation. The browser suite verifies the Excel download link
+and localized filename on mobile. No third-party service receives the
+workbook or report data.

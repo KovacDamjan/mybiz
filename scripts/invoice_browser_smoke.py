@@ -464,10 +464,20 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#locale option[value='en']")
             eventually(lambda: js("return document.querySelector('#annual-heading').innerText==='Annual overview';"))
             assert js("return document.querySelector('#reports [data-total=received]').textContent==='€23.00';")
+            xlsx_check = call("POST", root+"/execute/async", {"script": """
+                const done=arguments[arguments.length-1], link=document.querySelector('#reports a[href*="/xlsx?"]');
+                if(!link){done(['Missing Excel link']);return;}
+                fetch(link.href).then(async r=>{const b=new Uint8Array(await r.arrayBuffer());
+                    done([link.textContent.trim(),link.hasAttribute('download'),r.status,
+                      r.headers.get('content-disposition'),b[0]===80&&b[1]===75]);
+                }).catch(e=>done([String(e)]));
+            """, "args":[]})
+            assert xlsx_check==["Download Excel",True,200,'attachment; filename="mybiz-2025-business-en.xlsx"',True],xlsx_check
+
             click("#reports button[aria-label='Previous year']")
             eventually(lambda: js("return document.querySelector('#reports [data-total=received]')?.textContent==='€10.11';"))
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
-            print("Browser annual report passed: choose year, separate totals, monthly rows, localized CSV download and mobile layout")
+            print("Browser annual report passed: choose year, separate totals, monthly rows, localized CSV and Excel downloads and mobile layout")
             click("nav a[href='#tax-review']")
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Annual FURS review';"))
             field = find("#tax-year")
