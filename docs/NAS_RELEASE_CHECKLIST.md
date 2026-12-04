@@ -31,13 +31,15 @@ napredujejo ločeno; niso dokaz pripravljenosti uradnega obračuna.
 
 ## Preverjeno v ločenem okolju
 
-[Preizkusi CI](https://github.com/KovacDamjan/mybiz/actions/runs/47263260108)
-so uspešni za različico s pregledom zaklenjenega računa. Vključujejo eno
-namestitev in obnovo v laboratoriju, ne na lastnikovem NAS-u. Preizkusi
-vzorčnih računov in dobropisov ter obnove PDF-jev ne pomenijo, da je
-dejanska izdaja omogočena. Prav tako letni poslovni pregled in njegovi
-izvozi ne nadomestijo neodvisno potrjenega izračuna DDD-DDD in uradnega
-testnega uvoza. Paket za končno poslovno uporabo zato še ni predan.
+[Preizkusi CI](https://github.com/KovacDamjan/mybiz/actions/runs/47413623714)
+so uspešni v obeh načinih, z vklopljeno in izklopljeno testno izdajo.
+Preverjeni so ločeni zneski odprtih terjatev in zapadlega dela, dvojezični
+mobilni pregled ter interni letni PDF, CSV in Excel. Nobeden ni uradni
+DDD-DDD. [Prehod na Synology pilot](https://github.com/KovacDamjan/mybiz/actions/runs/47339570632)
+je bil preizkušen v laboratoriju na istem omrežju 172.26.0.0/16, z istim
+trajnim volumnom in brez ročnih pravil za komunikacijo med vsebniki.
+Lastnikova prijava in ponovni zagon na dejanskem NAS-u še nista potrjena.
+Pilot uporablja samo izmišljene podatke in ni paket za poslovno izdajo.
 
 Preizkus paketa pred in po vrnitvi ponovno odpre vzorčni davčni dosje prek
 HTTPS: preveri starejši pregled, zadnji osnutek, razveljavitev lokalnega

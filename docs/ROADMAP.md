@@ -136,3 +136,22 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - The working FURS review can record a source and period for assessed advances
   for any selected year, separately from payments. The 2027 form mapping and
   filing remain disabled.
+
+
+## Checkpoint: 4 December 2026, evening
+
+- The current [GitHub test run](https://github.com/KovacDamjan/mybiz/actions/runs/47413623714)
+  passed both TEST configurations. The bilingual annual PDF is internal only.
+  The home page separates current-year booked invoices, payments and costs
+  from all-time outstanding receivables and their overdue portion.
+- The [private pilot migration rehearsal](https://github.com/KovacDamjan/mybiz/actions/runs/47339570632)
+  kept the chosen 172.26.0.0/16 and the database volume without an
+  inter-container firewall workaround. The owner performs the real
+  migration and checks login and restart; CI does not touch the NAS.
+- Annual DDD-DDD remains the first external acceptance dependency:
+  an authorized synthetic BETA subject, the applicable year's verified
+  form and rules, and validation against independent expected results.
+  No portal upload or filing has been done. Do not equate local schema
+  acceptance or any of the internal reports with this gate.
+- No live issuance, real delivery, payment or tax-file export was enabled.
+  See [release acceptance](ACCEPTANCE.md) for what still needs tests.
