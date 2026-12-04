@@ -53,8 +53,8 @@ export function PartnerActivity({url,partner,locale,onClose}:{url:string;partner
      <div className="catalog-entry"><strong>{label}</strong>
       <div className="catalog-meta"><time dateTime={row.day}>{stamp}</time><span>{row.amount==null?'–':exactCatalogPrice(row.amount,locale)}</span>
        {row.label&&<span className="pill">{status}</span>}</div></div>
-     {kind==='INVOICE'&&row.status==='BOOKED'?<span>{t.summary}</span>:
-      <a className="secondary-button" href={'#'+routes[kind]+'/'+row.id} aria-label={t.open+' · '+label+' · '+stamp}>{t.open}</a>}
+     <a className="secondary-button" href={'#'+(kind==='INVOICE'&&row.status==='BOOKED'?'booked-invoice':routes[kind])+'/'+row.id}
+       aria-label={t.open+' · '+label+' · '+stamp}>{t.open}</a>
     </li>;
    })}</ul>}
   {(page>0||pageResult?.hasNext)&&<div className="catalog-tabs">

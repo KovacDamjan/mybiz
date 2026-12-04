@@ -98,3 +98,8 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   now fails atomically on the second PDF render or storage operation. An
   exact retry neither renumbers nor rerenders. The joined path is test-only
   and does not enable issuance.
+
+- Partner history links an already booked invoice to a separate read-only
+  detail. Desktop and mobile show dates, parties, lines and totals from the
+  immutable record, not today's editable profiles. This is not a legal PDF,
+  nor an issuance, sending or payment action.

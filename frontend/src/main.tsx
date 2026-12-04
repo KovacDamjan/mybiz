@@ -4,6 +4,7 @@ import {messages,initialLocale,saveLocale,type Locale} from './i18n';
 import {identity,authenticate,logout,type Identity} from './auth';
 import {Catalog} from './catalog';
 import {Partners} from './partners';
+import {BookedInvoice,readBookedInvoiceId} from './booked-invoice';
 import {Invoices} from './invoices';
 import {Credits} from './credits';
 import {Finance} from './finance';
@@ -19,15 +20,15 @@ import {Brand,Icon} from './icons';
 import './style.css';
 
 const nav={
- sl:{overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',finance:'Finance',expenses:'Stroški',assets:'Osnovna sredstva',reports:'Letni pregled','tax-review':'FURS','tax-calendar':'Koledar',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Prodaja na enem mestu',intro:'Od prve ponudbe do osnutka računa. Izberi, s čim želiš nadaljevati.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino','account-security':'Varnost','document-branding':'Videz dokumentov','company-profile':'Podatki podjetja',secondFactor:'Koda iz aplikacije ali obnovitvena koda',secondHelp:'Vnesi svežo kodo ali eno od obnovitvenih kod.',loginLimited:'Preveč poskusov prijave. Počakaj pol minute in poskusi znova.'},
- en:{overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',contracts:'Contracts',finance:'Finance',expenses:'Expenses',assets:'Fixed assets',reports:'Annual overview','tax-review':'Tax review','tax-calendar':'Calendar',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Sales in one place',intro:'From the first quote to an invoice draft. Choose where to pick up.',sales:'Sales',directory:'Business',skip:'Skip to content','account-security':'Security','document-branding':'Document appearance','company-profile':'Company details',secondFactor:'Authenticator or recovery code',secondHelp:'Enter a fresh code or one of your recovery codes.',loginLimited:'Too many sign-in attempts. Wait half a minute and try again.'}
+ sl:{'booked-invoice':'Knjiženi račun',overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',finance:'Finance',expenses:'Stroški',assets:'Osnovna sredstva',reports:'Letni pregled','tax-review':'FURS','tax-calendar':'Koledar',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Prodaja na enem mestu',intro:'Od prve ponudbe do osnutka računa. Izberi, s čim želiš nadaljevati.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino','account-security':'Varnost','document-branding':'Videz dokumentov','company-profile':'Podatki podjetja',secondFactor:'Koda iz aplikacije ali obnovitvena koda',secondHelp:'Vnesi svežo kodo ali eno od obnovitvenih kod.',loginLimited:'Preveč poskusov prijave. Počakaj pol minute in poskusi znova.'},
+ en:{'booked-invoice':'Booked invoice',overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',contracts:'Contracts',finance:'Finance',expenses:'Expenses',assets:'Fixed assets',reports:'Annual overview','tax-review':'Tax review','tax-calendar':'Calendar',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Sales in one place',intro:'From the first quote to an invoice draft. Choose where to pick up.',sales:'Sales',directory:'Business',skip:'Skip to content','account-security':'Security','document-branding':'Document appearance','company-profile':'Company details',secondFactor:'Authenticator or recovery code',secondHelp:'Enter a fresh code or one of your recovery codes.',loginLimited:'Too many sign-in attempts. Wait half a minute and try again.'}
 };
 const routes=['overview','quotes','invoice-drafts','credits','contracts','finance','expenses','assets','reports','tax-review','tax-calendar','partners','catalog','company-profile','document-branding','account-security'] as const;
-type Route=typeof routes[number];
+type Route=typeof routes[number]|'booked-invoice';
 const routeIcon={overview:'overview',quotes:'quote','invoice-drafts':'invoice',credits:'credit',contracts:'contract',finance:'finance',expenses:'expense',assets:'asset',reports:'report','tax-review':'tax','tax-calendar':'calendar',partners:'people',catalog:'catalog','account-security':'security','document-branding':'brief','company-profile':'brief'} as const;
 function readRoute():Route{
  const hash=window.location.hash.slice(1).split('/')[0];
- return routes.find(x=>x===hash)??'overview';
+ return hash==='booked-invoice'?hash:(routes.find(x=>x===hash)??'overview');
 }
 
 function App(){
@@ -35,6 +36,7 @@ function App(){
  const [selectedOrg,setSelectedOrg]=useState('');
  const [user,setUser]=useState<Identity|null>(null);
  const [route,setRoute]=useState<Route>(readRoute);
+ const [bookedId,setBookedId]=useState(readBookedInvoiceId);
  const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(false);
  const [username,setUsername]=useState(''),[password,setPassword]=useState('');
  const [secondNeeded,setSecondNeeded]=useState(false),[secondFactor,setSecondFactor]=useState(''),[limited,setLimited]=useState(false);
@@ -46,6 +48,7 @@ function App(){
   function sync(){
    if(location.hash==='#main-content')return;
    setRoute(readRoute());
+   setBookedId(readBookedInvoiceId());
    window.scrollTo(0,0);
   }
   window.addEventListener('hashchange',sync);return()=>window.removeEventListener('hashchange',sync);
@@ -72,7 +75,7 @@ function App(){
    <div className="sidebar-footer"><span className="environment-tag"><span/>{n.demo}</span><button className="logout" type="button" aria-label={t.logout} disabled={busy} onClick={signOut}><Icon name="exit" size={17}/><span>{t.logout}</span></button></div>
   </aside>}
   <main id="main-content" className={user?'main-shell':'auth-main'} tabIndex={-1}>
-   {user?<header className="workspace-top"><div className="breadcrumbs"><span>{route==='quotes'||route==='invoice-drafts'||route==='credits'||route==='contracts'?n.sales:n.directory}</span><span aria-hidden="true">/</span><strong>{n[route]}</strong></div><div className="workspace-tools">{language}<span className="avatar" title={user.username} aria-label={user.username}>{user.username.slice(0,2).toUpperCase()}</span></div></header>:<header className="auth-top"><Brand/>{language}</header>}
+   {user?<header className="workspace-top"><div className="breadcrumbs"><span>{route==='quotes'||route==='invoice-drafts'||route==='booked-invoice'||route==='credits'||route==='contracts'?n.sales:n.directory}</span><span aria-hidden="true">/</span><strong>{n[route]}</strong></div><div className="workspace-tools">{language}<span className="avatar" title={user.username} aria-label={user.username}>{user.username.slice(0,2).toUpperCase()}</span></div></header>:<header className="auth-top"><Brand/>{language}</header>}
    {error&&<p className="feedback error" role="alert">{t.authError}</p>}
    {limited&&!user&&<p className="feedback error" role="alert">{n.loginLimited}</p>}
    {loading?<p className="loading" role="status">{t.checking}</p>:user?<div className="workspace-body">
@@ -86,6 +89,7 @@ function App(){
     {org&&<div hidden={route!=='company-profile'}><CompanyProfile key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}
       onSaved={legal_name=>setUser(previous=>previous?{...previous,organizations:previous.organizations.map(o=>o.id===org.id?{...o,legal_name}:o)}:previous)}/></div>}
     {org&&route==='document-branding'&&<DocumentBranding key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/>}
+    {org&&route==='booked-invoice'&&<BookedInvoice key={org.id+'/'+bookedId} org={org.id} id={bookedId} locale={locale}/>}
     {org&&<>
      <div hidden={route!=='catalog'}><Catalog key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='partners'}><Partners key={'partners-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>

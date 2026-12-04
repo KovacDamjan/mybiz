@@ -1,0 +1,24 @@
+.booked-invoice { display:grid; gap:1rem; overflow-wrap:anywhere; }
+.booked-invoice h1,.booked-invoice h2,.booked-invoice h3,.booked-invoice p,
+.booked-invoice dl,.booked-invoice dd { margin:0; }
+.booked-invoice h2 { font-size:1.04rem; }
+.booked-dates,.booked-parties,.booked-lines dl { display:grid; gap:.75rem; }
+.booked-dates { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.booked-parties { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.booked-party,.booked-lines li {
+ padding:.85rem 1rem; border:1px solid var(--line,#dbe4ed); border-radius:.8rem;
+}
+.booked-party > * { display:block; margin-top:.3rem; }
+.booked-lines { display:grid; gap:.5rem; list-style:none; margin:0; padding:0; }
+.booked-lines h3 { font-size:1rem; white-space:pre-wrap; margin-bottom:.55rem; }
+.booked-lines dl { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.booked-invoice dt { font-size:.82rem; }
+.booked-invoice dd { font-weight:600; margin-top:.25rem; }
+.booked-totals > div { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.3rem 1rem; padding:.3rem 0; }
+.booked-totals > div:last-child { border-top:1px solid var(--line,#dbe4ed); margin-top:.3rem; font-size:1.15rem; }
+.booked-note { white-space:pre-wrap; }
+@media(max-width:540px){
+ .booked-invoice .paper-heading { align-items:flex-start; flex-direction:column; }
+ .booked-dates,.booked-parties,.booked-lines dl { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .booked-invoice { gap:.8rem; }
+}
