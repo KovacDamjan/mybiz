@@ -156,3 +156,28 @@ or a different year. Its result has no derived amounts, person data, XML
 serialization, file download or submit path. The disposable PostgreSQL test
 reads the actual persisted revision through the annual-review controller;
 a later draft cannot change it, and all test rows roll back.
+
+
+For the offline bridge rehearsal, give the PostgreSQL-backed synthetic test
+an empty private scratch directory via `MYBIZ_DDD_CAPTURE_FIXTURE_DIR`.
+After it rolls back, that test may write only a four-value, identity-free
+JSON fixture. Pass it to `scripts/test-ddd-v11-schema.py` with
+`--captured-fixture`. The bridge inserts just those amounts into an
+in-memory envelope against both pinned official schemas, then serializes,
+reparses and verifies the exact values. Other Part VI amounts are nil, not
+calculated, copied from the structural example or set to zero. This
+deliberately incomplete sample is **not** an importable filing and no XML
+file is written. Do not send it to beta or production eDavki.
+
+## BETA eDavki acceptance path
+
+FURS publishes a separate [BETA portal](https://beta.edavki.durs.si/) and a
+[general BETA SOAP endpoint](https://edavki.durs.si/EdavkiPortal/OPENPORTAL/CommonPages/Opdynp/PageD.aspx?category=technicals_webservice).
+The [BETA access instructions](https://beta.edavki.durs.si/EdavkiPortal/OpenPortal/CommonPages/Opdynp/PageD.aspx?category=beta_edavki_cp)
+require separate registration and permissions; production records and access
+are not synchronized. Confirm an authorized synthetic BETA profile before
+any test. For the first release prefer manual BETA XML import and validation,
+following the [DDD-DDD instructions](https://edavki.durs.si/EdavkiPortal/PersonalPortal/Pages/Help/sl/Documents_New_DDD_DDD.htm).
+A successful local schema check or a generic SOAP method is not acceptance
+of this form or year. No signed submission or production call is needed for
+the manual validation gate, and no credentials belong in the repository.

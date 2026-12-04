@@ -2,6 +2,7 @@
 """Offline structural probe for the pinned official DDD v11 XSD. No exporter."""
 
 import argparse
+import json
 from hashlib import sha256
 from pathlib import Path
 from unittest import TestCase
@@ -151,6 +152,54 @@ def at(doc, path):
     return doc.find(path, namespaces={"d": F})
 
 
+
+# This exact fixture is generated from a rollback-only database test, not a
+# real ledger. Reject arbitrary input, unknown fields or noncanonical cents.
+CAPTURE_FIELDS = {"E10": "14400.01", "E30": "0.30", "E90": "0.30", "E830": "0.00"}
+
+
+def capture_doc(raw):
+    if len(raw) > 1024:
+        raise ValueError("Unexpected capture size")
+
+    def unique_members(entries):
+        result = dict(entries)
+        if len(result) != len(entries):
+            raise ValueError("Duplicate fixture member")
+        return result
+
+    data = json.loads(raw, object_pairs_hook=unique_members)
+    if type(data) is not dict or set(data) != {"fixture", "revision", "amounts"} \
+            or data["fixture"] != "MYBIZ_DDD_FICTIONAL_REVIEW_2026" \
+            or type(data["revision"]) is not int or data["revision"] != 2 \
+            or data["amounts"] != CAPTURE_FIELDS:
+        raise ValueError("Only the expected rollback fixture is supported")
+
+    doc = fixture(False)
+    part = at(doc, "d:body/d:DDD_DDD/d:Att01n")
+    for e in part:
+        field = xml.QName(e).localname
+        if field in data["amounts"]:
+            e.attrib.pop(f"{{{XSI}}}nil", None)
+            e.text = data["amounts"][field]
+        else:
+            e.set(f"{{{XSI}}}nil", "true")
+            e.text = None
+    return doc
+
+
+def check_capture(schema, raw):
+    doc = parse_without_doctype(xml.tostring(capture_doc(raw), encoding="UTF-8"), parser())
+    schema.assertValid(doc)
+    part = at(doc, "d:body/d:DDD_DDD/d:Att01n")
+    present = {xml.QName(e).localname: e.text for e in part if e.get(f"{{{XSI}}}nil") != "true"}
+    if present != CAPTURE_FIELDS or not all(e.text is None for e in part if e.get(f"{{{XSI}}}nil") == "true"):
+        raise ValueError("Wire evidence differs from the frozen source or invents a value")
+    if doc.find(f".//{{{EDP}}}taxpayer/{{{EDP}}}taxNumber") is not None or at(doc,"d:body/d:DDD_DDD/d:Att16") is not None:
+        raise ValueError("The capture probe must not contain identity or Annex 16")
+    return present
+
+
 def run_checks(schema):
     test = TestCase()
     for annex in (False, True):
@@ -187,6 +236,21 @@ def run_checks(schema):
     at(doc, "d:body/d:DDD_DDD/d:Att01n/d:E840").text = "1.00"
     schema.assertValid(doc)
 
+    valid_capture = {"fixture": "MYBIZ_DDD_FICTIONAL_REVIEW_2026", "revision": 2, "amounts": CAPTURE_FIELDS}
+    test.assertEqual(check_capture(schema, json.dumps(valid_capture)), CAPTURE_FIELDS)
+    for wrong in (
+        {**valid_capture, "revision": True}, {**valid_capture, "revision": 3},
+        {**valid_capture, "taxpayer": "Do not accept identities"},
+        {**valid_capture, "amounts": {**CAPTURE_FIELDS, "E830": "12.50"}},
+        {**valid_capture, "amounts": {**CAPTURE_FIELDS, "E830": "0"}},
+        {**valid_capture, "amounts": {k:v for k,v in CAPTURE_FIELDS.items() if k != "E830"}},
+        {**valid_capture, "amounts": {**CAPTURE_FIELDS, "E810": "0.00"}},
+    ):
+        with test.assertRaises(ValueError):
+            check_capture(schema, json.dumps(wrong))
+    with test.assertRaises(ValueError):
+        check_capture(schema, json.dumps(valid_capture)[:-1] + ', "revision": 2}')
+
     with test.assertRaises(ValueError):
         parse_without_doctype(b'<!DOCTYPE sample><sample/>', parser())
     with test.assertRaises(OSError):
@@ -196,5 +260,12 @@ def run_checks(schema):
 if __name__ == "__main__":
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("cache", type=Path, help="directory with the two byte-exact official XSDs")
-    run_checks(schema_from_cache(args.parse_args().cache))
+    args.add_argument("--captured-fixture", type=Path, help="exact synthetic handoff from the rollback-only Java test")
+    config = args.parse_args()
+    schema = schema_from_cache(config.cache)
+    run_checks(schema)
+    if config.captured_fixture is not None:
+        with config.captured_fixture.open("rb") as source:
+            check_capture(schema, source.read(1025))
+        print("DDD v11: frozen synthetic amounts survived XML serialization; all other Part VI amounts remain nil.")
     print("DDD v11: synthetic structure, negative cases and offline dependency pin passed.")

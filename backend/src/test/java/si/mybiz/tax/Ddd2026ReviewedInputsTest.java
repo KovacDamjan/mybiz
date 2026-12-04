@@ -2,6 +2,9 @@ package si.mybiz.tax;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.util.List;
@@ -52,7 +55,7 @@ class Ddd2026ReviewedInputsTest {
 
     // Enabled only by the smoke harness against its explicitly designated scratch installation.
     @Test @EnabledIfEnvironmentVariable(named="MYBIZ_DDD_REVIEW_DB_URL",matches=".+")
-    void readsActualPersistedRevisionsThroughTheAnnualReviewController() {
+    void readsActualPersistedRevisionsThroughTheAnnualReviewController() throws IOException {
         var ds=new DriverManagerDataSource(System.getenv("MYBIZ_DDD_REVIEW_DB_URL"),"mybiz",
             System.getenv("MYBIZ_DDD_REVIEW_DB_PASSWORD"));
         var db=new JdbcTemplate(ds);
@@ -66,7 +69,7 @@ class Ddd2026ReviewedInputsTest {
         var org=UUID.randomUUID();
         var user=UUID.randomUUID();
         Principal owner=()->"synthetic-ddd-"+user;
-        tx.executeWithoutResult(status->{
+        var capture=tx.execute(status->{
             status.setRollbackOnly();
             db.update("insert into organizations(id,legal_name) values(?,'Synthetic DDD isolated proof')",org);
             db.update("insert into users(id,username,password_hash) values(?,?,'unused')",user,owner.getName());
@@ -81,9 +84,23 @@ class Ddd2026ReviewedInputsTest {
             assertFalse(reviewed.filingAvailable());
             controller.save(owner,org,2026,UUID.randomUUID(),new Save(2,false,data(BOTH,ASSESSED,"99.00","12.50")));
             assertThrows(IllegalArgumentException.class,()->Ddd2026ReviewedInputs.capture(controller.read(owner,org,2026,null).getBody()));
-            assertEquals(FIELDS,Ddd2026ReviewedInputs.capture(controller.read(owner,org,2026,2).getBody()).amounts());
+            var frozen=Ddd2026ReviewedInputs.capture(controller.read(owner,org,2026,2).getBody());
+            assertEquals(FIELDS,frozen.amounts());
+            return frozen;
         });
         assertEquals(0,db.queryForObject("select count(*) from annual_tax_review_revisions where organization_id=?",Integer.class,org));
+        // An optional handoff to the offline pinned-XSD proof. Only this test's
+        // four invented values, no identifiers or application XML.
+        var fixtureDirectory=System.getenv("MYBIZ_DDD_CAPTURE_FIXTURE_DIR");
+        if(fixtureDirectory!=null){
+            assertNotNull(capture);
+            assertEquals(FIELDS,capture.amounts());
+            var target=Path.of(fixtureDirectory).resolve("ddd-2026-synthetic-inputs.json");
+            var payload=Map.of("fixture","MYBIZ_DDD_FICTIONAL_REVIEW_2026","revision",capture.revision(),
+                "amounts",capture.amounts());
+            Files.writeString(target,new ObjectMapper().writeValueAsString(payload),
+                java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE);
+        }
     }
 
     private static Input data(DirectionalAdjustment split,AdvanceEvidence advances,String assessed,String paid) {
