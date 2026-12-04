@@ -22,6 +22,19 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Missing or disabled booked SAMPLE pair guard';
     END IF;
+    -- The currently supported series allocates the number and writes its invoice
+    -- in the same transaction. An ahead counter skips a number, a stale one
+    -- reuses one, and neither is safe to repair automatically during restore.
+    IF EXISTS (
+        SELECT 1 FROM official_invoice_sequences s
+        FULL JOIN (
+            SELECT organization_id,issue_year,max(sequence_number) AS latest
+            FROM official_invoices GROUP BY organization_id,issue_year
+        ) i USING (organization_id,issue_year)
+        WHERE s.last_number IS DISTINCT FROM i.latest
+    ) THEN
+        RAISE EXCEPTION 'Restored invoice counter does not match the booked ledger';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.role='OWNER' AND u.enabled) THEN
         RAISE EXCEPTION 'Expected at least one enabled MyBiz owner';
     END IF;
@@ -45,6 +58,9 @@ SELECT 'mfa_changes=' || count(*) || ':' ||
 SELECT 'official_invoices=' || count(*) || ':' ||
     encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,draft_id), ''), 'UTF8')), 'hex')
     FROM official_invoices row_data;
+SELECT 'official_invoice_sequences=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,issue_year), ''), 'UTF8')), 'hex')
+    FROM official_invoice_sequences row_data;
 SELECT 'test_issuances=' || count(*) FROM test_invoice_issuances;
 SELECT 'payments=' || count(*) || ':' ||
     encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n' ORDER BY organization_id,id), ''), 'UTF8')), 'hex')

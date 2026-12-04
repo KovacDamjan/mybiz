@@ -59,3 +59,16 @@ database, dumped and restored into another scratch database, and compared
 byte-for-byte in both languages. These are sample-only records, not legal
 originals. The app database must still have no booked fixtures or sample PDF
 rows after the test.
+
+
+The synthetic invoice restore also verifies that the organization's annual
+counter agrees with the last booked number. In a rollback-only transaction on
+the restored copy, retrying the original review returns the same number without
+changing the snapshot, even after the profile names change. Booking a second
+synthetic draft uses the next number. The check rejects a counter that is
+ahead of its ledger or has no matching invoices; it never resets a counter.
+
+A valid backup may still predate documents already delivered. Do not resume
+numbering from an older recovery point until you reconcile it against the most
+recent issued originals and their numbers outside that backup. A matching
+counter and ledger inside one older backup cannot identify newer documents.
