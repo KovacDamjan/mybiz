@@ -110,3 +110,20 @@ date, numbering, retention or VAT treatment of real credit notes. Before
 activating, bind the actual credit ledger and original together in the same
 transaction, confirm the applicable rules and accounting impact, and verify
 archival and restore of both exact issued copies.
+
+### Transaction rehearsal for the paired samples
+
+In the same disposable PostgreSQL database, the JDBC test reads the archived
+original and renders the two marked credit PDFs from the returned immutable
+synthetic posting (not reconstructed from the current invoice or draft).
+Posting and writing the complete byte pair share one transaction. The database
+links each archive to the exact original digest and credit snapshot digest,
+generates hashes for both PDF payloads, and rejects later changes.
+
+A rendering interruption, invalid second-language payload, wrong original hash
+or wrong posting hash leave neither a posting nor a partial pair. A subsequent
+retry succeeds with the original review. Once committed, an exact retry reads
+the stored bytes without recalculating the document; an altered request is
+rejected. The original archive is untouched. This proves an internal design in
+a scratch schema, not an actual-issued-credit ledger, legal retention, or
+backup/restore of the credit pair. Nothing goes through the running application.

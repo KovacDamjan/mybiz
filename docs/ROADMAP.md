@@ -80,3 +80,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - The disposable credit/receipt rehearsal now verifies both real PostgreSQL lock orders: a receipt invalidates the shown credit review, or a credit reduces the waiting receipt allocation cap. Existing cash and original snapshots remain immutable. No application write path changed.
 
 - The test-only [bilingual credit PDF](CREDIT_NOTE_DRAFTS.md#credit-note-pdf-rehearsal) ties a synthetic correction to immutable booked data, rejects mismatches and shows the original reference on every page. Real credit document and posting are still disabled.
+
+- In a disposable PostgreSQL transaction, the synthetic credit posting now commits with both marked PDF bytes or rolls back entirely. The archived original is immutable, and exact retries retrieve the already stored pair. No application write path changed.

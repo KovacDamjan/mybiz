@@ -23,7 +23,7 @@ class CreditNoteSamplePdfTest {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static BigDecimal bd(String value){return new BigDecimal(value);}
 
-    private InvoicePdfRenderer.BookedData fixture(int copies, String mode) {
+    static InvoicePdfRenderer.BookedData fixture(int copies, String mode) {
         var lines = new ArrayList<Map<String,String>>();
         for(int i=1;i<=copies;i++)lines.add(Map.of(
             "description","Računalniško vzdrževanje – postavka "+i,

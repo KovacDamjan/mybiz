@@ -105,6 +105,12 @@ jobs:
           docker compose exec -T db createdb -U mybiz mybiz_credit_rehearsal
           trap 'docker compose exec -T db dropdb -U mybiz --if-exists --force mybiz_credit_rehearsal' EXIT
           python3 scripts/rehearse-credit-posting.py docker compose exec -T db psql -U mybiz -d mybiz_credit_rehearsal
+          export JAVA_HOME="${JAVA_HOME_21_X64:?}"
+          db_container="$(docker compose ps -q db)"
+          db_host="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$db_container")"
+          export MYBIZ_CREDIT_PDF_DB_URL="jdbc:postgresql://$db_host:5432/mybiz_credit_rehearsal"
+          export MYBIZ_CREDIT_PDF_DB_PASSWORD="$DB_PASSWORD"
+          mvn -B -f backend/pom.xml -Dtest=CreditArchiveRehearsalTest test
           docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select to_regnamespace('credit_rehearsal') is null and not exists(select 1 from official_invoices)" | grep -Fx t
       - name: Verify the automatic recurring draft worker
         if: matrix.test_issuance == 'true'

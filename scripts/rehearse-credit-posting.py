@@ -171,7 +171,7 @@ assert invoke("SELECT count(*),sum(amount) FROM posted;") == "2|1.55"
 invoke(f"SELECT {preview(EXCESS)};", "23514")
 invoke("UPDATE posted SET amount=amount;", "23514")
 invoke("DELETE FROM posted;", "23514")
-invoke("TRUNCATE posted;", "23514")
+invoke("TRUNCATE posted, sample_credit_pairs;", "23514")
 assert cash(SOURCE) == original_cash
 assert invoke(f"SELECT count(*) FROM posted WHERE org='{OTHER}';") == "0"
 

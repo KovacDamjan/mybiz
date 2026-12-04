@@ -45,7 +45,7 @@ CREATE TABLE posted (
     org uuid NOT NULL, request uuid NOT NULL, draft uuid NOT NULL, source uuid NOT NULL,
     version bigint NOT NULL, actor uuid NOT NULL, review text NOT NULL, snapshot jsonb NOT NULL,
     amount numeric(24,2) NOT NULL CHECK(amount>0),
-    PRIMARY KEY(org,request), UNIQUE(org,draft),
+    PRIMARY KEY(org,request), UNIQUE(org,request,source), UNIQUE(org,draft),
     FOREIGN KEY(org,draft,source) REFERENCES drafts(org,id,source),
     FOREIGN KEY(org,source) REFERENCES invoices(org,id)
 );
@@ -57,6 +57,53 @@ END;
 $$;
 CREATE TRIGGER posted_immutable BEFORE UPDATE OR DELETE ON posted FOR EACH ROW EXECUTE FUNCTION locked_snapshot();
 CREATE TRIGGER posted_not_truncatable BEFORE TRUNCATE ON posted FOR EACH STATEMENT EXECUTE FUNCTION locked_snapshot();
+
+-- Only for the offline acceptance proof. Paired rows cannot hold a single
+-- language and are linked to both the posted correction and the frozen original.
+CREATE TABLE sample_originals (
+    org uuid NOT NULL, source uuid NOT NULL,
+    invoice_snapshot text NOT NULL,
+    snapshot_hash bytea NOT NULL CHECK(snapshot_hash=sha256(convert_to(invoice_snapshot,'UTF8'))),
+    sl bytea NOT NULL CHECK(octet_length(sl) BETWEEN 6 AND 8388608 AND substring(sl,1,5)=decode('255044462d','hex')),
+    en bytea NOT NULL CHECK(octet_length(en) BETWEEN 6 AND 8388608 AND substring(en,1,5)=decode('255044462d','hex')),
+    sl_hash bytea GENERATED ALWAYS AS (sha256(sl)) STORED,
+    en_hash bytea GENERATED ALWAYS AS (sha256(en)) STORED,
+    PRIMARY KEY(org,source), UNIQUE(org,source,snapshot_hash),
+    FOREIGN KEY(org,source) REFERENCES invoices(org,id)
+);
+CREATE TABLE sample_credit_pairs (
+    org uuid NOT NULL, request uuid NOT NULL, source uuid NOT NULL,
+    original_hash bytea NOT NULL, credit_snapshot_hash bytea NOT NULL CHECK(octet_length(credit_snapshot_hash)=32),
+    sl bytea NOT NULL CHECK(octet_length(sl) BETWEEN 6 AND 8388608 AND substring(sl,1,5)=decode('255044462d','hex')),
+    en bytea NOT NULL CHECK(octet_length(en) BETWEEN 6 AND 8388608 AND substring(en,1,5)=decode('255044462d','hex')),
+    sl_hash bytea GENERATED ALWAYS AS (sha256(sl)) STORED,
+    en_hash bytea GENERATED ALWAYS AS (sha256(en)) STORED,
+    PRIMARY KEY(org,request),
+    FOREIGN KEY(org,request,source) REFERENCES posted(org,request,source),
+    FOREIGN KEY(org,source,original_hash) REFERENCES sample_originals(org,source,snapshot_hash)
+);
+CREATE FUNCTION verify_sample_credit_snapshot() RETURNS trigger LANGUAGE plpgsql
+SET search_path=credit_rehearsal,pg_catalog AS $$
+BEGIN
+    IF NEW.credit_snapshot_hash IS DISTINCT FROM (
+        SELECT sha256(convert_to(snapshot::text,'UTF8')) FROM posted
+        WHERE (org,request,source)=(NEW.org,NEW.request,NEW.source)
+    ) THEN
+        RAISE EXCEPTION 'Sample credit differs from the frozen posting' USING ERRCODE='23514';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+CREATE TRIGGER sample_credit_snapshot BEFORE INSERT ON sample_credit_pairs
+    FOR EACH ROW EXECUTE FUNCTION verify_sample_credit_snapshot();
+CREATE TRIGGER samples_immutable BEFORE UPDATE OR DELETE ON sample_credit_pairs
+    FOR EACH ROW EXECUTE FUNCTION locked_snapshot();
+CREATE TRIGGER samples_not_truncatable BEFORE TRUNCATE ON sample_credit_pairs
+    FOR EACH STATEMENT EXECUTE FUNCTION locked_snapshot();
+CREATE TRIGGER originals_immutable BEFORE UPDATE OR DELETE ON sample_originals
+    FOR EACH ROW EXECUTE FUNCTION locked_snapshot();
+CREATE TRIGGER originals_not_truncatable BEFORE TRUNCATE ON sample_originals
+    FOR EACH STATEMENT EXECUTE FUNCTION locked_snapshot();
 
 CREATE TRIGGER allocations_immutable BEFORE UPDATE OR DELETE ON receipt_allocations
     FOR EACH ROW EXECUTE FUNCTION locked_snapshot();
@@ -167,7 +214,8 @@ BEGIN
         END IF;
         marginal:=round(original.net*(prior_qty+qty)/original.quantity,2)-round(original.net*prior_qty/original.quantity,2);
         credit_total:=credit_total+marginal;
-        changes:=changes || jsonb_build_array(jsonb_build_object('position',original.position,'quantity',qty,'amount',marginal));
+        changes:=changes || jsonb_build_array(jsonb_build_object('position',original.position,'quantity',qty,
+            'previouslyCreditedQuantity',prior_qty,'amount',marginal));
     END LOOP;
     IF credit_total<=0 OR prior_total+credit_total>inv.amount THEN
         RAISE EXCEPTION 'Credit amount must be positive and within remaining original value' USING ERRCODE='23514';
