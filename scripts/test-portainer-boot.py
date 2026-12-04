@@ -1,4 +1,5 @@
 """Only synthetic data, for the fixed local TLS origin of the package rehearsal."""
+from hashlib import sha256
 import http.cookiejar
 import json
 import os
@@ -36,6 +37,36 @@ def request(path, expected=200, method="GET", data=None, csrf=False, form=False)
     return json.loads(body) if status == 200 and body else None
 
 
+RECEIPT = b'<?xml version="1.0" encoding="UTF-8"?><SyntheticReceipt>Do not file</SyntheticReceipt>\n'
+RECEIPT_NAME = "ci-synthetic-receipt.xml"
+
+
+def upload_receipt(endpoint):
+    csrf = request("/api/v1/auth/csrf")
+    msg = urllib.request.Request(origin+endpoint+"?name="+RECEIPT_NAME, RECEIPT,
+        {"Content-Type":"application/octet-stream",csrf["headerName"]:csrf["token"]}, method="PUT")
+    with http.open(msg, timeout=10) as response:
+        assert response.status == 200
+        meta = json.load(response)["files"]
+    assert meta == [{"slot":"RECEIPT","file_name":RECEIPT_NAME,"format":"XML",
+                     "sha256":sha256(RECEIPT).hexdigest(),"size":len(RECEIPT)}], meta
+
+
+def verify_receipt(endpoint):
+    with http.open(origin+endpoint, timeout=10) as response:
+        assert response.status == 200
+        assert response.headers["Content-Disposition"] == f'attachment; filename="{RECEIPT_NAME}"'
+        assert response.headers["X-Content-Type-Options"] == "nosniff"
+        assert "no-store" in response.headers["Cache-Control"]
+        assert response.read(len(RECEIPT)+1) == RECEIPT
+    try:
+        urllib.request.urlopen(origin+endpoint, timeout=10, context=ctx)
+    except urllib.error.HTTPError as error:
+        assert error.code == 401, error.code
+    else:
+        raise AssertionError("Synthetic receipt unexpectedly available without owner login")
+
+
 request("/api/v1/auth/me", 401)
 request("/api/v1/auth/login", 204, "POST", {"username":os.environ["MYBIZ_REHEARSAL_OWNER"],
     "password":os.environ["MYBIZ_REHEARSAL_PASSWORD"]}, csrf=True, form=True)
@@ -45,6 +76,9 @@ identity = request("/api/v1/auth/me")
 assert len(identity["organizations"]) == 1 and identity["organizations"][0]["role"] == "OWNER"
 api = "/api/v1/organizations/"+identity["organizations"][0]["id"]
 assert request(api+"/invoice-drafts/capabilities")["testIssuance"] is False
+tax = api+"/tax/annual-review/2025"
+archive = api+"/tax/filing-archive/2025"
+request(tax+"/xml",404)
 if mode == "create":
     partner, draft = str(uuid4()), str(uuid4())
     request(api+"/partners/"+partner, 200, "PUT", {"name":"CI synthetic only", "kind":"CUSTOMER",
@@ -52,9 +86,39 @@ if mode == "create":
     stored = request(api+"/invoice-drafts/"+draft, 200, "PUT", {"version":0,"partnerId":partner,
         "invoiceDate":"2026-01-02","dueDate":"2026-01-12","serviceDate":"2026-01-02","notes":"CI persistence only",
         "documentDiscount":"0","lines":[{"description":"CI service","unit":"h","quantity":"1","price":"1.55","discount":"0"}]}, csrf=True)
-    Path(path).write_text(json.dumps(stored))
+    period = {"periodStart":"2025-01-01","periodEnd":"2025-12-31"}
+    inputs = {"schemaVersion":1, **period, "regime":"NORMIRANI","insurance":"PART_TIME",
+        "accountingRevenue":"14400.01","revenueSource":"Synthetic review only",
+        "advancesAssessed":"0","advancesPaid":"12.20","contributionsRecorded":"0",
+        "reconciliationSource":"Synthetic payment evidence",
+        "advanceEvidence":{**period,"source":"Synthetic assessment separate from payments"},
+        "disclosure":{"choice":"NONE","source":"Synthetic fixture only","entries":[]}}
+    review = request(tax+"/revisions/"+str(uuid4()),200,"PUT",
+        {"expectedRevision":0,"reviewed":True,"inputs":inputs},csrf=True)
+    assert review["revision"]==1 and review["status"]=="INPUTS_REVIEWED" and not review["filingAvailable"]
+    assert review["inputs"]["advancesAssessed"]=="0.00" and review["inputs"]["advancesPaid"]=="12.20"
+    filing_id = str(uuid4())
+    entry = archive+"/"+filing_id
+    receipt = entry+"/files/RECEIPT"
+    body = {"kind":"ORIGINAL","edpReference":"EDP-CI-SYNTHETIC-01","filedOn":"2026-03-07",
+            "reviewRevision":1,"note":"Synthetic local archive, not submitted"}
+    request(entry,200,"PUT",body,csrf=True)
+    upload_receipt(receipt)
+    invalid = request(entry+"/invalidate",200,"PUT",{"reason":"Synthetic invalidation"},csrf=True)
+    assert invalid["invalid_reason"]=="Synthetic invalidation" and invalid["review_revision"]==1
+    later = request(tax+"/revisions/"+str(uuid4()),200,"PUT",
+        {"expectedRevision":1,"reviewed":False,"inputs":{**inputs,"accountingRevenue":"14000.00"}},csrf=True)
+    assert later["revision"]==2 and later["status"]=="DRAFT"
+    assert request(tax+"?revision=1")==review
+    verify_receipt(receipt)
+    Path(path).write_text(json.dumps({"draft":stored,"review":review,"later":later,"filing":invalid,"filingId":filing_id}))
 else:
     expected = json.loads(Path(path).read_text())
-    assert request(api+"/invoice-drafts/"+expected["id"]) == expected
+    assert request(api+"/invoice-drafts/"+expected["draft"]["id"]) == expected["draft"]
+    assert request(tax+"?revision=1")==expected["review"] and request(tax)==expected["later"]
+    entry = archive+"/"+expected["filingId"]
+    assert request(entry)==expected["filing"]
+    verify_receipt(entry+"/files/RECEIPT")
 request("/api/v1/auth/logout",204,"POST",csrf=True)
 request("/api/v1/auth/me",401)
+print(f"Package {mode}: HTTPS owner, invoice draft, annual review history and exact protected synthetic receipt.")

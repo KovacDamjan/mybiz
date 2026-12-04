@@ -28,7 +28,22 @@ jobs:
           echo "MYBIZ_TOTP_KEY=$key" >> "$GITHUB_ENV"
       - name: Build and start
         id: build
-        run: docker compose up -d --build
+        shell: bash
+        run: |
+          build_log="$(mktemp "${RUNNER_TEMP:?}/mybiz-build.XXXXXXXX")"
+          trap 'rm -f -- "$build_log"' EXIT
+          if docker compose up -d --build 2>&1 | tee "$build_log"; then
+            exit 0
+          fi
+          # A fresh runner has intermittently received a missing response for
+          # the published Boot parent. Retry that exact resolver failure once.
+          if grep -Eq 'Non-resolvable parent POM.*spring-boot-starter-parent.*Could not find artifact.*in central' "$build_log"; then
+            echo 'Maven Central could not resolve the pinned Spring Boot parent; retrying the same build once.'
+            sleep 5
+            docker compose up -d --build
+          else
+            exit 1
+          fi
         env:
           DB_PASSWORD: ci-ephemeral-only
           MYBIZ_OWNER_USERNAME: ci-owner

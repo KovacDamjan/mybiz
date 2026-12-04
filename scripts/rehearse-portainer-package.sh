@@ -127,6 +127,9 @@ sh "$package/scripts/verify-restore.sh" "$bundle" > "$scratch/after.txt"
 grep -E '^[a-z_]+=' "$scratch/after.txt" > "$scratch/summary.txt"
 diff -u "$scratch/before.txt" "$scratch/summary.txt"
 grep -Eq '^invoice_drafts=[1-9][0-9]*:' "$scratch/summary.txt"
+grep -Eq '^tax_review_revisions=[1-9][0-9]*:' "$scratch/summary.txt"
+grep -Eq '^tax_files=[1-9][0-9]*:' "$scratch/summary.txt"
+grep -Eq '^tax_filing_invalidations=[1-9][0-9]*:' "$scratch/summary.txt"
 grep -Fx 'owners=1' "$scratch/summary.txt"
 printf '%s\n' 'Portainer package passed: exact images, HTTPS, one owner, removal of bootstrap credentials, independent restore and persistent drafts after stack recreation.'
 

@@ -78,5 +78,9 @@ je treba tudi pravilen ključ TOTP in prejšnji točen paket.
 Pri [preizkusu vrnitve v ločenem okolju](BACKUP_RESTORE.md#portainer-rollback-check-disposable-docker-only)
 namerno odpove kandidat po vzorčni spremembi baze. Prejšnje točne slike
 morajo nato delovati s potrjeno kopijo na drugem, praznem volumnu.
+Prek HTTPS se ponovno preverijo osnutek računa, pregledana davčna različica
+in poznejši osnutek, razveljavljen lokalni arhivski zapis ter nespremenjene
+bajtne vrednosti njegove sintetične priponke. Prenos brez prijave mora
+ostati zavrnjen, izvoz DDD-DDD pa onemogočen.
 To ni samodejna obnova na Synologyju niti zagotovilo, da je vsaka prihodnja
 migracija združljiva s prejšnjimi slikami.

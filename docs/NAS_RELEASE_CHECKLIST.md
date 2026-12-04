@@ -20,7 +20,7 @@ ta tabela opredeljuje zaporedje zaključnih preverjanj in ne oži obsega.
 ## Odvisnost pri eDavkih
 
 V [uradnem seznamu shem](https://edavki.durs.si/EdavkiPortal/OpenPortal/Pages/Technicals/FormsXml.aspx)
-je bila 3. 12. 2026 za DDD-DDD navedena shema v11 z zadnjim podprtim datumom
+je bila 4. 12. 2026 za DDD-DDD navedena shema v11 z zadnjim podprtim datumom
 obdobja 31. 12. 2026. Te sheme ne smemo samodejno uporabiti za leto 2027.
 [FURS](https://www.gov.si/novice/2026-10-16-ugotavljanje-davcne-osnove-z-normiranimi-odhodki-v-letu-2026-v-povezavi-z-interventivnim-zakonom-ziurs/)
 opozarja, da bi ob uveljavitvi ZIURS njegove določbe vplivale tudi na leto
@@ -38,3 +38,8 @@ vzorčnih računov in dobropisov ter obnove PDF-jev ne pomenijo, da je
 dejanska izdaja omogočena. Prav tako letni poslovni pregled in njegovi
 izvozi ne nadomestijo neodvisno potrjenega izračuna DDD-DDD in uradnega
 testnega uvoza. Paket za končno poslovno uporabo zato še ni predan.
+
+Preizkus paketa pred in po vrnitvi ponovno odpre vzorčni davčni dosje prek
+HTTPS: preveri starejši pregled, zadnji osnutek, razveljavitev lokalnega
+arhivskega zapisa in točno vsebino priponke. Pri tem ne uporablja eDavkov,
+pravih podatkov ali lastnikovega NAS-a.
