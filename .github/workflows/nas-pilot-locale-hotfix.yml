@@ -1,0 +1,82 @@
+name: Publish private Synology browser fix
+on:
+  push:
+    branches: [develop]
+    paths: [.github/workflows/nas-pilot-locale-hotfix.yml]
+permissions:
+  contents: read
+  packages: write
+jobs:
+  patch:
+    if: github.event.repository.private && startsWith(github.event.head_commit.message, '[mybiz-locale-pilot] ')
+    runs-on: ubuntu-24.04
+    env:
+      DB_PASSWORD: ci-private-locale-fixture-only
+      MYBIZ_OWNER_USERNAME: ci-locale
+      MYBIZ_OWNER_PASSWORD: ci-local-owner-fixture-only
+      MYBIZ_ORGANIZATION_NAME: CI Synthetic Locale Check
+      MYBIZ_TEST_ISSUANCE: "false"
+      MYBIZ_RECURRING_DRAFTS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch and test the exact pilot frontend
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          export DOCKER_CONFIG="$RUNNER_TEMP/mybiz-auth-docker"
+          mkdir -m 700 "$DOCKER_CONFIG"
+          echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          base=ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425
+          db="$base-db@sha256:b801576b9389c727ffd2b9f9c2e0b3750efdb15707671ebfb2e3d12c8f49909c"
+          backend="$base-backend@sha256:5dc9faebbd5d34d1e0ad8f5e427e8825fe95176307a5c641b12e739c8bd68b0a"
+          frontend="$base-frontend@sha256:58374241eab6dcad347be784f8b71f34afd2ce904c87951de0c74f1d42274a38"
+          for image in "$db" "$backend" "$frontend"; do docker pull --platform linux/amd64 "$image"; done
+          printf 'ARG BASE\nFROM $BASE\nCOPY nginx.conf /etc/nginx/conf.d/default.conf\n' |
+            docker build --platform linux/amd64 --build-arg "BASE=$frontend" -t mybiz-locale-pilot:ci -f - frontend
+          cat >"$RUNNER_TEMP/locale-compose.yml" <<YAML
+          services:
+            db:
+              image: $db
+            backend:
+              image: $backend
+            frontend:
+              image: mybiz-locale-pilot:ci
+          YAML
+          docker compose -f docker-compose.yml -f "$RUNNER_TEMP/locale-compose.yml" up -d --no-build --pull never
+          url=http://127.0.0.1:8088
+          curl -fsS --retry 20 --retry-all-errors --retry-delay 2 "$url/health"
+          lang='sl-SI,sl;q=0.99,en-GB;q=0.98,en;q=0.97,de;q=0.96,fr;q=0.95,it;q=0.94,es;q=0.93,hr;q=0.92,pl;q=0.91,sv;q=0.9,cs;q=0.89'
+          curl -fsS -H "Accept-Language: $lang" "$url/health" | grep '"status":"UP"'
+          curl -fsS -H "Accept-Language: $lang" "$url/api/v1/status" | grep MyBiz
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Accept-Language: $lang" "$url/api/v1/auth/me")" = 401
+          oid=00000000-0000-0000-0000-000000000001
+          test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Accept-Language: $lang" "$url/api/v1/organizations/$oid/tax/filing-archive/2026/$oid/files/RECEIPT")" = 401
+      - name: Publish and verify the private frontend digest
+        run: |
+          remote=ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425-frontend
+          tagged="$remote:locale-$GITHUB_SHA"
+          docker image tag mybiz-locale-pilot:ci "$tagged"
+          docker push "$tagged" | tee "$RUNNER_TEMP/locale-push.log"
+          digest=$(awk '$2=="digest:" && $3~/^sha256:[a-f0-9]+$/ {print $3}' "$RUNNER_TEMP/locale-push.log")
+          [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
+          ref="$remote@$digest"
+          docker pull --platform linux/amd64 "$ref"
+          test "$(docker image inspect --format '{{.Id}}' "$ref")" = "$(docker image inspect --format '{{.Id}}' mybiz-locale-pilot:ci)"
+          mkdir -m 700 "$RUNNER_TEMP/no-auth"
+          if docker --config "$RUNNER_TEMP/no-auth" manifest inspect "$ref" >"$RUNNER_TEMP/no-auth.log" 2>&1; then
+            echo 'Unexpected anonymous access; refusing handoff.' >&2; exit 1
+          fi
+          grep -Eiq 'denied|unauthorized|authentication required|forbidden|insufficient_scope' "$RUNNER_TEMP/no-auth.log"
+          mkdir "$RUNNER_TEMP/locale-handoff"
+          printf '%s\n' "$ref" | tee "$RUNNER_TEMP/locale-handoff/FRONTEND_IMAGE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mybiz-private-pilot-browser-fix
+          path: ${{ runner.temp }}/locale-handoff/
+          if-no-files-found: error
+          retention-days: 7
+      - name: Remove disposable test containers and storage
+        if: always()
+        run: |
+          test ! -f "$RUNNER_TEMP/locale-compose.yml" || docker compose -f docker-compose.yml -f "$RUNNER_TEMP/locale-compose.yml" down -v
