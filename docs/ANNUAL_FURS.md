@@ -160,8 +160,8 @@ a later draft cannot change it, and all test rows roll back.
 
 For the offline bridge rehearsal, give the PostgreSQL-backed synthetic test
 an empty private scratch directory via `MYBIZ_DDD_CAPTURE_FIXTURE_DIR`.
-After it rolls back, that test may write only a four-value, identity-free
-JSON fixture. Pass it to `scripts/test-ddd-v11-schema.py` with
+After it rolls back, the input-only JSON fixture contains four amounts and
+no identities. Pass it to `scripts/test-ddd-v11-schema.py` with
 `--captured-fixture`. The bridge inserts just those amounts into an
 in-memory envelope against both pinned official schemas, then serializes,
 reparses and verifies the exact values. Other Part VI amounts are nil, not
@@ -181,3 +181,14 @@ following the [DDD-DDD instructions](https://edavki.durs.si/EdavkiPortal/Persona
 A successful local schema check or a generic SOAP method is not acceptance
 of this form or year. No signed submission or production call is needed for
 the manual validation gate, and no credentials belong in the repository.
+
+
+A second fixed 2026 rehearsal with explicitly confirmed zero adjustments
+builds six additional Part VI values from the reviewed inputs: recognized
+revenue, normirani expenses, three base/difference fields and gross tax.
+Only cent-exact reference results are admitted. Independently pinned
+expected figures detect drift when the ten values are serialized and parsed
+against the official schema. Use the same scratch setup and
+`--calculated-fixture ddd-2026-synthetic-calculation.json` for the offline
+check. It still leaves liability, either settlement direction, unaudited
+rounding and all non-rehearsed cases out, and sends nothing to eDavki.

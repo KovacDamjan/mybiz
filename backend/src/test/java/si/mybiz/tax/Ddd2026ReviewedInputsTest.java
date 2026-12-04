@@ -26,6 +26,11 @@ class Ddd2026ReviewedInputsTest {
     private static final DirectionalAdjustment BOTH=new DirectionalAdjustment("0.30","0.30","Synthetic evidence for both directions");
     private static final String STAMP="2026-12-04T08:00:00Z";
     private static final Map<String,String> FIELDS=Map.of("E10","14400.01","E30","0.30","E90","0.30","E830","0.00");
+    private static final Map<String,String> EXPECTED_CALCULATED=Map.of(
+        "E10","14400.00","E30","0.00","E90","0.00","E130","14400.00","E500","10760.00",
+        "E510","3640.00","E630","3640.00","E763","3640.00","E780","728.00","E830","500.00");
+    private record Proof(Ddd2026ReviewedInputs.Captured base,Map<String,String> calculated) {}
+
 
     @Test void capturesExplicitZeroAndBothOffsettingAmountsAndNothingElse() {
         var proof=Ddd2026ReviewedInputs.capture(review(Status.INPUTS_REVIEWED,data(BOTH,ASSESSED,"0.00","12.50"),2026,2));
@@ -86,25 +91,51 @@ class Ddd2026ReviewedInputsTest {
             assertThrows(IllegalArgumentException.class,()->Ddd2026ReviewedInputs.capture(controller.read(owner,org,2026,null).getBody()));
             var frozen=Ddd2026ReviewedInputs.capture(controller.read(owner,org,2026,2).getBody());
             assertEquals(FIELDS,frozen.amounts());
-            return frozen;
+            var zero=new DirectionalAdjustment("0.00","0.00","Both zero, explicitly checked in the synthetic file");
+            controller.save(owner,org,2026,UUID.randomUUID(),new Save(3,true,input(zero,ASSESSED,"500.00","917.00","14400.00")));
+            var saved=controller.read(owner,org,2026,4).getBody();
+            var common=Ddd2026ReviewedInputs.capture(saved);
+            assertEquals(4,common.revision());
+            var raw=common.amounts();
+            // The test supplies the independent coverage fact explicitly. A UI
+            // claim of part-time status is not evidence of the statutory threshold.
+            var evidence=new Ddd2026ReconciliationFixture.Evidence(FROM,THROUGH,
+                raw.get("E10"),raw.get("E30"),raw.get("E90"),
+                new Ddd2026ReconciliationFixture.Assessment(FROM,THROUGH,raw.get("E830")),
+                saved.inputs().advancesPaid(),true,false,
+                Normirani2026Reference.Coverage.EXPLICITLY_BELOW_SELF_EMPLOYMENT_THRESHOLD);
+            var calculated=Ddd2026ReconciliationFixture.candidate(evidence);
+            assertEquals(EXPECTED_CALCULATED,calculated);
+            assertFalse(calculated.containsValue("917.00"));
+            return new Proof(frozen,calculated);
         });
         assertEquals(0,db.queryForObject("select count(*) from annual_tax_review_revisions where organization_id=?",Integer.class,org));
         // An optional handoff to the offline pinned-XSD proof. Only this test's
-        // four invented values, no identifiers or application XML.
+        // invented values, no identifiers or application XML.
         var fixtureDirectory=System.getenv("MYBIZ_DDD_CAPTURE_FIXTURE_DIR");
         if(fixtureDirectory!=null){
             assertNotNull(capture);
-            assertEquals(FIELDS,capture.amounts());
-            var target=Path.of(fixtureDirectory).resolve("ddd-2026-synthetic-inputs.json");
-            var payload=Map.of("fixture","MYBIZ_DDD_FICTIONAL_REVIEW_2026","revision",capture.revision(),
-                "amounts",capture.amounts());
-            Files.writeString(target,new ObjectMapper().writeValueAsString(payload),
-                java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE);
+            assertEquals(FIELDS,capture.base().amounts());
+            assertEquals(EXPECTED_CALCULATED,capture.calculated());
+            var dir=Path.of(fixtureDirectory);
+            writeFixture(dir.resolve("ddd-2026-synthetic-inputs.json"),"MYBIZ_DDD_FICTIONAL_REVIEW_2026",
+                capture.base().revision(),capture.base().amounts());
+            writeFixture(dir.resolve("ddd-2026-synthetic-calculation.json"),"MYBIZ_DDD_FICTIONAL_CALCULATION_2026",
+                4,capture.calculated());
         }
     }
 
+    private static void writeFixture(Path target,String type,int revision,Map<String,String> amounts) throws IOException {
+        var payload=Map.of("fixture",type,"revision",revision,"amounts",amounts);
+        Files.writeString(target,new ObjectMapper().writeValueAsString(payload),
+            java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE);
+    }
+
     private static Input data(DirectionalAdjustment split,AdvanceEvidence advances,String assessed,String paid) {
-        return new Input(1,FROM,THROUGH,Regime.NORMIRANI,Insurance.PART_TIME,"14400.01","Synthetic accounting record",
+        return input(split,advances,assessed,paid,"14400.01");
+    }
+    private static Input input(DirectionalAdjustment split,AdvanceEvidence advances,String assessed,String paid,String revenue) {
+        return new Input(1,FROM,THROUGH,Regime.NORMIRANI,Insurance.PART_TIME,revenue,"Synthetic accounting record",
                 "0.00","Synthetic net note",assessed,paid,"0.00","Synthetic cash reconciliation",List.of(),
                 new AnnualDisclosure.Input(AnnualDisclosure.Choice.NONE,"Synthetic evidence: no Annex 16 rows",List.of()),
                 split,advances);

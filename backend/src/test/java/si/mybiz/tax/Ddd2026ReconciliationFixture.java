@@ -17,7 +17,7 @@ final class Ddd2026ReconciliationFixture {
         boolean reviewed, boolean hasSpecialTreatment, Normirani2026Reference.Coverage coverage) {}
     record Assessment(LocalDate from, LocalDate through, String amount) {}
 
-    static void verify(Evidence input, Map<String,String> claimed) {
+    private static Map<String,BigDecimal> exact(Evidence input) {
         if (input == null || input.assessed() == null) throw invalid("Missing assessment evidence");
         var assessment = input.assessed();
         if (assessment.from() == null || assessment.through() == null
@@ -38,6 +38,17 @@ final class Ddd2026ReconciliationFixture {
             "E780",worksheet.grossIncomeTaxExact(),"E830",assessed);
         // Validate the entire candidate before accepting any part; exact conversion only.
         expected.forEach(Ddd2026ReconciliationFixture::requireExactCents);
+        return expected;
+    }
+
+    static Map<String,String> candidate(Evidence input) {
+        var result=new java.util.HashMap<String,String>();
+        exact(input).forEach((code,amount)->result.put(code,amount.setScale(2,RoundingMode.UNNECESSARY).toPlainString()));
+        return Map.copyOf(result);
+    }
+
+    static void verify(Evidence input, Map<String,String> claimed) {
+        var expected=exact(input);
         if (claimed == null || !expected.keySet().equals(claimed.keySet()))
             throw invalid("Unexpected or missing Part VI fields");
         expected.forEach((code, amount) -> {

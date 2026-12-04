@@ -156,9 +156,15 @@ def at(doc, path):
 # This exact fixture is generated from a rollback-only database test, not a
 # real ledger. Reject arbitrary input, unknown fields or noncanonical cents.
 CAPTURE_FIELDS = {"E10": "14400.01", "E30": "0.30", "E90": "0.30", "E830": "0.00"}
+CALCULATED_FIELDS = {
+    "E10": "14400.00", "E30": "0.00", "E90": "0.00", "E130": "14400.00",
+    "E500": "10760.00", "E510": "3640.00", "E630": "3640.00", "E763": "3640.00",
+    "E780": "728.00", "E830": "500.00",
+}
 
 
-def capture_doc(raw):
+
+def capture_doc(raw, calculated=False):
     if len(raw) > 1024:
         raise ValueError("Unexpected capture size")
 
@@ -169,10 +175,14 @@ def capture_doc(raw):
         return result
 
     data = json.loads(raw, object_pairs_hook=unique_members)
+    label, revision, amounts = (
+        ("MYBIZ_DDD_FICTIONAL_CALCULATION_2026", 4, CALCULATED_FIELDS) if calculated
+        else ("MYBIZ_DDD_FICTIONAL_REVIEW_2026", 2, CAPTURE_FIELDS)
+    )
     if type(data) is not dict or set(data) != {"fixture", "revision", "amounts"} \
-            or data["fixture"] != "MYBIZ_DDD_FICTIONAL_REVIEW_2026" \
-            or type(data["revision"]) is not int or data["revision"] != 2 \
-            or data["amounts"] != CAPTURE_FIELDS:
+            or data["fixture"] != label \
+            or type(data["revision"]) is not int or data["revision"] != revision \
+            or data["amounts"] != amounts:
         raise ValueError("Only the expected rollback fixture is supported")
 
     doc = fixture(False)
@@ -188,12 +198,12 @@ def capture_doc(raw):
     return doc
 
 
-def check_capture(schema, raw):
-    doc = parse_without_doctype(xml.tostring(capture_doc(raw), encoding="UTF-8"), parser())
+def check_capture(schema, raw, calculated=False):
+    doc = parse_without_doctype(xml.tostring(capture_doc(raw, calculated), encoding="UTF-8"), parser())
     schema.assertValid(doc)
     part = at(doc, "d:body/d:DDD_DDD/d:Att01n")
     present = {xml.QName(e).localname: e.text for e in part if e.get(f"{{{XSI}}}nil") != "true"}
-    if present != CAPTURE_FIELDS or not all(e.text is None for e in part if e.get(f"{{{XSI}}}nil") == "true"):
+    if present != (CALCULATED_FIELDS if calculated else CAPTURE_FIELDS) or not all(e.text is None for e in part if e.get(f"{{{XSI}}}nil") == "true"):
         raise ValueError("Wire evidence differs from the frozen source or invents a value")
     if doc.find(f".//{{{EDP}}}taxpayer/{{{EDP}}}taxNumber") is not None or at(doc,"d:body/d:DDD_DDD/d:Att16") is not None:
         raise ValueError("The capture probe must not contain identity or Annex 16")
@@ -251,6 +261,17 @@ def run_checks(schema):
     with test.assertRaises(ValueError):
         check_capture(schema, json.dumps(valid_capture)[:-1] + ', "revision": 2}')
 
+    valid_calculated = {"fixture": "MYBIZ_DDD_FICTIONAL_CALCULATION_2026", "revision": 4,
+                        "amounts": CALCULATED_FIELDS}
+    test.assertEqual(check_capture(schema, json.dumps(valid_calculated), calculated=True), CALCULATED_FIELDS)
+    for wrong_amounts in ({**CALCULATED_FIELDS, "E840": "228.00"},
+                          {**CALCULATED_FIELDS, "E780": "729.00"},
+                          {**CALCULATED_FIELDS, "E830": "917.00"}):
+        with test.assertRaises(ValueError):
+            check_capture(schema, json.dumps({**valid_calculated, "amounts": wrong_amounts}), calculated=True)
+    with test.assertRaises(ValueError):
+        check_capture(schema, json.dumps(valid_capture), calculated=True)
+
     with test.assertRaises(ValueError):
         parse_without_doctype(b'<!DOCTYPE sample><sample/>', parser())
     with test.assertRaises(OSError):
@@ -261,6 +282,7 @@ if __name__ == "__main__":
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("cache", type=Path, help="directory with the two byte-exact official XSDs")
     args.add_argument("--captured-fixture", type=Path, help="exact synthetic handoff from the rollback-only Java test")
+    args.add_argument("--calculated-fixture", type=Path, help="exact synthetic calculation from the rollback-only Java test")
     config = args.parse_args()
     schema = schema_from_cache(config.cache)
     run_checks(schema)
@@ -268,4 +290,8 @@ if __name__ == "__main__":
         with config.captured_fixture.open("rb") as source:
             check_capture(schema, source.read(1025))
         print("DDD v11: frozen synthetic amounts survived XML serialization; all other Part VI amounts remain nil.")
+    if config.calculated_fixture is not None:
+        with config.calculated_fixture.open("rb") as source:
+            check_capture(schema, source.read(1025), calculated=True)
+        print("DDD v11: saved synthetic review populated six computed fields without rounding; no liability or balance fields.")
     print("DDD v11: synthetic structure, negative cases and offline dependency pin passed.")
