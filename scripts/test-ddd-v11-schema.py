@@ -304,6 +304,8 @@ def rehearse_local_download(schema, annex_raw, calculated_raw):
     doc = build_annex_capture(annex_raw, calculated_raw)
     verify_annex_document(schema, doc)
     payload = xml.tostring(doc, encoding="UTF-8", xml_declaration=True)
+    if not payload.startswith(b"<?xml ") or payload.startswith(b"\xef\xbb\xbf"):
+        raise ValueError("The synthetic file must be UTF-8 XML without leading bytes")
     filename = "MYBIZ-SYNTHETIC-DO-NOT-FILE-DDD-DDD-2026.xml"
     headers = {
         "Content-Type": "application/xml; charset=UTF-8",
@@ -351,8 +353,39 @@ def rehearse_local_download(schema, annex_raw, calculated_raw):
     return filename, len(payload)
 
 
+def check_settlement_wire_characterization(schema):
+    # XSD 11 gives both branches the same nillable decimal type. Establish
+    # what the validator accepts without choosing a production wire rule.
+    test = TestCase()
+    cases = (
+        ("228.00", None), ("228.00", "0.00"), (None, "-172.00"),
+        (None, "172.00"), ("0.00", "0.00"), (None, None),
+        ("228.00", "-172.00"),  # Both branches cannot describe one settlement.
+    )
+    for supplement, excess in cases:
+        doc = fixture(False)
+        part = at(doc, "d:body/d:DDD_DDD/d:Att01n")
+        for code, amount in (("E810", "728.00"), ("E840", supplement), ("E850", excess)):
+            item = at(part, "d:" + code)
+            if amount is None:
+                item.set(f"{{{XSI}}}nil", "true")
+            else:
+                item.attrib.pop(f"{{{XSI}}}nil", None)
+            item.text = amount
+        schema.assertValid(parse_without_doctype(xml.tostring(doc), parser()))
+
+    for invalid in ("-172.001", "-172,00", "-1.72E2"):
+        doc = fixture(False)
+        item = at(doc, "d:body/d:DDD_DDD/d:Att01n/d:E850")
+        item.attrib.pop(f"{{{XSI}}}nil")
+        item.text = invalid
+        with test.assertRaises(xml.DocumentInvalid):
+            schema.assertValid(doc)
+
+
 def run_checks(schema):
     test = TestCase()
+    check_settlement_wire_characterization(schema)
     for annex in (False, True):
         # Parse serialization too, to validate the actual namespace and wire shape.
         doc = parse_without_doctype(xml.tostring(fixture(annex)), parser())

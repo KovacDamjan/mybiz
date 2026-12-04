@@ -275,3 +275,14 @@ payment or refund instruction or a claim that the portal will accept an
 XML representation for the inactive field or the excess amount. The probe
 intentionally leaves E810/E840/E850 out of the database-to-XML bridge
 until representation and applicable year rules can be verified.
+
+
+The offline schema characterization now verifies the wire ambiguity rather
+than guessing: the v11 XSD accepts either sign for a populated E850,
+explicit zero or nil, and even both balance branches populated together.
+It rejects extra fractional precision, a decimal comma, or scientific
+notation. These cases are deliberately not portal-ready examples. The
+download rehearsal also asserts UTF-8 XML starts at the declaration with
+no leading bytes, consistent with the
+[eDavki import FAQ](https://edavki.durs.si/EdavkiPortal/OpenPortal/Pages/Faq/Faq.aspx?qq=ddd).
+No application export, import or integration was added.
