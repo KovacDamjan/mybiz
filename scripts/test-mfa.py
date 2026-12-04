@@ -22,9 +22,26 @@ ROOT = "/api/v1/auth/"
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
 
 
+def safe_totp_step():
+    # Keep adjacent-step assertions away from a wall-clock rollover. The API
+    # fetches a CSRF token before POSTing; a previous-step code prepared just
+    # before rollover would be two steps old when the server checks it.
+    deadline = time.monotonic() + 6
+    while True:
+        now = time.time()
+        step = int(now // 30)
+        remaining = (step + 1) * 30 - now
+        if remaining > 5:
+            return step
+        pause = remaining + 0.05
+        if time.monotonic() + pause > deadline:
+            raise AssertionError("Could not acquire a stable TOTP test window")
+        time.sleep(pause)
+
+
 def otp(seed, offset):
     key = base64.b32decode(seed)
-    step = int(time.time()) // 30 + offset
+    step = safe_totp_step() + offset
     raw = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
     off = raw[-1] & 15
     value = struct.unpack(">I", raw[off:off+4])[0] & 0x7fffffff
