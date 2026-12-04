@@ -43,7 +43,19 @@ public class AnnualTaxReviewController {
     public record Input(int schemaVersion,LocalDate periodStart,LocalDate periodEnd,Regime regime,Insurance insurance,
         String accountingRevenue,String revenueSource,String adjustment,String adjustmentSource,
         String advancesAssessed,String advancesPaid,String contributionsRecorded,String reconciliationSource,List<RevenueItem> revenueItems,
-        AnnualDisclosure.Input disclosure) {}
+        AnnualDisclosure.Input disclosure,DirectionalAdjustment directionalAdjustment) {
+        // Old revisions and callers carry only the net memo. Never infer the
+        // gross amounts from that memo, even if its value is zero.
+        public Input(int schemaVersion,LocalDate periodStart,LocalDate periodEnd,Regime regime,Insurance insurance,
+                String accountingRevenue,String revenueSource,String adjustment,String adjustmentSource,
+                String advancesAssessed,String advancesPaid,String contributionsRecorded,String reconciliationSource,
+                List<RevenueItem> revenueItems,AnnualDisclosure.Input disclosure) {
+            this(schemaVersion,periodStart,periodEnd,regime,insurance,accountingRevenue,revenueSource,adjustment,
+                adjustmentSource,advancesAssessed,advancesPaid,contributionsRecorded,reconciliationSource,
+                revenueItems,disclosure,null);
+        }
+    }
+    public record DirectionalAdjustment(String decreases,String increases,String source) {}
     public record Save(Integer expectedRevision,Boolean reviewed,Input inputs) {}
     public record Review(int year,int revision,Status status,Input inputs,List<String> reviewBlockers,boolean filingAvailable,String recordedAt,String evidenceTotal,AnnualDisclosure.Totals disclosureTotals) {}
     public record HistoryEntry(int revision,Status status,String recordedAt) {}
@@ -157,7 +169,8 @@ public class AnnualTaxReviewController {
         return new Input(1,v.periodStart(),v.periodEnd(),v.regime(),v.insurance(),
             money(v.accountingRevenue(),false),field(v.revenueSource()),money(v.adjustment(),true),field(v.adjustmentSource()),
             money(v.advancesAssessed(),false),money(v.advancesPaid(),false),money(v.contributionsRecorded(),false),
-            field(v.reconciliationSource()),normalizeItems(org,year,v.revenueItems()),AnnualDisclosure.normalize(v.disclosure()));
+            field(v.reconciliationSource()),normalizeItems(org,year,v.revenueItems()),AnnualDisclosure.normalize(v.disclosure()),
+            normalizeDirectional(v.directionalAdjustment()));
     }
 
     private Input readInputs(String value) {
@@ -165,7 +178,8 @@ public class AnnualTaxReviewController {
         if(input.revenueItems()!=null)return input;
         return new Input(input.schemaVersion(),input.periodStart(),input.periodEnd(),input.regime(),input.insurance(),
             input.accountingRevenue(),input.revenueSource(),input.adjustment(),input.adjustmentSource(),
-            input.advancesAssessed(),input.advancesPaid(),input.contributionsRecorded(),input.reconciliationSource(),List.of(),input.disclosure());
+            input.advancesAssessed(),input.advancesPaid(),input.contributionsRecorded(),input.reconciliationSource(),
+            List.of(),input.disclosure(),input.directionalAdjustment());
     }
 
     private List<RevenueItem> normalizeItems(UUID org,int year,List<RevenueItem> items) {
@@ -240,6 +254,11 @@ public class AnnualTaxReviewController {
             """;
     }
 
+    private static DirectionalAdjustment normalizeDirectional(DirectionalAdjustment value) {
+        if(value==null)return null;
+        return new DirectionalAdjustment(money(value.decreases(),false),money(value.increases(),false),field(value.source()));
+    }
+
     private static List<String> blockers(int year,Input v) {
         var result=new ArrayList<String>();
         if(!LocalDate.of(year,1,1).equals(v.periodStart())||!LocalDate.of(year,12,31).equals(v.periodEnd()))result.add("REGULAR_YEAR_REQUIRED");
@@ -249,6 +268,15 @@ public class AnnualTaxReviewController {
         String evidence=evidenceTotal(v.revenueItems());
         if(evidence!=null&&!evidence.equals(v.accountingRevenue()))result.add("REVENUE_ITEMS_MISMATCH");
         if(v.adjustment()!=null&&new BigDecimal(v.adjustment()).signum()!=0&&v.adjustmentSource().isBlank())result.add("ADJUSTMENT_SOURCE_REQUIRED");
+        var directional=v.directionalAdjustment();
+        if(directional!=null) {
+            if(directional.decreases()==null||directional.increases()==null||directional.source().isBlank())
+                result.add("DIRECTIONAL_ADJUSTMENT_INCOMPLETE");
+            if(v.adjustment()!=null&&directional.decreases()!=null&&directional.increases()!=null
+                &&new BigDecimal(directional.increases()).subtract(new BigDecimal(directional.decreases()))
+                    .compareTo(new BigDecimal(v.adjustment()))!=0)
+                result.add("DIRECTIONAL_ADJUSTMENT_CONFLICT");
+        }
         if(v.advancesAssessed()==null||v.advancesPaid()==null||v.contributionsRecorded()==null||v.reconciliationSource().isBlank())
             result.add("RECONCILIATION_REQUIRED");
         if(!AnnualDisclosure.complete(v.disclosure()))result.add("DISCLOSURE_REQUIRED");

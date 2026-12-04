@@ -9,17 +9,18 @@ import {type Locale} from './i18n';
 type Regime='UNCONFIRMED'|'NORMIRANI'|'OTHER';
 type Insurance='UNCONFIRMED'|'PART_TIME'|'OTHER_OR_CHANGED';
 type Status='DRAFT'|'INPUTS_REVIEWED';
+type DirectionalAdjustment={decreases:string|null;increases:string|null;source:string};
 type Inputs={schemaVersion:1;periodStart:string|null;periodEnd:string|null;regime:Regime;insurance:Insurance;
  accountingRevenue:string|null;revenueSource:string;adjustment:string|null;adjustmentSource:string;advancesAssessed:string|null;
- advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string;revenueItems?:RevenueItem[];disclosure?:Disclosure|null};
+ advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string;revenueItems?:RevenueItem[];disclosure?:Disclosure|null;directionalAdjustment?:DirectionalAdjustment|null};
 type Review={year:number;revision:number;status:Status;inputs:Inputs;reviewBlockers:string[];filingAvailable:boolean;recordedAt:string|null};
 type History={items:{revision:number;status:Status;recordedAt:string}[];nextBefore:number|null};
 const copies={
  sl:{title:'Letni obračun FURS',eyebrow:'DDD-DDD / DOHDEJ',intro:'Zberi in preveri podatke za letni davčni obračun, ločeno od poslovnega pregleda.',
  archiveLink:'Odpri arhiv oddaj',year:'Davčno leto',show:'Prikaži leto',period:'Obdobje in status',start:'Od',end:'Do',regime:'Način ugotavljanja davčne osnove',insurance:'Status zavarovanja za obdobje',
  unknown:'Še ni potrjeno',norm:'Dejanski prihodki in normirani odhodki',other:'Drugačen način',part:'Popoldanski s.p.',otherInsurance:'Drugačen ali spremenjen status',
- revenue:'Prihodki in uskladitve',revenueAmount:'Potrjeni prihodki po računovodskih pravilih (EUR)',revenueSource:'Vir zneska prihodkov',adjustment:'Znesek uskladitve (EUR)',
- adjustmentHelp:'Po potrebi vnesi pozitiven ali negativen znesek in pojasni vir.',adjustmentSource:'Pojasnilo in vir uskladitve',
+ revenue:'Prihodki in uskladitve',revenueAmount:'Potrjeni prihodki po računovodskih pravilih (EUR)',revenueSource:'Vir zneska prihodkov',adjustment:'Neto uskladitev iz prejšnjega vnosa (EUR)',
+ adjustmentHelp:'Starejši neto vnos se ne pretvori samodejno v povečanja ali zmanjšanja.',adjustmentSource:'Pojasnilo in vir uskladitve',
  refNote:'MyBiz ne prevzame zneska iz izdanih računov ali prejetih plačil.',reconciliation:'Akontacije in prispevki',
  assessed:'Odmerjene akontacije (EUR)',paid:'Plačane akontacije (EUR)',contributions:'Evidentirani prispevki (EUR)',reconcileSource:'Vir in opomba k akontacijam in prispevkom',
  zero:'Če podatki kažejo nič, vpiši 0. Prazno polje pomeni, da podatek še ni vnesen.',
@@ -33,13 +34,17 @@ const copies={
  blocked:'Preden označiš podatke kot pregledane, dopolni manjkajoča polja.',discard:'Želiš zavreči neshranjene spremembe?',
  REGULAR_YEAR_REQUIRED:'Vnesi celo koledarsko leto. Za druga obdobja lahko shraniš osnutek.',NORMIRANI_REQUIRED:'Potrdi normirani način.',
  PART_TIME_REQUIRED:'Potrdi status popoldanskega s.p. za izbrano obdobje.',REVENUE_AND_SOURCE_REQUIRED:'Vnesi potrjene prihodke in njihov vir.',REVENUE_ITEMS_MISMATCH:'Seštevek podlage se mora ujemati s potrjenimi prihodki.',
+ direction:'Vnesi povečanja in zmanjšanja ločeno',decreases:'Zmanjšanja prihodkov (EUR)',increases:'Povečanja prihodkov (EUR)',directionSource:'Vir obeh zneskov',
+ directionHelp:'Vnesi zneska iz preverjene podlage. Nič vnesi izrecno; prazno pomeni, da podatek manjka. MyBiz ne presoja davčne obravnave.',
+ DIRECTIONAL_ADJUSTMENT_INCOMPLETE:'Vnesi obe uskladitvi in vir, tudi če sta zneska nič.',
+ DIRECTIONAL_ADJUSTMENT_CONFLICT:'Razlika med povečanji in zmanjšanji se ne ujema z neto vnosom.',
  ADJUSTMENT_SOURCE_REQUIRED:'Dodaj pojasnilo in vir uskladitve.',RECONCILIATION_REQUIRED:'Vnesi odmerjene in plačane akontacije, prispevke in njihov vir.',
  DISCLOSURE_REQUIRED:'Dopolni pregled za Prilogo 16: potrdi, da takih prihodkov ni bilo, ali navedi prihodke in vire.'},
  en:{title:'Annual FURS review',eyebrow:'DDD-DDD / DOHDEJ',intro:'Collect and review the inputs for the annual tax return, separately from the business overview.',
  archiveLink:'Open filed returns archive',year:'Tax year',show:'Show year',period:'Period and status',start:'From',end:'To',regime:'Tax regime',insurance:'Insurance status for the period',
  unknown:'Not confirmed',norm:'Actual revenue and flat-rate expenses',other:'Another regime',part:'Part-time sole proprietor',otherInsurance:'Different or changed status',
- revenue:'Revenue and adjustments',revenueAmount:'Confirmed accounting revenue (EUR)',revenueSource:'Source of accounting revenue',adjustment:'Reconciliation adjustment (EUR)',
- adjustmentHelp:'If needed, enter a positive or negative amount and explain its source.',adjustmentSource:'Explanation and source of adjustment',
+ revenue:'Revenue and adjustments',revenueAmount:'Confirmed accounting revenue (EUR)',revenueSource:'Source of accounting revenue',adjustment:'Net adjustment from an earlier entry (EUR)',
+ adjustmentHelp:'An earlier net entry is never split into increases and decreases automatically.',adjustmentSource:'Explanation and source of adjustment',
  refNote:'MyBiz does not copy the amount from invoices or cash receipts.',reconciliation:'Tax advances and contributions',
  assessed:'Assessed tax advances (EUR)',paid:'Paid tax advances (EUR)',contributions:'Recorded contributions (EUR)',reconcileSource:'Source and note for advances and contributions',
  zero:'Enter 0 if the records show zero. Leave a field blank only when the amount is not known.',
@@ -53,6 +58,10 @@ const copies={
  blocked:'Complete the missing inputs before marking them reviewed.',discard:'Discard your unsaved changes?',
  REGULAR_YEAR_REQUIRED:'Enter a full calendar year. You can save a draft for other periods.',NORMIRANI_REQUIRED:'Confirm the flat-rate expense regime.',
  PART_TIME_REQUIRED:'Confirm part-time sole proprietor status for the selected period.',REVENUE_AND_SOURCE_REQUIRED:'Enter confirmed accounting revenue and its source.',REVENUE_ITEMS_MISMATCH:'The evidence total must match confirmed revenue.',
+ direction:'Record increases and decreases separately',decreases:'Revenue decreases (EUR)',increases:'Revenue increases (EUR)',directionSource:'Source of both amounts',
+ directionHelp:'Enter amounts from reviewed evidence. Enter zero explicitly; a blank means unknown. MyBiz does not determine tax treatment.',
+ DIRECTIONAL_ADJUSTMENT_INCOMPLETE:'Enter both adjustments and their source, even if the amounts are zero.',
+ DIRECTIONAL_ADJUSTMENT_CONFLICT:'Increases minus decreases do not match the net adjustment.',
  ADJUSTMENT_SOURCE_REQUIRED:'Add the explanation and source for the adjustment.',RECONCILIATION_REQUIRED:'Enter assessed and paid advances, contributions, and their source.',
  DISCLOSURE_REQUIRED:'Complete the Annex 16 review: confirm no such revenue or enter the amounts and sources.'}
 };
@@ -67,6 +76,18 @@ function normalized(v:string|null,signed:boolean){
  if(!(signed?/^-?\d{1,22}(\.\d{1,2})?$/:/^\d{1,22}(\.\d{1,2})?$/).test(n))throw Error('amount');
  return n;
 }
+function directionalBlockers(value:DirectionalAdjustment,legacy:string|null):CopyKey[]{
+ try{
+  const decrease=normalized(value.decreases,false),increase=normalized(value.increases,false),net=normalized(legacy,true);
+  const out:CopyKey[]=[];
+  if(decrease===null||increase===null||!value.source.trim())out.push('DIRECTIONAL_ADJUSTMENT_INCOMPLETE');
+  if(decrease!==null&&increase!==null&&net!==null){
+   const minor=(text:string)=>{const [whole,fraction='']=text.split('.');return BigInt(whole+fraction.padEnd(2,'0'))};
+   if(minor(increase)-minor(decrease)!==minor(net))out.push('DIRECTIONAL_ADJUSTMENT_CONFLICT');
+  }
+  return out;
+ }catch{return ['DIRECTIONAL_ADJUSTMENT_INCOMPLETE']}
+}
 function indicators(year:number,v:Inputs):CopyKey[]{
  const result:CopyKey[]=[];
  if(v.periodStart!==year+'-01-01'||v.periodEnd!==year+'-12-31')result.push('REGULAR_YEAR_REQUIRED');
@@ -78,6 +99,7 @@ function indicators(year:number,v:Inputs):CopyKey[]{
  const revenue=v.accountingRevenue??'';
  if(items.length&&(!total||evidenceWireTotal([{...items[0],amount:revenue}])!==total))result.push('REVENUE_ITEMS_MISMATCH');
  if(v.adjustment&&/[1-9]/.test(v.adjustment)&&!v.adjustmentSource.trim())result.push('ADJUSTMENT_SOURCE_REQUIRED');
+ if(v.directionalAdjustment)result.push(...directionalBlockers(v.directionalAdjustment,v.adjustment));
  if(!v.advancesAssessed?.trim()||!v.advancesPaid?.trim()||!v.contributionsRecorded?.trim()||!v.reconciliationSource.trim())result.push('RECONCILIATION_REQUIRED');
  if(!disclosureReady(v.disclosure))result.push('DISCLOSURE_REQUIRED');
  return result;
@@ -141,6 +163,10 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
    for(const key of moneyKeys)inputs[key]=normalized(draft[key],key==='adjustment');
    inputs.revenueItems=(draft.revenueItems??[]).map(x=>x.kind==='EXTERNAL'?{...x,amount:normalized(x.amount,true)??''}:x);
    inputs.disclosure=normalizeDisclosure(draft.disclosure);
+   if(draft.directionalAdjustment){
+    const value=draft.directionalAdjustment;
+    inputs.directionalAdjustment={decreases:normalized(value.decreases,false),increases:normalized(value.increases,false),source:value.source};
+   }
   }
   catch{setNotice({key:'invalid',error:true});return}
   const body=JSON.stringify({expectedRevision:loaded.revision,reviewed,inputs});
@@ -199,7 +225,18 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
      </div>
      <div className="tax-cluster"><h3>{t.revenue}</h3><p>{t.refNote}</p>
       <div className="finance-fields">{amount('accountingRevenue',t.revenueAmount)}{reference('revenueSource',t.revenueSource)}
-       {amount('adjustment',t.adjustment)}{reference('adjustmentSource',t.adjustmentSource)}</div><p>{t.adjustmentHelp}</p></div>
+       {amount('adjustment',t.adjustment)}{reference('adjustmentSource',t.adjustmentSource)}</div><p>{t.adjustmentHelp}</p>
+       <label className="tax-confirm"><input id="tax-directional" type="checkbox" checked={!!draft.directionalAdjustment}
+         onChange={e=>patch({directionalAdjustment:e.target.checked?{decreases:null,increases:null,source:''}:null})}/>{t.direction}</label>
+       {draft.directionalAdjustment&&<><p>{t.directionHelp}</p><div className="finance-fields">
+        {(['decreases','increases'] as const).map(key=><label key={key}>{t[key]}<input id={'tax-directional-'+key}
+          inputMode="decimal" maxLength={26} value={draft.directionalAdjustment?.[key]??''}
+          onChange={e=>patch({directionalAdjustment:{...draft.directionalAdjustment!,[key]:e.target.value}})}/></label>)}
+        <label className="expense-wide">{t.directionSource}<textarea id="tax-directional-source" maxLength={400}
+          value={draft.directionalAdjustment.source}
+          onChange={e=>patch({directionalAdjustment:{...draft.directionalAdjustment!,source:e.target.value}})}/></label>
+       </div></>}
+      </div>
      <RevenueEvidence key={year+':'+(revision??'latest')} root={root+year} locale={locale} readonly={readonly}
       items={draft.revenueItems??[]} onChange={items=>patch({revenueItems:items})}
       onUseTotal={total=>patch({accountingRevenue:total})}/>

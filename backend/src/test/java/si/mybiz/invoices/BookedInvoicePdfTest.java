@@ -219,6 +219,7 @@ class BookedInvoicePdfTest {
                 "0.00","Legacy source",null,"","0.00","0.00","0.00","Legacy advances",java.util.List.of(),null);
             var legacyJson=(tools.jackson.databind.node.ObjectNode)json.valueToTree(legacyInput);
             legacyJson.remove("disclosure");
+            legacyJson.remove("directionalAdjustment");
             db.update("""
                 insert into annual_tax_review_revisions(organization_id,tax_year,revision,request_id,status,inputs,recorded_by)
                 values(?,?,1,?,'INPUTS_REVIEWED',?::jsonb,?)
@@ -228,6 +229,7 @@ class BookedInvoicePdfTest {
             assertEquals(AnnualTaxReviewController.Status.INPUTS_REVIEWED,legacy.status());
             assertEquals(java.util.List.of("DISCLOSURE_REQUIRED"),legacy.reviewBlockers());
             assertNull(legacy.disclosureTotals());
+            assertNull(legacy.inputs().directionalAdjustment());
             assertFalse(legacy.filingAvailable());
             assertEquals(legacy,evidence.save(owner,org,legacyYear,legacyRequest,
                 new AnnualTaxReviewController.Save(0,true,legacyInput)).getBody());

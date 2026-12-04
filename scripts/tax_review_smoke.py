@@ -102,4 +102,39 @@ def verify_tax_review(req, base, api, other_org):
     assert [row["revision"] for row in req(root + "/history")["items"]] == [3, 2, 1]
     assert [row["revision"] for row in req(root + "/history?before=2")["items"]] == [1]
     assert req(api + "/tax/annual-review/2024")["revision"] == 0
-    print("Annual tax review passed: separate year, regular scope, exact inputs, readiness, Annex 16 classification and exact subtotals, concurrency, immutable revisions and no filing")
+    # Keep the older fixture intact for the append-only DB check. Directional
+    # evidence gets its own year and never fabricates gross amounts from the net.
+    assert reviewed["inputs"].get("directionalAdjustment") is None
+    directions = {"decreases":"10.25","increases":"0.20","source":"Synthetic separately reviewed evidence"}
+    direction_root=api+"/tax/annual-review/2022"
+    def direction_key():
+        return direction_root+"/revisions/"+str(uuid4())
+    def directional(values, version, reviewed=True, **extra):
+        return {"expectedRevision":version,"reviewed":reviewed,
+                "inputs":{**expected,"periodStart":"2022-01-01","periodEnd":"2022-12-31",
+                          **extra,"directionalAdjustment":values}}
+    for field, malformed in [("decreases","-0.01"),("increases","0.001"),("decreases","1e2"),("source","x"*401)]:
+        req(direction_key(),400,"PUT",directional({**directions,field:malformed},0),csrf=True)
+    incomplete={**directions,"increases":None}
+    req(direction_key(),422,"PUT",directional(incomplete,0),csrf=True)
+    req(direction_key(),422,"PUT",directional({**directions,"source":" "},0),csrf=True)
+    req(direction_key(),422,"PUT",directional({**directions,"increases":"0.21"},0),csrf=True)
+    saved_incomplete=req(direction_key(),200,"PUT",directional(incomplete,0,False),csrf=True)
+    assert saved_incomplete["reviewBlockers"] == ["DIRECTIONAL_ADJUSTMENT_INCOMPLETE"]
+    assert saved_incomplete["inputs"]["directionalAdjustment"] == incomplete
+    mismatch=req(direction_key(),200,"PUT",directional({**directions,"increases":"0.21"},1,False),csrf=True)
+    assert mismatch["reviewBlockers"] == ["DIRECTIONAL_ADJUSTMENT_CONFLICT"]
+    key=direction_key()
+    separated=req(key,200,"PUT",directional(directions,2),csrf=True)
+    assert separated["reviewBlockers"] == [] and not separated["filingAvailable"]
+    assert separated["inputs"]["directionalAdjustment"] == directions
+    assert req(key,200,"PUT",directional({**directions,"increases":"0.2"},2),csrf=True)==separated
+    equal={**directions,"decreases":"0.30","increases":"0.3"}
+    offset=req(direction_key(),200,"PUT",directional(equal,3,adjustment="0"),csrf=True)
+    assert offset["inputs"]["directionalAdjustment"] == {**equal,"increases":"0.30"}
+    assert not offset["filingAvailable"] and offset["reviewBlockers"] == []
+    both_zero=req(direction_key(),200,"PUT",directional({**directions,"decreases":"0","increases":"0.0"},4,adjustment=None),csrf=True)
+    assert both_zero["inputs"]["directionalAdjustment"] == {**directions,"decreases":"0.00","increases":"0.00"}
+    assert req(root+"?revision=2")==reviewed and req(direction_root+"?revision=3")==separated
+    req(direction_root+"/xml",404)
+    print("Annual tax review: verified scopes, Annex 16, exact independent directions, legacy net, immutable revisions and no filing")
