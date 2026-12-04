@@ -63,6 +63,15 @@ class InvoicePdfRenderer {
     record BookedData(int year,long sequence,LocalDate issuedOn,long vatAttestationId,String snapshot) {}
 
     Document renderBookedSample(BookedData booked, boolean sl) throws IOException {
+        return renderBookedSample(booked,sl,false);
+    }
+
+    // Internal layout proof only. Never invoke this from a preview, download or issue route.
+    Document renderSyntheticPaymentProof(BookedData booked,boolean sl) throws IOException {
+        return renderBookedSample(booked,sl,true);
+    }
+
+    private Document renderBookedSample(BookedData booked,boolean sl,boolean syntheticPayment) throws IOException {
         var data=json.readTree(booked.snapshot());
         if (!"OFFICIAL".equals(value(data,"mode")) || !"1".equals(value(data,"schemaVersion"))
             || !booked.issuedOn().toString().equals(value(data,"issuedOn")) || booked.year()!=booked.issuedOn().getYear()
@@ -76,7 +85,11 @@ class InvoicePdfRenderer {
             throw new IllegalArgumentException("Only a supported, matching booked snapshot can be rendered as a sample");
         var subtotal=BookedInvoiceContent.verifiedSubtotal(data,booked);
         var number="SAMPLE-"+booked.year()+"-"+booked.sequence();
-        return render(data,number,number,sl?SAMPLE_SL:SAMPLE_EN,sl,Kind.BOOKED_SAMPLE,subtotal.toPlainString());
+        var payment=syntheticPayment?UpnQr.payment(data):null;
+        if(payment!=null&&!"SI83000000000000097".equals(payment.iban()))
+            throw new IllegalArgumentException("Only the fictitious payment-layout fixture is allowed");
+        var filename=payment==null?number:"UPN-REHEARSAL-"+booked.year()+"-"+booked.sequence();
+        return render(data,number,filename,sl?SAMPLE_SL:SAMPLE_EN,sl,Kind.BOOKED_SAMPLE,subtotal.toPlainString(),payment);
     }
 
     Document renderReviewSample(String snapshot,boolean sl) throws IOException {
@@ -105,6 +118,11 @@ class InvoicePdfRenderer {
     }
 
     private Document render(JsonNode data,String number,String filename,Labels t,boolean sl,Kind kind,String subtotal) throws IOException {
+        return render(data,number,filename,t,sl,kind,subtotal,null);
+    }
+
+    private Document render(JsonNode data,String number,String filename,Labels t,boolean sl,Kind kind,String subtotal,
+                            UpnQr.Payment payment) throws IOException {
         try (var doc=new PDDocument(); var bytes=new ByteArrayOutputStream();
              var fontFile=InvoicePdfRenderer.class.getResourceAsStream("/fonts/mybiz-test-sans.ttf")) {
             if(fontFile==null)throw new IOException("Missing PDF font");
@@ -119,6 +137,7 @@ class InvoicePdfRenderer {
                     layout.quoteDocument(data,sl);
                 } else if (kind==Kind.BOOKED_SAMPLE||kind==Kind.REVIEW_SAMPLE) {
                     layout.bookedDocument(data,sl,subtotal);
+                    if(payment!=null)layout.syntheticPaymentPanel(payment,sl);
                 } else {
                 layout.body(t.issued()+": "+date(data,"issuedOn",sl)
                     +"    "+t.due()+": "+date(data,"dueDate",sl));
@@ -292,6 +311,29 @@ class InvoicePdfRenderer {
             body("IBAN: "+BookedInvoiceContent.normalizedIban(value(data.path("seller"),"iban")));
             body(sl?"DDV ni obračunan po 94. členu ZDDV-1.":"VAT not charged under Article 94 of the Slovenian VAT Act (ZDDV-1).");
             if(!value(data,"notes").isBlank()){heading(t.notes());body(value(data,"notes"));}
+        }
+
+        void syntheticPaymentPanel(UpnQr.Payment payment,boolean sl) throws IOException {
+            space(12);
+            float height=143;ensure(height);
+            rectangle(LEFT,y-height,WIDTH,height,.95f,.97f,.94f);
+            float x=LEFT+12, row=y-20, qrX=LEFT+WIDTH-UpnQr.SIZE_PT-12, qrY=y-height+12;
+            text(sl?"VZORČNI UPN QR · NE PLAČUJ":"SAMPLE UPN QR · DO NOT PAY",12,x,row,.55f,.15f,.17f);
+            String[] lines={
+                (sl?"Prejemnik: ":"Recipient: ")+payment.recipient(),
+                "IBAN: "+payment.iban(),
+                (sl?"Sklic: ":"Reference: ")+payment.reference(),
+                (sl?"Znesek: ":"Amount: ")+(sl?payment.amount().replace('.',','):payment.amount())+" EUR",
+                (sl?"Rok: ":"Due: ")+(sl?payment.due().format(SL_DATE):payment.due().toString()),
+                (sl?"Namen: ":"Purpose: ")+payment.purpose()
+            };
+            for(var line:lines){
+                row-=16;
+                var size=Math.min(10f,(qrX-x-10)*1000/font.getStringWidth(line));
+                text(line,size,x,row,.19f,.24f,.32f);
+            }
+            UpnQr.draw(stream,UpnQr.encode(payment),qrX,qrY);
+            y-=height+8;
         }
 
         void quoteDocument(JsonNode data,boolean sl) throws IOException {

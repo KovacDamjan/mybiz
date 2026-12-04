@@ -93,6 +93,42 @@ class UpnQrTest {
         assertNoQr(renderer.renderTest(ready.toString(),false).bytes());
         ready.put("mode","QUOTE").put("quoteDate","2026-12-02").put("validThrough","2026-12-13").remove("number");
         assertNoQr(renderer.renderQuote(ready.toString(),java.util.UUID.randomUUID(),1,true).bytes());
+        ready.put("mode","PREVIEW").put("reviewFingerprint","ab".repeat(32));
+        assertNoQr(renderer.renderReviewSample(ready.toString(),true).bytes());
+    }
+
+    @Test void completeInvoiceLayoutDisplaysExactlyThePaymentItEncodes() throws Exception {
+        var document=snapshot();
+        var renderer=new InvoicePdfRenderer(JSON);
+        var issue=java.time.LocalDate.of(2026,12,3);
+        // Long notes force the panel to move without separating the text and code.
+        document.put("notes","Opomba za preizkus preloma strani. ".repeat(110));
+        for(boolean sl:new boolean[]{true,false}){
+            var ready=new InvoicePdfRenderer.BookedData(2026,42,issue,5,document.toString());
+            var proof=renderer.renderSyntheticPaymentProof(ready,sl);
+            assertEquals(sl?"UPN-REHEARSAL-2026-42-sl.pdf":"UPN-REHEARSAL-2026-42-en.pdf",proof.filename());
+            try(var pdf=Loader.loadPDF(proof.bytes())){
+                assertTrue(pdf.getNumberOfPages()>1);
+                var strip=new org.apache.pdfbox.text.PDFTextStripper();
+                strip.setStartPage(pdf.getNumberOfPages());strip.setEndPage(pdf.getNumberOfPages());
+                var text=strip.getText(pdf);
+                for(String field:java.util.List.of("Črt Žagar s.p.","SI83000000000000097","SI002026-42","Plačilo storitve 2026-42",
+                    sl?"Znesek: 120,05 EUR":"Amount: 120.05 EUR",sl?"Rok: 13. 12. 2026":"Due: 2026-12-13",
+                    sl?"NE PLAČUJ":"DO NOT PAY"))
+                    assertTrue(text.contains(field),field);
+                var raster=new PDFRenderer(pdf);
+                for(float dpi:new float[]{300,600}){
+                    var image=raster.renderImageWithDPI(pdf.getNumberOfPages()-1,dpi);
+                    var result=new QRCodeReader().decode(bitmap(image),
+                        java.util.Map.of(com.google.zxing.DecodeHintType.TRY_HARDER,true));
+                    assertEquals(EXPECTED,result.getText());
+                }
+            }
+        }
+        // Passing another checksum-valid account must never produce a proof with a real transfer destination.
+        block(document,"seller").put("iban","SI56191000000123438");
+        var other=new InvoicePdfRenderer.BookedData(2026,42,issue,5,document.toString());
+        assertThrows(IllegalArgumentException.class,()->renderer.renderSyntheticPaymentProof(other,true));
     }
 
     @Test void refusesUnverifiedOrUnrepresentableInstructions() {
@@ -146,7 +182,7 @@ class UpnQrTest {
         try(var pdf=Loader.loadPDF(bytes)){
             var renderer=new PDFRenderer(pdf);
             for(int page=0;page<pdf.getNumberOfPages();page++){
-                var image=bitmap(renderer.renderImageWithDPI(page,144));
+                var image=bitmap(renderer.renderImageWithDPI(page,300));
                 assertThrows(NotFoundException.class,()->new QRCodeReader().decode(image));
             }
         }

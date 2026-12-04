@@ -26,18 +26,31 @@ final class UpnQr {
 
     private UpnQr() {}
 
+    record Payment(String payerName,String payerAddress,String payerCity,long cents,String purpose,LocalDate due,
+                   String iban,String reference,String recipient,String recipientAddress,String recipientCity) {
+        String amount(){return BigDecimal.valueOf(cents,2).toPlainString();}
+    }
+
     static QRCode fromBookedSnapshot(JsonNode snapshot) {
+        return encode(payment(snapshot));
+    }
+
+    static QRCode encode(Payment payment) {
         try {
-            return Encoder.encode(payload(snapshot),ErrorCorrectionLevel.M,
+            return Encoder.encode(payload(payment),ErrorCorrectionLevel.M,
                 Map.of(EncodeHintType.CHARACTER_SET,CHARSET.name(),EncodeHintType.QR_VERSION,15));
         } catch(WriterException e) {
             throw new IllegalStateException("Validated UPN QR data did not fit the required encoding",e);
         }
     }
 
+    static String payload(JsonNode frozen) {
+        return payload(payment(frozen));
+    }
+
     // Only use immutable ledger data. The explicit payment block has to be present;
     // no default sklic, missing-account substitution, or lookups of mutable profiles.
-    static String payload(JsonNode frozen) {
+    static Payment payment(JsonNode frozen) {
         var buyer=frozen.path("buyer");
         var seller=frozen.path("seller");
         var payment=frozen.path("upn");
@@ -71,10 +84,15 @@ final class UpnQr {
         try { date=LocalDate.parse(due); }
         catch(java.time.DateTimeException e) { throw invalid("Invalid due date"); }
 
+        return new Payment(field(value(buyer,"name"),33),field(value(buyer,"address"),33),city(buyer),cents,
+            field(purpose,42),date,iban,reference,field(value(seller,"name"),33),field(value(seller,"address"),33),city(seller));
+    }
+
+    private static String payload(Payment payment) {
         String fields=String.join("\n","UPNQR","","","","",
-            field(value(buyer,"name"),33),field(value(buyer,"address"),33),city(buyer),
-            String.format(Locale.ROOT,"%011d",cents),"","","SCVE",field(purpose,42),DATE.format(date),
-            iban,reference,field(value(seller,"name"),33),field(value(seller,"address"),33),city(seller))+"\n";
+            payment.payerName(),payment.payerAddress(),payment.payerCity(),
+            String.format(Locale.ROOT,"%011d",payment.cents()),"","","SCVE",payment.purpose(),DATE.format(payment.due()),
+            payment.iban(),payment.reference(),payment.recipient(),payment.recipientAddress(),payment.recipientCity())+"\n";
         // An ISO-8859-2 encoded character is one byte; all text fields have already been checked.
         int bytes=fields.getBytes(CHARSET).length;
         if(bytes+4>411)throw invalid("UPN QR payload too long");
