@@ -93,3 +93,8 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   reproduces both marked bilingual credit pairs and their archived original
   in a separate PostgreSQL database, with exact bytes and snapshot hashes.
   Records remain immutable; this is not a production posting or restore.
+
+- The [internal booking and SAMPLE archive transaction](INVOICE_DRAFTS.md#booking-and-sample-archive-transaction-rehearsal)
+  now fails atomically on the second PDF render or storage operation. An
+  exact retry neither renumbers nor rerenders. The joined path is test-only
+  and does not enable issuance.

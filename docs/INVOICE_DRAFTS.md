@@ -107,3 +107,19 @@ declaratively be archived as a legal original or exposed through an HTTP
 route. The integration test rolls back the booking and both PDFs together.
 The independent [restore rehearsal](BACKUP_RESTORE.md) compares their exact
 bytes after a synthetic database dump and restore.
+
+#### Booking and sample archive transaction rehearsal
+
+The [PostgreSQL integration test](../backend/src/test/java/si/mybiz/invoices/BookedInvoiceTransactionRehearsalTest.java)
+combines the installed booking function and the internal bilingual SAMPLE
+archive inside one rollback-only rehearsal. It rejects disabled mode, a viewer,
+and a cross-organization draft. A failed second-language render or invalid
+English payload rolls back the booking, its assigned number and all archive
+rows, even after the Slovenian payload reached storage in the latter case.
+The successful retry gets the first number and records the reviewed snapshot,
+issuer, dates and VAT attestation link. Both PDF digests are bound to that
+snapshot. Exact retries after a buyer-profile edit return identical bytes
+without rendering or renumbering; a mismatched review fails. No invoice or
+fixture survives the test. The join is test code only, never a live issue
+entry point, legal original or delivery action.
+
