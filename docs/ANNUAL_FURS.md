@@ -138,15 +138,18 @@ Other selected years keep the working form without suggesting a verified
 year-specific mapping. There is no computed tax, XML or submit action.
 
 
-The field reference marks available amounts whose source is missing. For
-position 25 the owner can record **separate assessed-advance evidence** with
+The field reference marks available amounts whose source is missing. In the
+working form for any selected year, the owner can record **separate
+assessed-advance evidence** with
 the start/end dates and source. No dates are inferred (the owner may
 explicitly copy the review dates when the evidence matches); a payment memo
 is not substituted. New incomplete or mismatched evidence can be saved as a
 draft but stops that revision from being marked reviewed. Old reviews with
 no such evidence remain unchanged and do not get a positive source indicator.
 A source indicator means an entry was provided; MyBiz does not verify its
-authenticity or accept a real return.
+authenticity or accept a real return. Only the 2026 reference displays these
+inputs alongside position 25; storing evidence for 2027 does not imply a
+verified form mapping, calculation or export for that year.
 
 
 A test-source-only adapter reads back a saved 2026 working review and captures

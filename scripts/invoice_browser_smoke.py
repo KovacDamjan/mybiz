@@ -660,8 +660,30 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#tax-review .report-controls button")
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2027-01-01';"))
             assert js("return !!document.querySelector('#tax-ddd-map [data-ddd-unmapped]') && !document.querySelector('#tax-ddd-map [data-ddd-field]');")
+            type_text("#tax-advancesAssessed", "0")
+            type_text("#tax-advancesPaid", "12,20")
+            click("#tax-advance-evidence")
+            type_text("#tax-advance-source", "Synthetic 2027 assessed-advance evidence")
+            assert js("return document.querySelector('.tax-blockers').textContent.includes('evidence period');")
+            click("#tax-advance-copy-period")
+            assert js("return document.querySelector('#tax-advance-periodStart').value==='2027-01-01' && document.querySelector('#tax-advance-periodEnd').value==='2027-12-31';")
+            click("#tax-inputs button[value=draft]")
+            eventually(lambda: js("return document.querySelector('#tax-review .feedback.success')?.textContent==='Draft saved.';"))
+            replace_text("#tax-year", "2024")
+            click("#tax-review .report-controls button")
+            eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2024-01-01';"))
+            replace_text("#tax-year", "2027")
+            click("#tax-review .report-controls button")
+            eventually(lambda: js("""return document.querySelector('#tax-advance-source')?.value==='Synthetic 2027 assessed-advance evidence'
+                && document.querySelector('#tax-advance-periodStart').value==='2027-01-01'
+                && document.querySelector('#tax-advancesAssessed').value==='0.00'
+                && document.querySelector('#tax-advancesPaid').value==='12.20'
+                && !document.querySelector('#tax-review .feedback.success');"""))
+            assert js("return !!document.querySelector('#tax-ddd-map [data-ddd-unmapped]') && !document.querySelector('#tax-ddd-map [data-ddd-field]');")
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Letni obračun FURS';"))
+            assert js("""return document.querySelector('label:has(#tax-advance-evidence)').textContent.includes('podlago za odmerjene')
+                && document.querySelector('#tax-advance-source').value==='Synthetic 2027 assessed-advance evidence';""")
             # The later archive workflow links to the reviewed 2024 fixture.
             call("POST",find("#tax-year")+"/clear",{})
             type_text("#tax-year", "2024")

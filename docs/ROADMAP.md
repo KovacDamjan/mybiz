@@ -132,3 +132,7 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - The FURS review accepts only a four-digit year. Invalid input or a cancelled
   year change leaves the open draft and history in place; the form explains
   invalid input in both languages and keeps focus on the year field.
+
+- The working FURS review can record a source and period for assessed advances
+  for any selected year, separately from payments. The 2027 form mapping and
+  filing remain disabled.

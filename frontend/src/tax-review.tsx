@@ -313,9 +313,9 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
      <div className="tax-cluster"><h3>{t.reconciliation}</h3><p>{t.zero}</p>
       <div className="finance-fields">{amount('advancesAssessed',t.assessed)}{amount('advancesPaid',t.paid)}
        {amount('contributionsRecorded',t.contributions)}{reference('reconciliationSource',t.reconcileSource)}</div>
-      {(year===2026||draft.advanceEvidence)&&<label className="tax-confirm">
+      <label className="tax-confirm">
        <input id="tax-advance-evidence" type="checkbox" checked={!!draft.advanceEvidence}
-         onChange={e=>patch({advanceEvidence:e.target.checked?{periodStart:null,periodEnd:null,source:''}:null})}/>{t.advanceEvidence}</label>}
+         onChange={e=>patch({advanceEvidence:e.target.checked?{periodStart:null,periodEnd:null,source:''}:null})}/>{t.advanceEvidence}</label>
       {draft.advanceEvidence&&<><p>{t.advanceHelp}</p>
        <div><button id="tax-advance-copy-period" className="secondary-button" type="button"
         disabled={!draft.periodStart||!draft.periodEnd} onClick={()=>patch({advanceEvidence:{...draft.advanceEvidence!,periodStart:draft.periodStart,periodEnd:draft.periodEnd}})}>{t.copyPeriod}</button></div>
