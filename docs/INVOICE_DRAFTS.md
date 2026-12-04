@@ -130,3 +130,14 @@ connection at that point. If the first request fails, the second commits both
 sample files with the first free number. If the first commits, the duplicate
 returns the same number and exact stored files without rendering again. The
 disposable database is dropped by CI; no live invoice endpoint is enabled.
+
+PostgreSQL also enforces that any archived SAMPLE pair contains both languages
+and that both file names and snapshot digests identify the same booked source.
+The check runs at transaction commit so rendering/storage can be atomic. A
+failed check leaves neither a half archive nor a booked row or its number if
+they were part of the same transaction. The database test bypasses the normal
+archive helper to confirm a lone PDF and a two-file pair with the wrong source
+digest are rejected. Migration V27 does not rewrite existing files: it rejects
+an inconsistent archive. The restore verifier checks the installed guard and
+revalidates every restored pair, since a dump can load rows before its
+constraints and triggers are attached. No legal issuance is enabled.

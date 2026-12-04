@@ -100,6 +100,9 @@ class BookedInvoiceTransactionRehearsalTest {
             assertEquals("23514",((SQLException)invalid.getMostSpecificCause()).getSQLState());
             assertPristine(); // SL insert, booking and assigned number are rolled back with the rejected EN insert.
 
+            assertMalformedPairRejected(review,false);
+            assertMalformedPairRejected(review,true);
+
             var result=capture(owner,org,review,true,new InvoicePdfRenderer(new ObjectMapper()));
             assertEquals(1,result.sequence());
             assertEquals(List.of("en","sl"),result.samples().stream().map(BookedSampleArchive.ArchivedSample::language).toList());
@@ -247,6 +250,31 @@ class BookedInvoiceTransactionRehearsalTest {
             Thread.sleep(25);
         }
         fail("Second confirmation did not reach the lock held by the first");
+    }
+
+    private void assertMalformedPairRejected(String review,boolean wrongLink){
+        var rejection=assertThrows(DataIntegrityViolationException.class,()->nested.executeWithoutResult(status->{
+            db.queryForObject("select sequence_number from book_official_invoice(?,?,1,?,?)",
+                Long.class,org,draft,ownerId,review);
+            // Bypass the checked Java/SQL helper, so the deferred database constraint is exercised directly.
+            insertBareSample("sl",false);
+            if(wrongLink)insertBareSample("en",true);
+            assertEquals(wrongLink?2:1,count("booked_invoice_sample_pdfs"));
+            db.execute("set constraints booked_invoice_sample_pair_complete immediate");
+        }));
+        assertEquals("23514",((SQLException)rejection.getMostSpecificCause()).getSQLState());
+        assertTrue(rejection.getMostSpecificCause().getMessage().contains("both correctly linked languages"));
+        assertPristine();
+    }
+
+    private void insertBareSample(String language,boolean wrongLink){
+        db.update("""
+            insert into booked_invoice_sample_pdfs(organization_id,draft_id,language,file_name,snapshot_hash,payload,captured_by)
+            select organization_id,draft_id,?, 'SAMPLE-'||issue_year||'-'||sequence_number||'-'||?||'.pdf',
+                case when ? then repeat('0',64) else encode(sha256(convert_to(snapshot::text,'UTF8')),'hex') end,
+                convert_to('%PDF-'||repeat('x',40),'UTF8'), ?
+            from official_invoices where organization_id=? and draft_id=?
+            """,language,language,wrongLink,ownerId,org,draft);
     }
 
     private Captured capture(Principal principal,UUID organization,String review,boolean allowSamples,InvoicePdfRenderer renderer) {

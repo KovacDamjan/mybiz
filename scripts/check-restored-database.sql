@@ -13,6 +13,15 @@ BEGIN
        AND to_regclass('price_history_by_product') IS NULL THEN
         RAISE EXCEPTION 'Missing catalog price history index';
     END IF;
+    IF EXISTS (SELECT 1 FROM flyway_schema_history WHERE success AND version='27') AND (
+       to_regprocedure('assert_complete_booked_sample_pair(uuid,uuid)') IS NULL OR NOT EXISTS (
+         SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass('booked_invoice_sample_pdfs')
+           AND tgname='booked_invoice_sample_pair_complete' AND tgenabled='O'
+           AND tgdeferrable AND tginitdeferred
+       )
+    ) THEN
+        RAISE EXCEPTION 'Missing or disabled booked SAMPLE pair guard';
+    END IF;
     IF NOT EXISTS (SELECT 1 FROM memberships m JOIN users u ON u.id=m.user_id WHERE m.role='OWNER' AND u.enabled) THEN
         RAISE EXCEPTION 'Expected at least one enabled MyBiz owner';
     END IF;
@@ -109,4 +118,18 @@ SELECT 'booked_sample_pdfs=' || count(*) || ':' ||
         ':' || language || ':' || file_name || ':' || snapshot_hash || ':' || sha256,
         E'\n' ORDER BY organization_id,draft_id,language), ''), 'UTF8')), 'hex')
     FROM booked_invoice_sample_pdfs;
+\endif
+
+-- pg_restore can load the data before attaching the deferred triggers.
+SELECT to_regprocedure('assert_complete_booked_sample_pair(uuid,uuid)') IS NOT NULL AS sample_pair_guard \gset
+\if :sample_pair_guard
+DO $guard$
+DECLARE
+    pair record;
+BEGIN
+    FOR pair IN SELECT DISTINCT organization_id,draft_id FROM booked_invoice_sample_pdfs LOOP
+        PERFORM assert_complete_booked_sample_pair(pair.organization_id,pair.draft_id);
+    END LOOP;
+END;
+$guard$;
 \endif

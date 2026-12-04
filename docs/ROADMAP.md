@@ -119,3 +119,8 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   independently and flags disagreement with any older net memo. Blank
   and explicit zero differ; previous revisions are never split or
   rewritten. This does not calculate liability or enable filing.
+
+- The [booked SAMPLE archive guard](INVOICE_DRAFTS.md#booking-and-sample-archive-transaction-rehearsal)
+  rejects half-pairs and a mismatched source digest. Restore verification
+  rejects missing guards and already-loaded inconsistent pairs. It does not
+  enable legal issuance or delivery.

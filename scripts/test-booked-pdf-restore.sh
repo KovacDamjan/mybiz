@@ -37,6 +37,22 @@ done
 grep -Eq '^booked_sample_pdfs=2:' "$tmp/$original.report"
 diff -q "$tmp/$original.report" "$tmp/$restored.report"
 diff -q "$tmp/$original.bytes" "$tmp/$restored.bytes"
+# The restore check must detect a missing guard and already-loaded inconsistent data.
+# Each corruption is inside a transaction on the disposable restore target, never committed.
+reject_restore_check() {
+    if { printf 'BEGIN;\n%s\n' "$1"; cat "$script/check-restored-database.sql"; printf 'ROLLBACK;\n'; } |
+        pg psql -X -qw -At -U mybiz -d "$restored" -v ON_ERROR_STOP=1 > "$tmp/rejected.log" 2>&1; then
+        echo 'A damaged sample archive passed restore verification.' >&2
+        exit 1
+    fi
+    grep -F "$2" "$tmp/rejected.log"
+}
+reject_restore_check 'ALTER TABLE booked_invoice_sample_pdfs DISABLE TRIGGER booked_invoice_sample_pair_complete;' \
+    'Missing or disabled booked SAMPLE pair guard'
+reject_restore_check "ALTER TABLE booked_invoice_sample_pdfs DISABLE TRIGGER booked_invoice_sample_pdfs_immutable;
+    DELETE FROM booked_invoice_sample_pdfs WHERE language='en';
+    ALTER TABLE booked_invoice_sample_pdfs ENABLE TRIGGER booked_invoice_sample_pdfs_immutable;" \
+    'Booked SAMPLE archive must contain both correctly linked languages'
 pg psql -XqAt -U mybiz -d mybiz -v ON_ERROR_STOP=1 -c \
     "select not exists(select 1 from booked_invoice_sample_pdfs) and not exists(select 1 from official_invoices)" | grep -Fx t
 echo 'Both original synthetic PDF byte arrays and SHA-256 values survived the isolated restore.'
