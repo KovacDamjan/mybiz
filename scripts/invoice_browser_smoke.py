@@ -498,6 +498,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("nav a[href='#overview']")
             eventually(lambda: js("return !!document.querySelector('#business-snapshot [role=alert]');"))
             assert js("return !document.querySelector('#business-snapshot [data-snapshot-total]');")
+            eventually(lambda: js("return document.querySelector('#receivable-snapshot [data-receivable=outstanding]')?.textContent==='0,00 €';"))
             js("window.fetch=window.mybizDashboardFetch;delete window.mybizDashboardFetch;")
             click("#business-snapshot button")
             eventually(lambda: js("return document.querySelectorAll('#business-snapshot [data-snapshot-total]').length===3;"))

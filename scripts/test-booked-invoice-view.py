@@ -172,6 +172,25 @@ with subprocess.Popen([driver,f"--port={port}"],stdout=subprocess.DEVNULL) as pr
               return {values:[before,partial,restored].map(x=>[x.outstanding,x.overdue]),denied:forbidden.status};
             })().then(done,e=>done({error:String(e)}));""",buyer,draft,absent,async_=True)
         assert balances=={"values":[["1.55","0.00"],["0.95","0.00"],["1.55","0.00"]],"denied":403},balances
+        click("nav a[href='#overview']")
+        eventually(lambda: js('return document.querySelector(\'[data-receivable="outstanding"]\')?.textContent==="€1.55";'))
+        assert js('return document.querySelector(\'[data-receivable="overdue"]\').textContent==="€0.00";')
+        select_locale("sl")
+        assert js('return document.querySelector(\'[data-receivable="outstanding"]\').textContent==="1,55 €";')
+        assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+        click("nav a[href='#partners']")
+        eventually(lambda: js("return location.hash==='#partners' && !document.querySelector('#receivable-snapshot');"))
+        js("""window.mybizReceivablesFetch=window.fetch;
+            window.fetch=(input,init)=>typeof input==='string' && input.endsWith('/finance/receivables/summary')
+                ? Promise.resolve(new Response(null,{status:503})) : window.mybizReceivablesFetch(input,init);""")
+        click("nav a[href='#overview']")
+        eventually(lambda: js("return !!document.querySelector('#receivable-snapshot [role=alert]') && !!document.querySelector('#business-snapshot [data-snapshot-total]');"))
+        assert js("return !document.querySelector('#receivable-snapshot [data-receivable]');")
+        js("window.fetch=window.mybizReceivablesFetch;delete window.mybizReceivablesFetch;")
+        click("#receivable-snapshot button")
+        eventually(lambda: js("return document.querySelector('#receivable-snapshot [data-receivable=outstanding]')?.textContent==='1,55 €';"))
+        click("#receivable-snapshot a[href='#finance']")
+        eventually(lambda: js("return !!document.querySelector('#finance')?.offsetWidth;"))
         print("Receivable summary: booked invoice, exact partial allocation, reversal, and denial across organizations.")
         print("Booked invoice: authenticated frozen details, scoped JSON, literal text, SL desktop and EN 390px partner navigation.")
     finally:

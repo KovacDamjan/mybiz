@@ -12,6 +12,7 @@ import {Expenses} from './expenses';
 import {Assets} from './assets';
 import {Reports} from './reports';
 import {BusinessSnapshot} from './business-snapshot';
+import {ReceivableSnapshot} from './receivable-snapshot';
 import {TaxReview} from './tax-review';
 import {TaxCalendar} from './tax-calendar';
 import {AccountSecurity} from './account-security';
@@ -82,7 +83,8 @@ function App(){
    {loading?<p className="loading" role="status">{t.checking}</p>:user?<div className="workspace-body">
     <div hidden={route!=='overview'}>
      <div className="welcome-panel"><span className="eyebrow">{n.overview}</span><h1>{n.welcome}</h1><p>{n.intro}</p></div>
-     {org?<>{route==='overview'&&<BusinessSnapshot key={org.id} org={org.id} locale={locale}/>}
+     {org?<>{route==='overview'&&<><BusinessSnapshot key={'business-'+org.id} org={org.id} locale={locale}/>
+      <ReceivableSnapshot key={'receivables-'+org.id} org={org.id} locale={locale}/></>}
       <div className="start-grid">{(['quotes','invoice-drafts','credits','contracts','finance','expenses','assets','reports','tax-review','tax-calendar','partners','catalog'] as const).map(item=><a href={'#'+item} key={item}><span className="start-icon"><Icon name={routeIcon[item]} size={23}/></span><strong>{n[item]}</strong><Icon name="arrow"/></a>)}</div>
       {user.organizations.length>1&&<label className="org-switcher">{t.organizations}<select value={org.id} onChange={e=>setSelectedOrg(e.target.value)}>{user.organizations.map(o=><option key={o.id} value={o.id}>{o.legal_name}</option>)}</select></label>}</>:<p>{t.noOrganizations}</p>}
     </div>

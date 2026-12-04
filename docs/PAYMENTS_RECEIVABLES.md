@@ -12,3 +12,8 @@ date strictly before today in Ljubljana. It excludes TEST invoices, credits
 that are still drafts, and unapplied receipts. It is not revenue or a cash
 forecast. The authenticated endpoint returns exact EUR cent amounts and
 never offers a TEST mode.
+
+On the MyBiz home page, **Receivables** displays the two totals separately
+from the annual figures. Use **Open Finance** to see individual invoices.
+The dashboard refreshes its totals when returning to the home page and
+shows a retry instead of a zero when the balance cannot be loaded.

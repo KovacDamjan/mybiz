@@ -402,3 +402,11 @@ button.icon-button:disabled{opacity:.42}
 #business-snapshot{margin-bottom:20px}
 #business-snapshot .paper-heading h2{font-size:1.04rem}
 #business-snapshot>p{font-size:.8rem;color:var(--muted);margin:0 0 12px}
+
+#receivable-snapshot{margin:0 0 16px}
+#receivable-snapshot .paper-heading h2{font-size:1.04rem}
+#receivable-snapshot>p{font-size:.8rem;color:var(--muted)}
+#receivable-snapshot dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 0}
+#receivable-snapshot dt{font-size:.8rem;color:var(--muted)}
+#receivable-snapshot dd{margin:0;font-size:1.15rem;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#receivable-snapshot .receivable-date{margin:8px 0 0}
