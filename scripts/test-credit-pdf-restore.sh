@@ -39,6 +39,15 @@ if ! cmp -s "$tmp/original.bytes" "$tmp/restored.bytes"; then
     echo 'Restored synthetic credit links, snapshots or PDF bytes differ.' >&2
     exit 1
 fi
+# A changed source-line quantity with otherwise intact PDF bytes and digests
+# must be rejected. ON_ERROR_STOP closes and rolls back only this scratch probe.
+if { printf '%s\n' 'BEGIN; UPDATE credit_rehearsal.invoice_lines l SET quantity=l.quantity+0.01 FROM credit_rehearsal.sample_originals o WHERE (l.org,l.source)=(o.org,o.source);';
+     cat "$here/check-credit-pdf-restore.sql"; printf '%s\n' 'ROLLBACK;'; } |
+    "$@" psql -X -qw -At -U mybiz -d "$restore_db" -v ON_ERROR_STOP=1 > "$tmp/mismatch.log" 2>&1; then
+    echo 'Restore verification accepted changed original quantities.' >&2
+    exit 1
+fi
+grep -Fq 'Restored original line disagrees with its archived snapshot' "$tmp/mismatch.log"
 "$@" dropdb --no-password -U mybiz --force "$restore_db"
 made_restore=
-echo 'Restored both synthetic credit pairs and original PDFs byte-for-byte; links and immutability held.'
+echo 'Restored both synthetic credit pairs and original PDFs byte-for-byte; links, exact balances and immutability held.'

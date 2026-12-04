@@ -138,6 +138,11 @@ database, and compares the two synthetic credit pairs and both original
 language PDFs byte-for-byte, with their persisted SHA-256 values. It also
 checks both snapshot bytes and fingerprints, original and posting identity,
 the two exact credit amounts, and the absence of allocated cash for the sample.
+The verifier recomputes the remaining amount from the frozen original and both
+postings: 0.77 EUR after the first credit and 0.00 EUR after the second. It rejects
+a changed original line quantity even if both archived PDF pairs and hashes
+remain unchanged. In a rollback-only probe, a new preview against the restored
+ledger rejects a quantity beyond the original.
 The restored rows stay immutable and the restored database cannot post even
 through the scratch function. The backup and restored bytes remain confined
 to the disposable run; no real records, deployable schema changes, publication,
