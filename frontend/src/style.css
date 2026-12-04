@@ -322,6 +322,13 @@ button.icon-button:disabled{opacity:.42}
 .tax-confirm{display:flex;align-items:flex-start;gap:6px;font-size:.82rem}
 .tax-confirm input{flex:none}
 .tax-rail{display:grid;gap:12px}
+.tax-ddd-fields{display:grid;gap:0;margin:6px 0}
+.tax-ddd-fields>div{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:8px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line);font-size:.77rem}
+.tax-ddd-fields dt span{font-variant-numeric:tabular-nums;font-weight:750;margin-inline-end:4px}
+.tax-ddd-fields dd{margin:0;text-align:end;font-weight:750;font-variant-numeric:tabular-nums}
+.tax-ddd-fields dd[data-missing=true]{color:var(--muted);font-weight:500}
+.tax-ddd-source{font-size:.8rem;text-decoration:underline;text-underline-offset:2px}
+
 .tax-blockers{padding-inline-start:1.2rem;margin:0;font-size:.81rem}
 .tax-blockers li+li{margin-top:5px}
 .tax-history{list-style:none;padding:0;display:grid;gap:5px;margin:0}

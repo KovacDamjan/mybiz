@@ -1,6 +1,6 @@
 # Annual FURS reporting (first release)
 
-Owner priority, 3 December 2026: support the annual **DDD-DDD / DohDej** workflow for the Slovenian part-time sole proprietor using normirani odhodki. This is a separate release requirement from the internal annual cash and invoice reports.
+Owner priority, updated 4 December 2026 (before credit-note work): support the annual **DDD-DDD / DohDej** workflow for the Slovenian part-time sole proprietor using normirani odhodki. This is a separate release requirement from the internal annual cash and invoice reports.
 
 ## Coverage and evidence required
 - Show tax year, status and supported reporting period. Start with a regular annual return; explicitly block unsupported special or partial-year returns instead of fabricating data.
@@ -126,3 +126,13 @@ bank payment, interpret evidence for a real taxpayer, or construct XML. It is
 not wired into the review UI or the deploying jar. Legal rounding, final 2026
 law, Annex 16 classification, official test import and the separately verified
 2027 version remain open.
+
+
+### In-app reference to part VI (2026 only)
+
+The annual FURS view labels the owner's inputs for positions 1, 2, 3 and 25.
+It explicitly distinguishes saved revisions from unsaved changes and an
+unknown amount from an entered zero. An older net memo is not treated as
+directional evidence, and cash advances paid do not appear in position 25.
+Other selected years keep the working form without suggesting a verified
+year-specific mapping. There is no computed tax, XML or submit action.

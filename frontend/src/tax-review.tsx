@@ -76,6 +76,48 @@ function normalized(v:string|null,signed:boolean){
  if(!(signed?/^-?\d{1,22}(\.\d{1,2})?$/:/^\d{1,22}(\.\d{1,2})?$/).test(n))throw Error('amount');
  return n;
 }
+const fieldMap={
+ sl:{heading:'Povezava z obrazcem DDD-DDD',details:'Del VI · pregled vnosov za 2026',unmapped:'Za izbrano leto povezava s polji obrazca še ni preverjena. Vnose lahko še vedno shraniš.',
+   note:'Prikazani so tvoji vnosi, ne izračun davka. Pregled ni pripravljen za oddajo.',
+   local:'Neshranjeni vnosi',saved:'Shranjena različica',missing:'Ni vneseno',bad:'Neveljaven znesek',
+   outside:'Plačane akontacije in prispevki ostanejo ločena evidenca. Neto uskladitev ne nadomesti ločenih zneskov.',
+   labels:['Prihodki po računovodskih pravilih','Zmanjšanja prihodkov','Povečanja prihodkov','Odmerjene akontacije']},
+ en:{heading:'DDD-DDD form reference',details:'Part VI · 2026 input review',unmapped:'Form fields have not been verified for the selected year. You can still save your inputs.',
+   note:'These are your inputs, not a tax calculation. This review is not ready to file.',
+   local:'Unsaved inputs',saved:'Saved revision',missing:'Not entered',bad:'Invalid amount',
+   outside:'Paid advances and contributions stay separate. A net adjustment does not replace both separate amounts.',
+   labels:['Accounting revenue','Revenue decreases','Revenue increases','Assessed tax advances']}
+};
+const dddSource='https://edavki.durs.si/EDavkiPortal/openportal/pages/technicals/FormsXml.aspx';
+function DddFieldMap({year,inputs,dirty,revision,locale}:{year:number;inputs:Inputs;dirty:boolean;revision:number;locale:Locale}){
+ const t=fieldMap[locale];
+ const fields=[
+  {row:'1',value:inputs.accountingRevenue}, {row:'2',value:inputs.directionalAdjustment?.decreases},
+  {row:'3',value:inputs.directionalAdjustment?.increases}, {row:'25',value:inputs.advancesAssessed}
+ ];
+ function display(raw:string|null|undefined){
+  try{
+   const n=normalized(raw??null,false);
+   if(n===null)return {text:t.missing,missing:true};
+   const [whole,fraction='']=n.split('.');
+   return {text:BigInt(whole).toString()+(locale==='sl'?',':'.')+fraction.padEnd(2,'0')+' EUR',missing:false};
+  }catch{return {text:t.bad,missing:true}}
+ }
+ return <section id="tax-ddd-map" className="paper-card" aria-labelledby="tax-ddd-map-heading">
+  <header className="paper-heading"><h2 id="tax-ddd-map-heading">{t.heading}</h2></header>
+  {year!==2026?<p data-ddd-unmapped>{t.unmapped}</p>:<>
+   <p>{t.details}{dirty?' · '+t.local:revision>0?' · '+t.saved+' '+revision:''}</p>
+   <p>{t.note}</p>
+   <dl className="tax-ddd-fields">
+    {fields.map((f,i)=>{const a=display(f.value);return <div key={f.row} data-ddd-field={f.row}>
+     <dt><span>{f.row}</span> {t.labels[i]}</dt><dd data-missing={a.missing}>{a.text}</dd>
+    </div>})}
+   </dl>
+   <p>{t.outside}</p>
+   <a className="tax-ddd-source" href={dddSource} target="_blank" rel="noopener noreferrer">eDavki: DDD-DDD v11</a>
+  </>}
+ </section>;
+}
 function directionalBlockers(value:DirectionalAdjustment,legacy:string|null):CopyKey[]{
  try{
   const decrease=normalized(value.decreases,false),increase=normalized(value.increases,false),net=normalized(legacy,true);
@@ -255,6 +297,7 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
     <div className="paper-card"><header className="paper-heading"><h2>{t.readiness}</h2></header>
      {check.length?<ul className="tax-blockers">{check.map(k=><li key={k}>{t[k]}</li>)}</ul>:<p>{t.complete}</p>}
     </div>
+    <DddFieldMap year={year} inputs={draft} dirty={dirty} revision={loaded.revision} locale={locale}/>
     <div className="paper-card"><header className="paper-heading"><h2>{t.history}</h2></header>
      {historyError?<p role="alert">{t.error}</p>:!history?<p>{t.loading}</p>:history.items.length?<ul className="tax-history">
       {history.items.map(x=><li key={x.revision}><button type="button" className="document-row" disabled={busy} onClick={()=>openRevision(x.revision)}>

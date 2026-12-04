@@ -12,6 +12,8 @@
 10. Security, backup/restore, production acceptance.
 Later: e-SLOG, bank import, VAT/foreign workflows, OCR, optional integrations.
 
+4 December 2026 priority: advance DDD-DDD before credit notes; keep credit notes in scope.
+
 Each phase requires tests and documented acceptance. Initial business date is a target, not a delivery guarantee.
 
 ## Implementation checkpoint (2026-12-03)
@@ -124,3 +126,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   rejects half-pairs and a mismatched source digest. Restore verification
   rejects missing guards and already-loaded inconsistent pairs. It does not
   enable legal issuance or delivery.
+
+- The 2026 FURS workspace now shows a read-only reference to four Part VI fields, without tax calculation, export or filing.
