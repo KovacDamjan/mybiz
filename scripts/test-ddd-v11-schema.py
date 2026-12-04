@@ -153,6 +153,27 @@ def at(doc, path):
     return doc.find(path, namespaces={"d": F})
 
 
+def verify_probe_envelope(doc):
+    header = doc.find(f"{{{EDP}}}Header")
+    subject = doc.find(f"{{{EDP}}}Header/{{{EDP}}}taxpayer")
+    name = doc.find(f"{{{EDP}}}Header/{{{EDP}}}taxpayer/{{{EDP}}}name")
+    signatures = doc.find(f"{{{EDP}}}Signatures")
+    if any(e is None for e in (header, subject, name, signatures)) \
+            or list(header) != [subject] or list(subject) != [name] \
+            or name.text != "MYBIZ SYNTHETIC SCHEMA PROBE - DO NOT FILE" \
+            or len(signatures) or (signatures.text or "").strip():
+        raise ValueError("The offline envelope must remain anonymous, unsigned and labelled synthetic")
+    form = at(doc, "d:body/d:DDD_DDD")
+    for field, expected in {
+        "PeriodStart": "2026-01-01T00:00:00",
+        "PeriodEnd": "2026-12-31T00:00:00",
+        "VrstaOdhodkov": "Normirani",
+        "ProgramSignature": "SYNTHETIC - DO NOT FILE",
+    }.items():
+        element = at(form, "d:" + field)
+        if element is None or element.text != expected:
+            raise ValueError(f"{field} differs from the fixed offline rehearsal")
+
 
 # This exact fixture is generated from a rollback-only database test, not a
 # real ledger. Reject arbitrary input, unknown fields or noncanonical cents.
@@ -206,12 +227,13 @@ def capture_doc(raw, calculated=False):
 def check_capture(schema, raw, calculated=False):
     doc = parse_without_doctype(xml.tostring(capture_doc(raw, calculated), encoding="UTF-8"), parser())
     schema.assertValid(doc)
+    verify_probe_envelope(doc)
     part = at(doc, "d:body/d:DDD_DDD/d:Att01n")
     present = {xml.QName(e).localname: e.text for e in part if e.get(f"{{{XSI}}}nil") != "true"}
     if present != (CALCULATED_FIELDS if calculated else CAPTURE_FIELDS) or not all(e.text is None for e in part if e.get(f"{{{XSI}}}nil") == "true"):
         raise ValueError("Wire evidence differs from the frozen source or invents a value")
-    if doc.find(f".//{{{EDP}}}taxpayer/{{{EDP}}}taxNumber") is not None or at(doc,"d:body/d:DDD_DDD/d:Att16") is not None:
-        raise ValueError("The capture probe must not contain identity or Annex 16")
+    if at(doc,"d:body/d:DDD_DDD/d:Att16") is not None:
+        raise ValueError("The calculation-only probe must not contain Annex 16")
     return present
 
 
@@ -254,6 +276,7 @@ def build_annex_capture(raw, calculated_raw):
 
 def verify_annex_document(schema, doc):
     schema.assertValid(doc)
+    verify_probe_envelope(doc)
     part = at(doc, "d:body/d:DDD_DDD/d:Att01n")
     actual_part = {xml.QName(e).localname: e.text for e in part if e.get(f"{{{XSI}}}nil") != "true"}
     if actual_part != CALCULATED_FIELDS:
@@ -337,6 +360,16 @@ def run_checks(schema):
         return parse_without_doctype(xml.tostring(build_annex_capture(json.dumps(annex_fixture),
                     json.dumps(valid_calculated)),encoding="UTF-8"),parser())
     verify_annex_document(schema, fresh_annex())
+    for where, value in (
+        (lambda doc: doc.find(f"{{{EDP}}}Header/{{{EDP}}}taxpayer/{{{EDP}}}name"), "UNVERIFIED TEST SUBJECT"),
+        (lambda doc: at(doc, "d:body/d:DDD_DDD/d:PeriodStart"), "2026-02-01T00:00:00"),
+        (lambda doc: at(doc, "d:body/d:DDD_DDD/d:ProgramSignature"), "UNVERIFIED SIGNATURE LABEL"),
+    ):
+        wrong = fresh_annex()
+        where(wrong).text = value
+        schema.assertValid(wrong)
+        with test.assertRaises(ValueError):
+            verify_annex_document(schema, wrong)
     for path, corrupted in (("d:Att16/d:E10Sum","100.30"), ("d:Att01n/d:E10","14500.31"),
                             ("d:EnclosedAtt16","false"), ("d:Att16/d:Table/d:RowData/d:RelationType","C")):
         wrong = fresh_annex()

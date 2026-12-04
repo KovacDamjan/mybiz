@@ -182,6 +182,32 @@ A successful local schema check or a generic SOAP method is not acceptance
 of this form or year. No signed submission or production call is needed for
 the manual validation gate, and no credentials belong in the repository.
 
+1. **Offline regression.** The TEST CI job runs the roll-back-only PostgreSQL
+   fixtures through the XML check, against the byte-pinned official XSDs, and
+   checks all three settlement directions separately. It fetches public schema
+   files only. It never writes an XML file or connects to an eDavki portal.
+   The offline fixture has no taxpayer number and is not an upload candidate.
+2. **Before an authorized BETA rehearsal.** Record the release commit, exact
+   supported year/period, verified rules and intended scenario, approved
+   synthetic BETA subject, the reviewed version of the XSD, and independently
+   expected form totals. Prepare a distinct BETA-only candidate; never reuse an
+   offline probe or actual records. Keep open questions about E850 sign,
+   nil versus explicit zero, and rounding separate from structural validity.
+3. **Manual portal validation (not done).** First confirm the hostname is
+   `beta.edavki.durs.si`, the synthetic subject is selected, and the operator
+   has explicitly authorized the import and validation-only steps. The DDD-DDD
+   guide distinguishes `Uvozi dokument` and the initial `Oddaj` validation
+   step from `Oddaj vlogo`, `Nadaljuj` past warnings, and `Podpis`. Stop
+   at the validation result, or earlier if the current portal does not clearly
+   separate validation from submission. Do not sign, submit, or call SOAP.
+4. **Evidence and release gate.** Record the date, release commit, schema
+   digest, case, and validation outcome with exact error/warning codes, but no
+   identifiers or payloads. Compare the portal's results to the independent
+   expected amounts. Repeat for positive, negative and zero settlement and
+   Annex 16 included/absent before supporting those variants. Treat warnings,
+   missing results, and material differences as unresolved, not as a pass.
+   Record a structural-only pass separately from BETA acceptance.
+
 
 A second fixed 2026 rehearsal with explicitly confirmed zero adjustments
 builds six additional Part VI values from the reviewed inputs: recognized

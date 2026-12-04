@@ -98,17 +98,36 @@ jobs:
           MYBIZ_BOOKED_TRANSACTION_REHEARSAL=1 mvn -B -f backend/pom.xml -Dtest=BookedInvoiceTransactionRehearsalTest test
           sh scripts/test-booked-pdf-restore.sh "$MYBIZ_BOOKED_SAMPLE_FIXTURE"
           rm -- "$MYBIZ_BOOKED_SAMPLE_FIXTURE"
-      - name: Rehearse DDD input capture from saved synthetic revisions
+      - name: Verify the synthetic DDD PostgreSQL-to-XML rehearsal (offline validation)
         if: matrix.test_issuance == 'true'
+        shell: bash
         env:
           DB_PASSWORD: ci-ephemeral-only
         run: |
+          /usr/bin/python3 -c 'from lxml import etree' || {
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends python3-lxml
+          }
           export JAVA_HOME="${JAVA_HOME_21_X64:?}"
           db_container="$(docker compose ps -q db)"
           db_host="$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$db_container")"
           export MYBIZ_DDD_REVIEW_DB_URL="jdbc:postgresql://$db_host:5432/mybiz"
           export MYBIZ_DDD_REVIEW_DB_PASSWORD="$DB_PASSWORD"
-          mvn -B -f backend/pom.xml -Dtest=Ddd2026ReviewedInputsTest test
+          scratch="$(mktemp -d "${RUNNER_TEMP:?}/mybiz-ddd.XXXXXXXX")"
+          trap 'rm -rf -- "$scratch"' EXIT
+          mkdir "$scratch/schemas" "$scratch/fixtures"
+          for name in DDD_DDD_11.xsd EDP-Common-1.xsd; do
+            curl --fail --silent --show-error --proto '=https' --connect-timeout 10 \
+              --max-time 25 --retry 2 --retry-max-time 60 --max-filesize 500000 \
+              --output "$scratch/schemas/$name" "https://edavki.durs.si/Documents/Schemas/$name"
+          done
+          MYBIZ_DDD_CAPTURE_FIXTURE_DIR="$scratch/fixtures" \
+            mvn -B -f backend/pom.xml \
+              -Dtest=Ddd2026ReviewedInputsTest,Ddd2026ReconciliationFixtureTest,Ddd2026SettlementRehearsalTest test
+          /usr/bin/python3 scripts/test-ddd-v11-schema.py "$scratch/schemas" \
+            --captured-fixture "$scratch/fixtures/ddd-2026-synthetic-inputs.json" \
+            --calculated-fixture "$scratch/fixtures/ddd-2026-synthetic-calculation.json" \
+            --annex-fixture "$scratch/fixtures/ddd-2026-synthetic-annex16.json"
       - name: Verify concurrent invoice confirmation in an isolated database
         if: matrix.test_issuance == 'true'
         shell: bash
