@@ -44,6 +44,7 @@ public class InvoiceDraftController {
 
     record IssueRequest(Long version) {}
     record ReviewRehearsal(Long version, String reviewFingerprint, Boolean acknowledged) {}
+    record ReviewSample(Long version,String reviewFingerprint) {}
     record PreviewData(String json, String fingerprint) {}
 
     @GetMapping("/{id}/issue-readiness")
@@ -58,7 +59,7 @@ public class InvoiceDraftController {
                                                    @RequestParam long version) {
         access.require(user,org,true);
         if (version<1) throw bad();
-        var preview=loadOfficialPreview(org,id,version);
+        var preview=loadOfficialPreview(org,id,version,false);
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).cacheControl(CacheControl.noStore()).body(preview.json());
     }
 
@@ -71,14 +72,32 @@ public class InvoiceDraftController {
         if (!issuance.enabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         if (request.version()==null || request.version()<1 || !Boolean.TRUE.equals(request.acknowledged())
             || request.reviewFingerprint()==null || !request.reviewFingerprint().matches("[0-9a-f]{64}")) throw bad();
-        var current=loadOfficialPreview(org,id,request.version());
+        var current=loadOfficialPreview(org,id,request.version(),false);
         if (!current.fingerprint().equals(request.reviewFingerprint()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Invoice review changed");
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
             .body(Map.of("mode","REHEARSAL","confirmed",true,"issued",false));
     }
 
-    private PreviewData loadOfficialPreview(UUID org, UUID id, long version) {
+    // Unnumbered layout rehearsal. This does not book, archive or send the invoice.
+    @PostMapping(value="/{id}/official-preview/sample-pdf", produces=MediaType.APPLICATION_PDF_VALUE)
+    @Transactional(readOnly=true, isolation=Isolation.REPEATABLE_READ)
+    public ResponseEntity<byte[]> sampleReviewPdf(Principal user,@PathVariable UUID org,@PathVariable UUID id,
+            @RequestBody ReviewSample request,@RequestParam(defaultValue="sl") String locale) throws IOException {
+        access.require(user,org,true);
+        if(!issuance.enabled())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        if(request.version()==null||request.version()<1||request.reviewFingerprint()==null
+            ||!request.reviewFingerprint().matches("[0-9a-f]{64}")||!("sl".equals(locale)||"en".equals(locale)))throw bad();
+        var current=loadOfficialPreview(org,id,request.version(),true);
+        if(!current.fingerprint().equals(request.reviewFingerprint()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Invoice review changed");
+        var result=pdf.renderReview(current.json(),"sl".equals(locale));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore())
+            .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(result.filename()).build().toString())
+            .body(result.bytes());
+    }
+
+    private PreviewData loadOfficialPreview(UUID org, UUID id, long version, boolean forPdf) {
         try {
             return db.queryForObject("""
                 with input(org,draft,version) as (values (?::uuid,?::uuid,?::bigint)),
@@ -86,11 +105,12 @@ public class InvoiceDraftController {
                     select *,build_official_invoice_snapshot(org,draft,version,
                         (statement_timestamp() at time zone 'Europe/Ljubljana')::date) as payload from input
                 ), fingerprints as (
-                    select payload,official_invoice_review_fingerprint(org,draft,version,payload) as fingerprint from reviewed
+                    select org,payload,official_invoice_review_fingerprint(org,draft,version,payload) as fingerprint from reviewed
                 )
-                select (payload || jsonb_build_object('mode','PREVIEW','reviewFingerprint',fingerprint))::text,fingerprint
+                select ((case when ? then document_pdf_snapshot(org,payload) else payload end)
+                    || jsonb_build_object('mode','PREVIEW','reviewFingerprint',fingerprint))::text,fingerprint
                 from fingerprints
-                """,(rs,row)->new PreviewData(rs.getString(1),rs.getString(2)),org,id,version);
+                """,(rs,row)->new PreviewData(rs.getString(1),rs.getString(2)),org,id,version,forPdf);
         } catch (org.springframework.dao.DataAccessException e) {
             if (e.getMostSpecificCause() instanceof java.sql.SQLException sql) {
                 if ("P0002".equals(sql.getSQLState())) throw new ResponseStatusException(HttpStatus.NOT_FOUND);

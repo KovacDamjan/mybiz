@@ -9,16 +9,16 @@ export type OfficialSnapshot={
 };
 
 const labels={
- sl:{title:'Končni predogled računa',notice:'Predogled brez številke. Račun ni izdan in ga še ni mogoče izdati.',seller:'Izdajatelj',buyer:'Kupec',tax:'Davčna številka',registration:'Matična številka',issue:'Datum izdaje',service:'Datum storitve',due:'Rok plačila',payment:'Plačilo',transfer:'Bančno nakazilo',vat:'Status DDV',exempt:'Oprostitev za male davčne zavezance (po tvoji potrditvi)',discount:'Popust na račun',total:'Za plačilo',close:'Nazaj na osnutek',items:'Postavke računa',notes:'Opombe',rehearsal:'Preizkus potrditve',rehearsalHint:'S tem samo preizkusiš potrditev. Račun ne dobi številke in ostane osnutek.',acknowledge:'Pregledal sem podatke na računu.',confirm:'Preizkusi potrditev',checking:'Preverjam podatke …',confirmed:'Potrditev je uspela. Račun ni bil izdan.',stale:'Podatki so se spremenili. Osveži predogled in jih ponovno preveri.',refresh:'Osveži predogled',refreshing:'Osvežujem predogled …',refreshed:'Prikazani so osveženi podatki. Pred potrditvijo jih ponovno preglej.',reloadError:'Osvežitev ni uspela. Poskusi znova.',unavailable:'Predogleda ni več mogoče osvežiti. Vrni se na seznam in znova odpri shranjeni osnutek.',error:'Potrditev ni uspela. Poskusi znova.'},
- en:{title:'Final invoice review',notice:'Preview without a number. This invoice has not been issued, and live issuance is unavailable.',seller:'Seller',buyer:'Customer',tax:'Tax number',registration:'Registration number',issue:'Issue date',service:'Service date',due:'Due date',payment:'Payment',transfer:'Bank transfer',vat:'VAT status',exempt:'Small-business exemption (as attested by you)',discount:'Invoice discount',total:'Amount due',close:'Back to draft',items:'Invoice lines',notes:'Notes',rehearsal:'Confirmation rehearsal',rehearsalHint:'This only tests the confirmation step. The invoice stays a draft and gets no number.',acknowledge:'I have reviewed the invoice details.',confirm:'Test confirmation',checking:'Checking details…',confirmed:'Confirmation passed. No invoice was issued.',stale:'The details have changed. Refresh the review and check them again.',refresh:'Refresh review',refreshing:'Refreshing review…',refreshed:'The details are refreshed. Review them again before confirming.',reloadError:'Could not refresh the review. Try again.',unavailable:'This review can no longer be refreshed. Return to the draft list and reopen the saved draft.',error:'Confirmation failed. Try again.'},
+ sl:{title:'Končni predogled računa',notice:'Predogled brez številke. Račun ni izdan in ga še ni mogoče izdati.',seller:'Izdajatelj',buyer:'Kupec',tax:'Davčna številka',registration:'Matična številka',issue:'Datum izdaje',service:'Datum storitve',due:'Rok plačila',payment:'Plačilo',transfer:'Bančno nakazilo',vat:'Status DDV',exempt:'Oprostitev za male davčne zavezance (po tvoji potrditvi)',discount:'Popust na račun',total:'Za plačilo',close:'Nazaj na osnutek',items:'Postavke računa',notes:'Opombe',rehearsal:'Preizkus potrditve',rehearsalHint:'S tem samo preizkusiš potrditev. Račun ne dobi številke in ostane osnutek.',acknowledge:'Pregledal sem podatke na računu.',confirm:'Preizkusi potrditev',pdf:'Prenesi vzorčni PDF',downloading:'Pripravljam vzorčni PDF …',pdfError:'Vzorčnega PDF-ja ni bilo mogoče pripraviti.',checking:'Preverjam podatke …',confirmed:'Potrditev je uspela. Račun ni bil izdan.',stale:'Podatki so se spremenili. Osveži predogled in jih ponovno preveri.',refresh:'Osveži predogled',refreshing:'Osvežujem predogled …',refreshed:'Prikazani so osveženi podatki. Pred potrditvijo jih ponovno preglej.',reloadError:'Osvežitev ni uspela. Poskusi znova.',unavailable:'Predogleda ni več mogoče osvežiti. Vrni se na seznam in znova odpri shranjeni osnutek.',error:'Potrditev ni uspela. Poskusi znova.'},
+ en:{title:'Final invoice review',notice:'Preview without a number. This invoice has not been issued, and live issuance is unavailable.',seller:'Seller',buyer:'Customer',tax:'Tax number',registration:'Registration number',issue:'Issue date',service:'Service date',due:'Due date',payment:'Payment',transfer:'Bank transfer',vat:'VAT status',exempt:'Small-business exemption (as attested by you)',discount:'Invoice discount',total:'Amount due',close:'Back to draft',items:'Invoice lines',notes:'Notes',rehearsal:'Confirmation rehearsal',rehearsalHint:'This only tests the confirmation step. The invoice stays a draft and gets no number.',acknowledge:'I have reviewed the invoice details.',confirm:'Test confirmation',pdf:'Download sample PDF',downloading:'Preparing sample PDF…',pdfError:'Could not prepare the sample PDF.',checking:'Checking details…',confirmed:'Confirmation passed. No invoice was issued.',stale:'The details have changed. Refresh the review and check them again.',refresh:'Refresh review',refreshing:'Refreshing review…',refreshed:'The details are refreshed. Review them again before confirming.',reloadError:'Could not refresh the review. Try again.',unavailable:'This review can no longer be refreshed. Return to the draft list and reopen the saved draft.',error:'Confirmation failed. Try again.'},
 };
 
-export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,onRefresh}:{data:OfficialSnapshot;locale:Locale;onClose:()=>void;
- onRehearse?:(fingerprint:string)=>Promise<void>;onRefresh:()=>Promise<OfficialSnapshot>}){
+export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,onRefresh,onSamplePdf}:{data:OfficialSnapshot;locale:Locale;onClose:()=>void;
+ onRehearse?:(fingerprint:string)=>Promise<void>;onSamplePdf?:(fingerprint:string)=>Promise<void>;onRefresh:()=>Promise<OfficialSnapshot>}){
  const ref=useRef<HTMLDialogElement>(null), heading=useRef<HTMLHeadingElement>(null),message=useRef<HTMLParagraphElement>(null);
  const [data,setData]=useState(initial),[ack,setAck]=useState(false);
- const [phase,setPhase]=useState<'idle'|'checking'|'confirmed'|'stale'|'error'|'refreshing'|'refreshed'|'reloadError'|'unavailable'>('idle');
- const mayConfirm=phase==='idle'||phase==='refreshed'||phase==='error';
+ const [phase,setPhase]=useState<'idle'|'checking'|'confirmed'|'stale'|'error'|'refreshing'|'refreshed'|'reloadError'|'unavailable'|'downloading'|'pdfError'>('idle');
+ const mayConfirm=phase==='idle'||phase==='refreshed'||phase==='error'||phase==='pdfError';
  const working=useRef(false);
  async function rehearse(event:FormEvent){
   event.preventDefault();
@@ -26,6 +26,13 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
   working.current=true;setPhase('checking');
   try{await onRehearse(data.reviewFingerprint);setPhase('confirmed')}
   catch(e){setAck(false);setPhase(e instanceof Error&&['409','404'].includes(e.message)?'stale':'error')}
+  finally{working.current=false}
+ }
+ async function samplePdf(){
+  if(!onSamplePdf||working.current||!mayConfirm)return;
+  working.current=true;setPhase('downloading');
+  try{await onSamplePdf(data.reviewFingerprint);setPhase('idle')}
+  catch(e){setAck(false);setPhase(e instanceof Error&&['409','404'].includes(e.message)?'stale':'pdfError')}
   finally{working.current=false}
  }
  async function refresh(){
@@ -42,7 +49,7 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
   dialog?.showModal();heading.current?.focus();
   return()=>dialog?.close();
  },[]);
- const isAlert=['error','stale','reloadError','unavailable'].includes(phase);
+ const isAlert=['error','stale','reloadError','unavailable','pdfError'].includes(phase);
  useEffect(()=>{if(isAlert)message.current?.focus()},[phase,isAlert]);
  const t=labels[locale], decimal=(value:string)=>locale==='sl'?value.replace('.',','):value;
  const party=(title:string,record:Party)=><div><h4>{title}</h4>
@@ -64,6 +71,7 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
    <p>{t.rehearsalHint}</p>
    <label><input type="checkbox" checked={ack} disabled={!mayConfirm} onChange={e=>setAck(e.target.checked)}/> {t.acknowledge}</label>
    <button type="submit" disabled={!ack||!mayConfirm}>{t.confirm}</button>
+   {onSamplePdf&&<button type="button" className="secondary-button" disabled={!mayConfirm} onClick={()=>void samplePdf()}>{t.pdf}</button>}
    {phase!=='idle'&&<p ref={message} tabIndex={isAlert?-1:undefined} role={isAlert?'alert':'status'}>{t[phase]}</p>}
    {(phase==='stale'||phase==='reloadError')&&<button type="button" className="secondary-button" onClick={()=>void refresh()}>{t.refresh}</button>}
   </form>}

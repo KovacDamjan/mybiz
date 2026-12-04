@@ -46,6 +46,16 @@ On a saved draft, **Končni predogled / Final review** shows the seller, buyer, 
 
 When `MYBIZ_TEST_ISSUANCE=true` on a disposable development installation, the review shows **Preizkus potrditve / Confirmation rehearsal**. A signed-in owner must check that they reviewed the invoice and then explicitly submit. The server verifies CSRF, the acknowledgment, saved version and current snapshot fingerprint. Nothing is stored or issued, no number is allocated and the draft stays editable. If party details change, the dialog blocks confirmation and can refresh from the same saved draft. The refreshed view resets acknowledgment and moves focus to the heading. If the saved draft is no longer available for that version, go back and reopen the latest saved draft. With default test mode off, the control is hidden and the rehearsal POST returns 404. This is not a route to official issuance.
 
+### Unnumbered PDF from the review (test-only)
+
+The final review's **Prenesi vzorčni PDF / Download sample PDF** is available
+only to an owner in test mode. The server verifies CSRF and recomputes the
+same saved version and review fingerprint before it renders the domestic
+layout. It uses the referenced logo and frozen review values, and rejects
+a stale review rather than silently downloading changed data. Every page
+is clearly marked as an invalid preview and has no invoice number. This
+does not assign a number, book an invoice, store an original or send it.
+
 ### Booked invoice PDF sample (internal, test-only)
 
 The internal sample renderer takes the original organization-scoped ledger entry, including its number, issue date, VAT reference and immutable snapshot. It never uses live buyer or seller profiles or an editable draft. The result is a bilingual layout sample with a distinct SAMPLE reference and a not-valid warning on every page. The internal call requires an owner and test mode; there is no download route, no production renderer and no issuance switch. The standard TEST PDF remains separate. Integration tests use an explicitly rolled-back booking and verify that the sample text remains unchanged when buyer and seller profiles are edited afterward.

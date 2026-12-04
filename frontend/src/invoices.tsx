@@ -237,6 +237,19 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   });
   if(result.mode!=='REHEARSAL'||!result.confirmed||result.issued!==false)throw Error('invalid response');
  }
+ async function downloadReviewSample(target:{id:string;version:number},fingerprint:string){
+  const token=await csrf();
+  const response=await fetch(base+'/invoice-drafts/'+target.id+'/official-preview/sample-pdf?locale='+locale,{
+   method:'POST',cache:'no-store',headers:{'Content-Type':'application/json',[token.headerName]:token.token},
+   body:JSON.stringify({version:target.version,reviewFingerprint:fingerprint})
+  });
+  if(!response.ok)throw Error(String(response.status));
+  if(response.headers.get('Content-Type')!=='application/pdf')throw Error('invalid PDF response');
+  const url=URL.createObjectURL(await response.blob()),link=document.createElement('a');
+  link.href=url;link.download='invoice-preview-'+locale+'.pdf';
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),30_000);
+ }
  async function issueTest(){
   if(!draft||!canIssue||busy||dirty||!window.confirm(t.issueConfirm))return;
   setBusy(true);setNotice(null);
@@ -383,6 +396,6 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    {readiness.errors.length>0&&<ul>{readiness.errors.map(code=><li key={code}>{readinessLabels[locale][code]??code}</li>)}</ul>}
    {!readiness.liveIssuanceEnabled&&<p>{t.checkGate} {readiness.activationBlocks.includes('VAT_STATUS_UNVERIFIED')&&t.checkVat}{readiness.activationBlocks.includes('VAT_STATUS_UNSUPPORTED')&&t.checkVatOther}{readiness.activationBlocks.includes('VAT_STATUS_OUTSIDE_PERIOD')&&t.checkVatDates}</p>}
   </div>}
-  {official&&<OfficialInvoicePreview data={official.data} locale={locale} onRefresh={()=>fetchOfficialPreview(official.id,official.version)} onRehearse={canIssue?hash=>rehearseReview(official,hash):undefined} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>officialTrigger.current?.focus())}}/>}
+  {official&&<OfficialInvoicePreview data={official.data} locale={locale} onRefresh={()=>fetchOfficialPreview(official.id,official.version)} onRehearse={canIssue?hash=>rehearseReview(official,hash):undefined} onSamplePdf={canIssue?hash=>downloadReviewSample(official,hash):undefined} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>officialTrigger.current?.focus())}}/>}
  </section>;
 }

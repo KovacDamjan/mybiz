@@ -34,11 +34,16 @@ class InvoicePdfRenderer {
     private static final Labels SAMPLE_EN = new Labels("INVOICE SAMPLE","Not a valid invoice","Issue date","","Due date",
         "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Amount due","Notes","Page");
 
+    private static final Labels REVIEW_SL = new Labels("PREDOGLED RAČUNA","Ni veljaven račun. Brez številke.","Predvideni datum izdaje","","Rok plačila",
+        "Izdajatelj","Kupec","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Za plačilo","Opombe","Stran");
+    private static final Labels REVIEW_EN = new Labels("INVOICE PREVIEW","Not a valid invoice. No invoice number.","Proposed issue date","","Due date",
+        "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Amount due","Notes","Page");
+
     private static final Labels QUOTE_SL = new Labels("PONUDBA","Informativna ponudba, ni račun","Datum ponudbe","","Velja do",
         "Ponudnik","Kupec","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na ponudbo","Skupaj","Opombe","Stran");
     private static final Labels QUOTE_EN = new Labels("QUOTE","This quote is not an invoice","Quote date","","Valid through",
         "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Quote discount","Total","Notes","Page");
-    private enum Kind { TEST, BOOKED_SAMPLE, QUOTE }
+    private enum Kind { TEST, BOOKED_SAMPLE, REVIEW_SAMPLE, QUOTE }
 
     InvoicePdfRenderer(ObjectMapper json) { this.json=json; }
 
@@ -74,6 +79,22 @@ class InvoicePdfRenderer {
         return render(data,number,number,sl?SAMPLE_SL:SAMPLE_EN,sl,Kind.BOOKED_SAMPLE,subtotal.toPlainString());
     }
 
+    Document renderReviewSample(String snapshot,boolean sl) throws IOException {
+        var data=json.readTree(snapshot);
+        if(!"PREVIEW".equals(value(data,"mode"))||!"1".equals(value(data,"schemaVersion"))
+            ||!value(data,"reviewFingerprint").matches("[0-9a-f]{64}")
+            ||!value(data,"vatAttestationId").matches("[1-9][0-9]{0,18}")
+            ||!"SI_SMALL_BUSINESS_EXEMPT".equals(value(data,"vatStatus"))
+            ||!"EUR".equals(value(data,"currency"))||!"BANK_TRANSFER".equals(value(data,"paymentMethod"))
+            ||!"SI".equals(value(data.path("buyer"),"country"))
+            ||!data.path("lines").isArray()||data.path("lines").isEmpty()||data.has("number"))
+            throw new IllegalArgumentException("Only a supported unnumbered review snapshot can be rendered");
+        var issue=LocalDate.parse(value(data,"issuedOn"));
+        if(issue.getYear()<1900||issue.getYear()>9999)throw new IllegalArgumentException("Unsupported review date");
+        var subtotal=BookedInvoiceContent.verifiedSubtotal(data,issue);
+        return render(data,"","invoice-preview",sl?REVIEW_SL:REVIEW_EN,sl,Kind.REVIEW_SAMPLE,subtotal.toPlainString());
+    }
+
     Document renderQuote(String snapshot,UUID id,long version,boolean sl) throws IOException {
         var data=json.readTree(snapshot);
         if(!"QUOTE".equals(value(data,"mode"))||version<1||!data.path("lines").isArray()||data.path("lines").isEmpty()
@@ -96,7 +117,7 @@ class InvoicePdfRenderer {
             try(var layout=new Layout(doc,font,t,number,kind,logo)) {
                 if(kind==Kind.QUOTE) {
                     layout.quoteDocument(data,sl);
-                } else if (kind==Kind.BOOKED_SAMPLE) {
+                } else if (kind==Kind.BOOKED_SAMPLE||kind==Kind.REVIEW_SAMPLE) {
                     layout.bookedDocument(data,sl,subtotal);
                 } else {
                 layout.body(t.issued()+": "+date(data,"issuedOn",sl)
@@ -195,11 +216,11 @@ class InvoicePdfRenderer {
                 y=TOP-146;
                 return;
             }
-            if(kind==Kind.BOOKED_SAMPLE) {
+            if(kind==Kind.BOOKED_SAMPLE||kind==Kind.REVIEW_SAMPLE) {
                 rectangle(0,TOP-7,PDRectangle.A4.getWidth(),7,.10f,.26f,.19f);
                 boolean hasLogo=page==1&&logo!=null;
                 if(hasLogo)drawLogo();
-                var header=t.title()+" · "+number;
+                var header=number.isEmpty()?t.title():t.title()+" · "+number;
                 float size=Math.min(23,(WIDTH-(hasLogo?134:0))*1000/font.getStringWidth(header));
                 text(header,size,LEFT,TOP-57,.11f,.27f,.20f);
                 text(t.warning(),11,LEFT,TOP-79,.55f,.15f,.17f);

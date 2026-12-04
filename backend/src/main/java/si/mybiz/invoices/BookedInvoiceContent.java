@@ -11,11 +11,15 @@ final class BookedInvoiceContent {
     private BookedInvoiceContent() {}
 
     static BigDecimal verifiedSubtotal(JsonNode data,InvoicePdfRenderer.BookedData booked) {
+        return verifiedSubtotal(data,booked.issuedOn());
+    }
+
+    static BigDecimal verifiedSubtotal(JsonNode data,LocalDate issueDate) {
         try {
             var service=LocalDate.parse(text(data,"serviceDate"));
             var due=LocalDate.parse(text(data,"dueDate"));
-            if(service.getYear()<1900||service.isAfter(booked.issuedOn())||
-                due.getYear()>9999||due.isBefore(booked.issuedOn()))throw invalid();
+            if(service.getYear()<1900||service.isAfter(issueDate)||
+                due.getYear()>9999||due.isBefore(issueDate))throw invalid();
         } catch(DateTimeParseException e){throw invalid();}
         var seller=data.path("seller");
         party(seller);

@@ -87,6 +87,31 @@ class BookedInvoicePdfTest {
         if(target!=null)java.nio.file.Files.write(java.nio.file.Path.of(target),renderer.renderBookedSample(booked(fixture(2)),true).bytes());
     }
 
+    @Test void previewSharesLayoutButNeverPrintsAnInvoiceNumber() throws Exception {
+        var payload=fixture(55);
+        assertThrows(IllegalArgumentException.class,()->renderer.renderReviewSample(json.writeValueAsString(payload),true));
+        payload.put("mode","PREVIEW");
+        payload.put("reviewFingerprint","ab".repeat(32));
+        for(boolean sl:new boolean[]{true,false}){
+            var sample=renderer.renderReviewSample(json.writeValueAsString(payload),sl);
+            assertEquals(sl?"invoice-preview-sl.pdf":"invoice-preview-en.pdf",sample.filename());
+            try(var pdf=Loader.loadPDF(sample.bytes())){
+                assertTrue(pdf.getNumberOfPages()>2);
+                for(int page=1;page<=pdf.getNumberOfPages();page++){
+                    var stripper=new PDFTextStripper();stripper.setStartPage(page);stripper.setEndPage(page);
+                    var content=stripper.getText(pdf);
+                    assertTrue(content.contains(sl?"Ni veljaven račun. Brez številke.":"Not a valid invoice. No invoice number."));
+                    assertFalse(content.contains("SAMPLE-")||content.contains("TEST-")||content.contains("ab".repeat(32)));
+                }
+                var full=new PDFTextStripper().getText(pdf);
+                assertTrue(full.contains(sl?"Za plačilo: 550,00 EUR":"Amount due: 550.00 EUR"));
+                assertTrue(full.contains("Vzorčni kupec Šumnik")&&full.contains("postavka 55"));
+            }
+        }
+        payload.put("number","SAMPLE-2026-42");
+        assertThrows(IllegalArgumentException.class,()->renderer.renderReviewSample(json.writeValueAsString(payload),true));
+    }
+
     @Test void rejectsPreviewTestAndMismatchedLedgerData() {
         for(var invalid:Map.<String,Object>of("mode","PREVIEW","schemaVersion",2,"vatAttestationId",6,
                 "issuedOn","2026-12-04","number","OTHER-42","currency","USD","lines",java.util.List.of()).entrySet()){

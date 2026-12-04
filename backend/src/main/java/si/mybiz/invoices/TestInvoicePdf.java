@@ -12,4 +12,8 @@ class TestInvoicePdf {
     InvoicePdfRenderer.Document render(String snapshot,boolean sl) throws IOException {
         return renderer.renderTest(snapshot,sl);
     }
+
+    InvoicePdfRenderer.Document renderReview(String snapshot,boolean sl) throws IOException {
+        return renderer.renderReviewSample(snapshot,sl);
+    }
 }

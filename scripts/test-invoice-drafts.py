@@ -322,6 +322,7 @@ checked = req(pre_path + "/issue-readiness")
 assert checked["dataComplete"] and not checked["liveIssuanceEnabled"] and checked["activationBlocks"] == ["LIVE_ISSUANCE_DISABLED"]
 cfg = req(drafts + "/capabilities")
 rehearsal_path = pre_path + "/official-preview/rehearsal"
+review_pdf_path = pre_path + "/official-preview/sample-pdf"
 preview_path = pre_path + "/official-preview?version=2"
 peek = req(preview_path)
 assert len(peek["reviewFingerprint"]) == 64
@@ -330,7 +331,19 @@ assert peek["seller"]["iban"] == "SI56191000000123438" and peek["buyer"]["name"]
 assert peek["dueDate"] == pre["dueDate"] and peek["serviceDate"] == today.isoformat()
 assert peek["total"] == patched["total"] and [line["amount"] for line in peek["lines"]] == ["2.06", "0.01"]
 confirmation = {"version": patched["version"], "reviewFingerprint": peek["reviewFingerprint"], "acknowledged": True}
+pdf_review = {k:confirmation[k] for k in ("version","reviewFingerprint")}
 if cfg["testIssuance"]:
+    req(review_pdf_path, 403, "POST", pdf_review)
+    req(review_pdf_path + "?locale=xx", 400, "POST", pdf_review, csrf=True)
+    req(f"/api/v1/organizations/{other_org}/invoice-drafts/{pre_path.split('/')[-1]}/official-preview/sample-pdf",
+        403, "POST", pdf_review, csrf=True)
+    for locale,heading,notice,amount in [("sl","PREDOGLED RAČUNA","Ni veljaven račun",peek["total"].replace(".",",")+" EUR"),
+                                         ("en","INVOICE PREVIEW","Not a valid invoice",peek["total"]+" EUR")]:
+        review_sample=req(review_pdf_path+"?locale="+locale,200,"POST",pdf_review,csrf=True)
+        if shutil.which("pdftotext"):
+            extracted=subprocess.check_output(["pdftotext","-","-"],input=review_sample).decode()
+            assert all(name in extracted for name in (heading,notice,amount,peek["seller"]["name"],peek["buyer"]["name"]))
+            assert "SAMPLE-" not in extracted and "TEST-" not in extracted
     req(rehearsal_path, 403, "POST", confirmation)
     req(rehearsal_path, 400, "POST", {**confirmation, "acknowledged": False}, csrf=True)
     req(rehearsal_path, 400, "POST", {**confirmation, "acknowledged": None}, csrf=True)
@@ -343,6 +356,7 @@ if cfg["testIssuance"]:
               "postalCode": "1000", "city": "Ljubljana", "taxNumber": "12345678", "iban": "SI56191000000123438"}
     req(api, 200, "PUT", {**seller, "address": "Spremenjeni naslov 1"}, csrf=True)
     req(rehearsal_path, 409, "POST", confirmation, csrf=True)
+    req(review_pdf_path, 409, "POST", pdf_review, csrf=True)
     assert req(preview_path)["reviewFingerprint"] != peek["reviewFingerprint"]
     req(api, 200, "PUT", seller, csrf=True)
     for _ in range(2):
@@ -350,6 +364,7 @@ if cfg["testIssuance"]:
             "mode": "REHEARSAL", "confirmed": True, "issued": False}
     print("Explicit confirmation rehearsal passed: acknowledgment, owner scope, live data change and repeat safety")
 else:
+    req(review_pdf_path, 404, "POST", pdf_review, csrf=True)
     req(rehearsal_path, 404, "POST", confirmation, csrf=True)
     print("Confirmation rehearsal is disabled")
 credits = api + "/credit-note-drafts"

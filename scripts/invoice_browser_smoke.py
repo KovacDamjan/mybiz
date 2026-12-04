@@ -91,7 +91,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 assert notice in details["text"] and amount in details["text"], details
                 assert "SI56191000000123438" in details["text"] and buyer in details["text"], details
                 assert details["focused"] == "official-review-title" and details["fits"], details
-                assert len(details["buttons"]) == (2 if rehearsal else 1), details
+                assert len(details["buttons"]) == (3 if rehearsal else 1), details
 
             call("POST", root + "/window/rect", {"width": 1280, "height": 900})
             call("POST", root + "/url", {"url": base})
@@ -169,7 +169,22 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#invoice-drafts button[aria-haspopup=dialog]")
             verify_dialog("Final invoice review", "This invoice has not been issued", "1.55 EUR")
             if rehearsal:
-                assert js("return document.querySelector('.official-rehearsal button').disabled;")
+                assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
+                js("""const original=window.fetch;
+                  window.fetch=async (...args)=>{
+                    const result=await original(...args);
+                    if(String(args[0]).includes('/official-preview/sample-pdf')){
+                      const copy=result.clone(), prefix=(await copy.text()).slice(0,5);
+                      window.sampleReviewResponse=[result.status,prefix,result.headers.get('content-disposition')];
+                      window.fetch=original;
+                    }
+                    return result;
+                  };""")
+                click("//form[contains(@class,'official-rehearsal')]//button[normalize-space(.)='Download sample PDF']","xpath")
+                eventually(lambda: js("return !!window.sampleReviewResponse;"))
+                assert js("return window.sampleReviewResponse;")==[200,"%PDF-",'attachment; filename="invoice-preview-en.pdf"']
+                eventually(lambda: js("return !document.querySelector('.official-rehearsal input').disabled;"))
+                assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
                 click(".official-rehearsal input")
                 assert not js("return document.querySelector('.official-rehearsal button').disabled;")
                 # Update the seller outside the open dialog, with the same versioned API used by a second tab.
@@ -195,7 +210,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 eventually(lambda: js("return document.activeElement.matches('.official-rehearsal [role=alert]');"))
                 assert js("""return document.querySelector('.official-rehearsal button[type=submit]').disabled
                     && !document.querySelector('.official-rehearsal input').checked;""")
-                click(".official-rehearsal button[type=button]")
+                click("//form[contains(@class,'official-rehearsal')]//button[normalize-space(.)='Refresh review']","xpath")
                 eventually(lambda: js("""return document.querySelector('dialog[open] .official-parties').textContent.includes(
                     'Sample seller changed while reviewing');"""))
                 assert js("""return document.activeElement.id==='official-review-title'
