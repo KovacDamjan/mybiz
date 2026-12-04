@@ -82,3 +82,9 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - The test-only [bilingual credit PDF](CREDIT_NOTE_DRAFTS.md#credit-note-pdf-rehearsal) ties a synthetic correction to immutable booked data, rejects mismatches and shows the original reference on every page. Real credit document and posting are still disabled.
 
 - In a disposable PostgreSQL transaction, the synthetic credit posting now commits with both marked PDF bytes or rolls back entirely. The archived original is immutable, and exact retries retrieve the already stored pair. No application write path changed.
+
+- Part VI business mismatch checks are now exercised by a test-only, exact-cent
+  fixture for the narrow regular 2026 case. Assessment is period-bound and
+  independent of cash paid, offsetting adjustments remain unsupported, and
+  fractional-cent results block the check rather than guessing legal rounding.
+  This is not a DDD-DDD builder or exporter. See [FURS reporting](ANNUAL_FURS.md).

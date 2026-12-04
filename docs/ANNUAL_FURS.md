@@ -95,3 +95,23 @@ third fractional digit. It demonstrates that XSD alone accepts a structurally
 valid 2027 period and an incorrect balance. It emits no XML file, does not
 connect to eDavki, and is not an exporter. Official business rules and a
 successful authorized synthetic import are still separate release gates.
+
+### Independent Part VI business reconciliation fixture
+
+A test-source-only comparison rechecks ten stated Part VI amounts for an
+invented regular full-year 2026 case. Revenue and the two separate adjustment
+amounts must be explicit; even nonzero increases and decreases that net to zero
+are outside this profile. Assessed advances (E830) require independent evidence
+for the exact period; a confirmed zero differs from missing evidence. Actual
+cash paid is tracked separately in the fixture and does not change any compared
+line. A sub-cent exact value blocks the comparison rather than guessing how to
+round. The [published Part VI methodology](https://www.uradni-list.si/_pdf/2025/Ur/u2025005.pdf#page=29)
+supports the assessed-versus-paid distinction; the 2026 arithmetic reference
+above provides the independently tested rates. See
+[`Ddd2026ReconciliationFixtureTest`](../backend/src/test/java/si/mybiz/tax/Ddd2026ReconciliationFixtureTest.java).
+
+The comparison does **not** fill E810, E840 or E850, determine a liability or
+bank payment, interpret evidence for a real taxpayer, or construct XML. It is
+not wired into the review UI or the deploying jar. Legal rounding, final 2026
+law, Annex 16 classification, official test import and the separately verified
+2027 version remain open.
