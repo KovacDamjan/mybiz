@@ -136,3 +136,14 @@ unknown amount from an entered zero. An older net memo is not treated as
 directional evidence, and cash advances paid do not appear in position 25.
 Other selected years keep the working form without suggesting a verified
 year-specific mapping. There is no computed tax, XML or submit action.
+
+
+The field reference marks available amounts whose source is missing. For
+position 25 the owner can record **separate assessed-advance evidence** with
+the start/end dates and source. No dates are inferred (the owner may
+explicitly copy the review dates when the evidence matches); a payment memo
+is not substituted. New incomplete or mismatched evidence can be saved as a
+draft but stops that revision from being marked reviewed. Old reviews with
+no such evidence remain unchanged and do not get a positive source indicator.
+A source indicator means an entry was provided; MyBiz does not verify its
+authenticity or accept a real return.

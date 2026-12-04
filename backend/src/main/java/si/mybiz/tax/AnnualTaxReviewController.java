@@ -43,7 +43,7 @@ public class AnnualTaxReviewController {
     public record Input(int schemaVersion,LocalDate periodStart,LocalDate periodEnd,Regime regime,Insurance insurance,
         String accountingRevenue,String revenueSource,String adjustment,String adjustmentSource,
         String advancesAssessed,String advancesPaid,String contributionsRecorded,String reconciliationSource,List<RevenueItem> revenueItems,
-        AnnualDisclosure.Input disclosure,DirectionalAdjustment directionalAdjustment) {
+        AnnualDisclosure.Input disclosure,DirectionalAdjustment directionalAdjustment,AdvanceEvidence advanceEvidence) {
         // Old revisions and callers carry only the net memo. Never infer the
         // gross amounts from that memo, even if its value is zero.
         public Input(int schemaVersion,LocalDate periodStart,LocalDate periodEnd,Regime regime,Insurance insurance,
@@ -52,10 +52,11 @@ public class AnnualTaxReviewController {
                 List<RevenueItem> revenueItems,AnnualDisclosure.Input disclosure) {
             this(schemaVersion,periodStart,periodEnd,regime,insurance,accountingRevenue,revenueSource,adjustment,
                 adjustmentSource,advancesAssessed,advancesPaid,contributionsRecorded,reconciliationSource,
-                revenueItems,disclosure,null);
+                revenueItems,disclosure,null,null);
         }
     }
     public record DirectionalAdjustment(String decreases,String increases,String source) {}
+    public record AdvanceEvidence(LocalDate periodStart,LocalDate periodEnd,String source) {}
     public record Save(Integer expectedRevision,Boolean reviewed,Input inputs) {}
     public record Review(int year,int revision,Status status,Input inputs,List<String> reviewBlockers,boolean filingAvailable,String recordedAt,String evidenceTotal,AnnualDisclosure.Totals disclosureTotals) {}
     public record HistoryEntry(int revision,Status status,String recordedAt) {}
@@ -170,7 +171,7 @@ public class AnnualTaxReviewController {
             money(v.accountingRevenue(),false),field(v.revenueSource()),money(v.adjustment(),true),field(v.adjustmentSource()),
             money(v.advancesAssessed(),false),money(v.advancesPaid(),false),money(v.contributionsRecorded(),false),
             field(v.reconciliationSource()),normalizeItems(org,year,v.revenueItems()),AnnualDisclosure.normalize(v.disclosure()),
-            normalizeDirectional(v.directionalAdjustment()));
+            normalizeDirectional(v.directionalAdjustment()),normalizeAdvanceEvidence(year,v.advanceEvidence()));
     }
 
     private Input readInputs(String value) {
@@ -179,7 +180,7 @@ public class AnnualTaxReviewController {
         return new Input(input.schemaVersion(),input.periodStart(),input.periodEnd(),input.regime(),input.insurance(),
             input.accountingRevenue(),input.revenueSource(),input.adjustment(),input.adjustmentSource(),
             input.advancesAssessed(),input.advancesPaid(),input.contributionsRecorded(),input.reconciliationSource(),
-            List.of(),input.disclosure(),input.directionalAdjustment());
+            List.of(),input.disclosure(),input.directionalAdjustment(),input.advanceEvidence());
     }
 
     private List<RevenueItem> normalizeItems(UUID org,int year,List<RevenueItem> items) {
@@ -259,6 +260,15 @@ public class AnnualTaxReviewController {
         return new DirectionalAdjustment(money(value.decreases(),false),money(value.increases(),false),field(value.source()));
     }
 
+    private static AdvanceEvidence normalizeAdvanceEvidence(int year,AdvanceEvidence value) {
+        if(value==null)return null;
+        var start=value.periodStart();
+        var end=value.periodEnd();
+        if((start!=null&&start.getYear()!=year)||(end!=null&&end.getYear()!=year)
+                ||(start!=null&&end!=null&&end.isBefore(start)))throw bad();
+        return new AdvanceEvidence(start,end,field(value.source()));
+    }
+
     private static List<String> blockers(int year,Input v) {
         var result=new ArrayList<String>();
         if(!LocalDate.of(year,1,1).equals(v.periodStart())||!LocalDate.of(year,12,31).equals(v.periodEnd()))result.add("REGULAR_YEAR_REQUIRED");
@@ -279,6 +289,13 @@ public class AnnualTaxReviewController {
         }
         if(v.advancesAssessed()==null||v.advancesPaid()==null||v.contributionsRecorded()==null||v.reconciliationSource().isBlank())
             result.add("RECONCILIATION_REQUIRED");
+        var advance=v.advanceEvidence();
+        if(advance!=null) {
+            if(advance.periodStart()==null||advance.periodEnd()==null||advance.source().isBlank()||v.advancesAssessed()==null)
+                result.add("ASSESSED_EVIDENCE_INCOMPLETE");
+            else if(!advance.periodStart().equals(v.periodStart())||!advance.periodEnd().equals(v.periodEnd()))
+                result.add("ASSESSED_EVIDENCE_PERIOD_MISMATCH");
+        }
         if(!AnnualDisclosure.complete(v.disclosure()))result.add("DISCLOSURE_REQUIRED");
         return result;
     }

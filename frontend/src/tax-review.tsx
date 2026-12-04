@@ -9,10 +9,11 @@ import {type Locale} from './i18n';
 type Regime='UNCONFIRMED'|'NORMIRANI'|'OTHER';
 type Insurance='UNCONFIRMED'|'PART_TIME'|'OTHER_OR_CHANGED';
 type Status='DRAFT'|'INPUTS_REVIEWED';
+type AdvanceEvidence={periodStart:string|null;periodEnd:string|null;source:string};
 type DirectionalAdjustment={decreases:string|null;increases:string|null;source:string};
 type Inputs={schemaVersion:1;periodStart:string|null;periodEnd:string|null;regime:Regime;insurance:Insurance;
  accountingRevenue:string|null;revenueSource:string;adjustment:string|null;adjustmentSource:string;advancesAssessed:string|null;
- advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string;revenueItems?:RevenueItem[];disclosure?:Disclosure|null;directionalAdjustment?:DirectionalAdjustment|null};
+ advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string;revenueItems?:RevenueItem[];disclosure?:Disclosure|null;directionalAdjustment?:DirectionalAdjustment|null;advanceEvidence?:AdvanceEvidence|null};
 type Review={year:number;revision:number;status:Status;inputs:Inputs;reviewBlockers:string[];filingAvailable:boolean;recordedAt:string|null};
 type History={items:{revision:number;status:Status;recordedAt:string}[];nextBefore:number|null};
 const copies={
@@ -22,6 +23,9 @@ const copies={
  revenue:'Prihodki in uskladitve',revenueAmount:'Potrjeni prihodki po računovodskih pravilih (EUR)',revenueSource:'Vir zneska prihodkov',adjustment:'Neto uskladitev iz prejšnjega vnosa (EUR)',
  adjustmentHelp:'Starejši neto vnos se ne pretvori samodejno v povečanja ali zmanjšanja.',adjustmentSource:'Pojasnilo in vir uskladitve',
  refNote:'MyBiz ne prevzame zneska iz izdanih računov ali prejetih plačil.',reconciliation:'Akontacije in prispevki',
+ advanceEvidence:'Dodaj podlago za odmerjene akontacije',advanceHelp:'Vnesi obdobje in vir zneska. Uporabi podlago za odmerjene akontacije, ne potrdila o plačilu.',copyPeriod:'Uporabi datuma pregleda',advanceStart:'Podlaga velja od',advanceEnd:'Podlaga velja do',advanceSource:'Vir odmerjenih akontacij',
+ ASSESSED_EVIDENCE_INCOMPLETE:'Vnesi odmerjeni znesek, obdobje podlage in vir.',
+ ASSESSED_EVIDENCE_PERIOD_MISMATCH:'Obdobje odmerjenih akontacij se ne ujema z obdobjem pregleda.',
  assessed:'Odmerjene akontacije (EUR)',paid:'Plačane akontacije (EUR)',contributions:'Evidentirani prispevki (EUR)',reconcileSource:'Vir in opomba k akontacijam in prispevkom',
  zero:'Če podatki kažejo nič, vpiši 0. Prazno polje pomeni, da podatek še ni vnesen.',
  noticeTitle:'Delovni pregled, ne uradni obračun',notice:'MyBiz tu ne obračuna davka, ne izdela XML-ja in ne odda obrazca. Oznaka »Podatki pregledani« ni potrditev FURS-a.',
@@ -46,6 +50,9 @@ const copies={
  revenue:'Revenue and adjustments',revenueAmount:'Confirmed accounting revenue (EUR)',revenueSource:'Source of accounting revenue',adjustment:'Net adjustment from an earlier entry (EUR)',
  adjustmentHelp:'An earlier net entry is never split into increases and decreases automatically.',adjustmentSource:'Explanation and source of adjustment',
  refNote:'MyBiz does not copy the amount from invoices or cash receipts.',reconciliation:'Tax advances and contributions',
+ advanceEvidence:'Add evidence for assessed advances',advanceHelp:'Enter the covered period and the source of the amount. Use a record of assessed advances, not a payment receipt.',copyPeriod:'Use review dates',advanceStart:'Evidence period start',advanceEnd:'Evidence period end',advanceSource:'Source of assessed advances',
+ ASSESSED_EVIDENCE_INCOMPLETE:'Enter the assessed amount, the evidence period and its source.',
+ ASSESSED_EVIDENCE_PERIOD_MISMATCH:'The assessed-advance period does not match the review period.',
  assessed:'Assessed tax advances (EUR)',paid:'Paid tax advances (EUR)',contributions:'Recorded contributions (EUR)',reconcileSource:'Source and note for advances and contributions',
  zero:'Enter 0 if the records show zero. Leave a field blank only when the amount is not known.',
  noticeTitle:'Working review, not an official return',notice:'MyBiz does not calculate tax, generate XML or submit a return here. “Inputs reviewed” is not FURS approval.',
@@ -79,21 +86,25 @@ function normalized(v:string|null,signed:boolean){
 const fieldMap={
  sl:{heading:'Povezava z obrazcem DDD-DDD',details:'Del VI · pregled vnosov za 2026',unmapped:'Za izbrano leto povezava s polji obrazca še ni preverjena. Vnose lahko še vedno shraniš.',
    note:'Prikazani so tvoji vnosi, ne izračun davka. Pregled ni pripravljen za oddajo.',
-   local:'Neshranjeni vnosi',saved:'Shranjena različica',missing:'Ni vneseno',bad:'Neveljaven znesek',
+   hasSource:'Vir je vnesen',needsSource:'Manjka vir',needsPeriod:'Manjka ujemajoče se obdobje podlage',local:'Neshranjeni vnosi',saved:'Shranjena različica',missing:'Ni vneseno',bad:'Neveljaven znesek',
    outside:'Plačane akontacije in prispevki ostanejo ločena evidenca. Neto uskladitev ne nadomesti ločenih zneskov.',
    labels:['Prihodki po računovodskih pravilih','Zmanjšanja prihodkov','Povečanja prihodkov','Odmerjene akontacije']},
  en:{heading:'DDD-DDD form reference',details:'Part VI · 2026 input review',unmapped:'Form fields have not been verified for the selected year. You can still save your inputs.',
    note:'These are your inputs, not a tax calculation. This review is not ready to file.',
-   local:'Unsaved inputs',saved:'Saved revision',missing:'Not entered',bad:'Invalid amount',
+   hasSource:'Source entered',needsSource:'Source missing',needsPeriod:'Matching evidence period missing',local:'Unsaved inputs',saved:'Saved revision',missing:'Not entered',bad:'Invalid amount',
    outside:'Paid advances and contributions stay separate. A net adjustment does not replace both separate amounts.',
    labels:['Accounting revenue','Revenue decreases','Revenue increases','Assessed tax advances']}
 };
 const dddSource='https://edavki.durs.si/EDavkiPortal/openportal/pages/technicals/FormsXml.aspx';
 function DddFieldMap({year,inputs,dirty,revision,locale}:{year:number;inputs:Inputs;dirty:boolean;revision:number;locale:Locale}){
  const t=fieldMap[locale];
+ const periodMatches=!!inputs.advanceEvidence?.periodStart&&!!inputs.advanceEvidence?.periodEnd
+  &&inputs.advanceEvidence.periodStart===inputs.periodStart&&inputs.advanceEvidence.periodEnd===inputs.periodEnd;
  const fields=[
-  {row:'1',value:inputs.accountingRevenue}, {row:'2',value:inputs.directionalAdjustment?.decreases},
-  {row:'3',value:inputs.directionalAdjustment?.increases}, {row:'25',value:inputs.advancesAssessed}
+  {row:'1',value:inputs.accountingRevenue,source:inputs.revenueSource},
+  {row:'2',value:inputs.directionalAdjustment?.decreases,source:inputs.directionalAdjustment?.source},
+  {row:'3',value:inputs.directionalAdjustment?.increases,source:inputs.directionalAdjustment?.source},
+  {row:'25',value:inputs.advancesAssessed,source:inputs.advanceEvidence?.source,needsPeriod:!periodMatches}
  ];
  function display(raw:string|null|undefined){
   try{
@@ -110,7 +121,9 @@ function DddFieldMap({year,inputs,dirty,revision,locale}:{year:number;inputs:Inp
    <p>{t.note}</p>
    <dl className="tax-ddd-fields">
     {fields.map((f,i)=>{const a=display(f.value);return <div key={f.row} data-ddd-field={f.row}>
-     <dt><span>{f.row}</span> {t.labels[i]}</dt><dd data-missing={a.missing}>{a.text}</dd>
+     <dt><span>{f.row}</span> {t.labels[i]}
+      {!a.missing&&<small data-ddd-source>{!f.source?.trim()?t.needsSource:f.needsPeriod?t.needsPeriod:t.hasSource}</small>}
+     </dt><dd data-missing={a.missing}>{a.text}</dd>
     </div>})}
    </dl>
    <p>{t.outside}</p>
@@ -143,6 +156,11 @@ function indicators(year:number,v:Inputs):CopyKey[]{
  if(v.adjustment&&/[1-9]/.test(v.adjustment)&&!v.adjustmentSource.trim())result.push('ADJUSTMENT_SOURCE_REQUIRED');
  if(v.directionalAdjustment)result.push(...directionalBlockers(v.directionalAdjustment,v.adjustment));
  if(!v.advancesAssessed?.trim()||!v.advancesPaid?.trim()||!v.contributionsRecorded?.trim()||!v.reconciliationSource.trim())result.push('RECONCILIATION_REQUIRED');
+ const ev=v.advanceEvidence;
+ if(ev){
+  if(!ev.periodStart||!ev.periodEnd||!ev.source.trim()||!v.advancesAssessed?.trim())result.push('ASSESSED_EVIDENCE_INCOMPLETE');
+  else if(ev.periodStart!==v.periodStart||ev.periodEnd!==v.periodEnd)result.push('ASSESSED_EVIDENCE_PERIOD_MISMATCH');
+ }
  if(!disclosureReady(v.disclosure))result.push('DISCLOSURE_REQUIRED');
  return result;
 }
@@ -285,7 +303,22 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
      <AnnualDisclosure locale={locale} value={draft.disclosure} onChange={disclosure=>patch({disclosure})}/>
      <div className="tax-cluster"><h3>{t.reconciliation}</h3><p>{t.zero}</p>
       <div className="finance-fields">{amount('advancesAssessed',t.assessed)}{amount('advancesPaid',t.paid)}
-       {amount('contributionsRecorded',t.contributions)}{reference('reconciliationSource',t.reconcileSource)}</div></div>
+       {amount('contributionsRecorded',t.contributions)}{reference('reconciliationSource',t.reconcileSource)}</div>
+      {(year===2026||draft.advanceEvidence)&&<label className="tax-confirm">
+       <input id="tax-advance-evidence" type="checkbox" checked={!!draft.advanceEvidence}
+         onChange={e=>patch({advanceEvidence:e.target.checked?{periodStart:null,periodEnd:null,source:''}:null})}/>{t.advanceEvidence}</label>}
+      {draft.advanceEvidence&&<><p>{t.advanceHelp}</p>
+       <div><button id="tax-advance-copy-period" className="secondary-button" type="button"
+        disabled={!draft.periodStart||!draft.periodEnd} onClick={()=>patch({advanceEvidence:{...draft.advanceEvidence!,periodStart:draft.periodStart,periodEnd:draft.periodEnd}})}>{t.copyPeriod}</button></div>
+       <div className="finance-fields">
+       {(['periodStart','periodEnd'] as const).map(key=><label key={key}>{key==='periodStart'?t.advanceStart:t.advanceEnd}
+        <input id={'tax-advance-'+key} type="date" min={year+'-01-01'} max={year+'-12-31'}
+          value={draft.advanceEvidence?.[key]??''}
+          onChange={e=>patch({advanceEvidence:{...draft.advanceEvidence!,[key]:e.target.value||null}})}/></label>)}
+       <label className="expense-wide">{t.advanceSource}<textarea id="tax-advance-source" maxLength={400} rows={2}
+         value={draft.advanceEvidence.source} onChange={e=>patch({advanceEvidence:{...draft.advanceEvidence!,source:e.target.value}})}/></label>
+      </div></>}
+     </div>
      {editable&&<div className="tax-cluster">
       <label className="tax-confirm"><input id="tax-confirm" type="checkbox" checked={ack} disabled={check.length>0} onChange={e=>setAck(e.target.checked)}/>{t.confirm}</label>
       <div className="finance-form-footer"><button className="secondary-button" type="submit" value="draft">{t.save}</button>

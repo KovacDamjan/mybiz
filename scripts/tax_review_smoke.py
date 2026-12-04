@@ -137,4 +137,31 @@ def verify_tax_review(req, base, api, other_org):
     assert both_zero["inputs"]["directionalAdjustment"] == {**directions,"decreases":"0.00","increases":"0.00"}
     assert req(root+"?revision=2")==reviewed and req(direction_root+"?revision=3")==separated
     req(direction_root+"/xml",404)
+
+    # Period-specific assessed evidence is optional for older internal reviews.
+    # It never inherits dates or a source from generic payment reconciliation.
+    original_legacy = req(root + "?revision=2")
+    assert original_legacy["inputs"].get("advanceEvidence") is None
+    own = api + "/tax/annual-review/2021"
+    def advance_case(evidence, version=0, review=True, **extra):
+        return {"expectedRevision":version,"reviewed":review,
+                "inputs":{**expected,"periodStart":"2021-01-01","periodEnd":"2021-12-31",
+                          "advancesAssessed":"0","advancesPaid":"12.50","advanceEvidence":evidence,**extra}}
+    advance = {"periodStart":"2021-01-01","periodEnd":"2021-12-31","source":"Synthetic assessment summary"}
+    for malformed in ({"periodStart":"2020-12-31"},
+                      {"periodStart":"2021-02-01","periodEnd":"2021-01-31"},{"source":"x"*401}):
+        req(own+"/revisions/"+str(uuid4()),400,"PUT",advance_case({**advance,**malformed}),csrf=True)
+    incomplete = {**advance,"source":" "}
+    req(own+"/revisions/"+str(uuid4()),422,"PUT",advance_case(incomplete),csrf=True)
+    req(own+"/revisions/"+str(uuid4()),422,"PUT",advance_case(advance,advancesAssessed=None),csrf=True)
+    mismatch = {**advance,"periodEnd":"2021-11-30"}
+    req(own+"/revisions/"+str(uuid4()),422,"PUT",advance_case(mismatch),csrf=True)
+    saved_partial = req(own+"/revisions/"+str(uuid4()),200,"PUT",advance_case(mismatch,review=False),csrf=True)
+    assert saved_partial["reviewBlockers"] == ["ASSESSED_EVIDENCE_PERIOD_MISMATCH"]
+    saved_final = req(own+"/revisions/"+str(uuid4()),200,"PUT",advance_case(advance,version=1),csrf=True)
+    assert saved_final["inputs"]["advanceEvidence"] == advance and saved_final["reviewBlockers"] == []
+    assert saved_final["inputs"]["advancesAssessed"] == "0.00" and saved_final["inputs"]["advancesPaid"] == "12.50"
+    assert saved_final["status"] == "INPUTS_REVIEWED" and not saved_final["filingAvailable"]
+    assert req(own+"?revision=1") == saved_partial and req(root+"?revision=2") == original_legacy
+    req(own+"/xml",404)
     print("Annual tax review: verified scopes, Annex 16, exact independent directions, legacy net, immutable revisions and no filing")
