@@ -4,9 +4,9 @@ import {openAnnualPrint} from './annual-report-print';
 import {type Locale} from './i18n';
 
 type Amounts={invoiced:string;received:string;recordedExpenses:string};
-type Annual={year:number;currency:'EUR';totals:Amounts;months:{month:number;amounts:Amounts}[]};
-const types=['invoiced','received','recordedExpenses'] as const;
-const tCopy={
+export type Annual={year:number;currency:'EUR';totals:Amounts;months:{month:number;amounts:Amounts}[]};
+export const annualAmountTypes=['invoiced','received','recordedExpenses'] as const;
+export const annualReportCopy={
  sl:{eyebrow:'POSLOVNI PREGLED',title:'Letni pregled',intro:'Izdani računi, prejeti denar in evidentirani stroški. Vsak znesek je prikazan po svojem datumu.',
  year:'Poslovno leto',yearError:'Vnesi štirimestno leto med 1900 in 9998.',show:'Prikaži',prev:'Prejšnje leto',next:'Naslednje leto',download:'Prenesi CSV',xlsx:'Prenesi Excel',printOpen:'Odpri izpis',printCommand:'Natisni / shrani PDF',printError:'Izpisa ni bilo mogoče odpreti. Preveri, ali brskalnik dovoli pojavna okna.',monthly:'Po mesecih',month:'Mesec',total:'Skupaj',
  loading:'Nalagam …',retry:'Poskusi znova',error:'Letnega pregleda ni bilo mogoče naložiti.',empty:'Za to leto še ni evidentiranih podatkov.',
@@ -25,19 +25,19 @@ const tCopy={
  recordedExpensesDetail:'By supplier document date. Archived entries are excluded.'}
 };
 
-const currYear=()=>Number(new Intl.DateTimeFormat('en',{timeZone:'Europe/Ljubljana',year:'numeric'}).format(new Date()));
+export const currYear=()=>Number(new Intl.DateTimeFormat('en',{timeZone:'Europe/Ljubljana',year:'numeric'}).format(new Date()));
 function cents(value:string){
  const [whole,fraction='00']=value.split('.');
  return BigInt(whole)*100n+BigInt(fraction);
 }
-function formatMoney(value:string,locale:Locale){
+export function formatMoney(value:string,locale:Locale){
  const [whole,fraction='00']=value.split('.');
  const normalized=BigInt(whole).toLocaleString(locale==='sl'?'sl-SI':'en-GB');
  return locale==='sl'?normalized+','+fraction+' €':'€'+normalized+'.'+fraction;
 }
 
 export function Reports({org,locale,active}:{org:string;locale:Locale;active:boolean}){
- const t=tCopy[locale],root='/api/v1/organizations/'+org+'/reports/annual';
+ const t=annualReportCopy[locale],root='/api/v1/organizations/'+org+'/reports/annual';
  const [year,setYear]=useState(currYear),[invalidYear,setInvalidYear]=useState(false);
  const yearField=useRef<HTMLInputElement>(null);
  const [report,setReport]=useState<{scope:string;value:Annual}|null>(null),[error,setError]=useState(false),[loading,setLoading]=useState(false);
@@ -67,13 +67,13 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
   show(value);
  }
  const visible=active&&report?.scope===root&&report.value.year===year&&!loading?report.value:null;
- const finest=visible?.months.flatMap(m=>types.map(k=>cents(m.amounts[k]))).reduce((a,b)=>a>b?a:b,1n)??1n;
+ const finest=visible?.months.flatMap(m=>annualAmountTypes.map(k=>cents(m.amounts[k]))).reduce((a,b)=>a>b?a:b,1n)??1n;
  const monthFormat=new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{month:'short',timeZone:'UTC'});
  function openPrint(snapshot:Annual){
-  const values=(amounts:Amounts)=>types.map(key=>formatMoney(amounts[key],locale));
+  const values=(amounts:Amounts)=>annualAmountTypes.map(key=>formatMoney(amounts[key],locale));
   setPrintError(!openAnnualPrint({
    locale,title:t.title+' · '+snapshot.year,subtitle:t.intro,
-   warning:t.noticeTitle+'. '+t.notice,heads:[t.month,...types.map(key=>t[key])],
+   warning:t.noticeTitle+'. '+t.notice,heads:[t.month,...annualAmountTypes.map(key=>t[key])],
    rows:snapshot.months.map(m=>[monthFormat.format(new Date(Date.UTC(2020,m.month-1,1))),...values(m.amounts)]),
    total:[t.total,...values(snapshot.totals)],printLabel:t.printCommand
   }));
@@ -101,20 +101,20 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
   {loading||(!report&&!error)?<p className="loading" role="status">{t.loading}</p>:error?<div className="feedback error">
    <p role="alert">{t.error}</p><button className="secondary-button" type="button" onClick={()=>retry(x=>x+1)}>{t.retry}</button>
   </div>:visible&&<>
-   <div className="report-metrics">{types.map((k,i)=><div className={'paper-card report-metric report-value-'+i} key={k}>
+   <div className="report-metrics">{annualAmountTypes.map((k,i)=><div className={'paper-card report-metric report-value-'+i} key={k}>
     <h2>{t[k]}</h2><strong data-total={k}>{formatMoney(visible.totals[k],locale)}</strong><p>{t[`${k}Detail`]}</p>
    </div>)}</div>
-   {types.every(k=>cents(visible.totals[k])===0n)&&<p className="report-empty" role="status">{t.empty}</p>}
+   {annualAmountTypes.every(k=>cents(visible.totals[k])===0n)&&<p className="report-empty" role="status">{t.empty}</p>}
    <div className="paper-card report-months">
     <header className="paper-heading"><h2 id="report-monthly">{t.monthly}</h2><span className="pill">{visible.year} · {visible.currency}</span></header>
     <table aria-labelledby="report-monthly">
-     <thead><tr><th scope="col">{t.month}</th>{types.map(k=><th scope="col" key={k}>{t[k]}</th>)}</tr></thead>
+     <thead><tr><th scope="col">{t.month}</th>{annualAmountTypes.map(k=><th scope="col" key={k}>{t[k]}</th>)}</tr></thead>
      <tbody>{visible.months.map(m=><tr key={m.month} data-month={m.month}>
       <th scope="row">{monthFormat.format(new Date(Date.UTC(2020,m.month-1,1)))}</th>
-      {types.map((k,i)=><td key={k} className={'report-value-'+i}><span>{formatMoney(m.amounts[k],locale)}</span>
+      {annualAmountTypes.map((k,i)=><td key={k} className={'report-value-'+i}><span>{formatMoney(m.amounts[k],locale)}</span>
        <div aria-hidden="true" className="report-meter"><i style={{width:String(Number(cents(m.amounts[k])*100n/finest))+'%'}}/></div></td>)}
      </tr>)}</tbody>
-     <tfoot><tr><th scope="row">{t.total}</th>{types.map(k=><td key={k}>{formatMoney(visible.totals[k],locale)}</td>)}</tr></tfoot>
+     <tfoot><tr><th scope="row">{t.total}</th>{annualAmountTypes.map(k=><td key={k}>{formatMoney(visible.totals[k],locale)}</td>)}</tr></tfoot>
     </table>
    </div>
   </>}

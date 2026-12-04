@@ -492,7 +492,38 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelectorAll('#assets .asset-movements li').length===3;")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser fixed assets passed: acquisition, archived supplier invoice navigation, cost increase and disposal on a bilingual 390px viewport")
-            click("nav a[href='#reports']")
+            js("""window.mybizDashboardFetch=window.fetch;
+                window.fetch=(input,init)=>typeof input==='string' && input.includes('/reports/annual?year=')
+                    ? Promise.resolve(new Response(null,{status:503})) : window.mybizDashboardFetch(input,init);""")
+            click("nav a[href='#overview']")
+            eventually(lambda: js("return !!document.querySelector('#business-snapshot [role=alert]');"))
+            assert js("return !document.querySelector('#business-snapshot [data-snapshot-total]');")
+            js("window.fetch=window.mybizDashboardFetch;delete window.mybizDashboardFetch;")
+            click("#business-snapshot button")
+            eventually(lambda: js("return document.querySelectorAll('#business-snapshot [data-snapshot-total]').length===3;"))
+            snapshot=call("POST",root+"/execute/async",{"script":"""
+                const done=arguments[arguments.length-1], pane=document.querySelector('#business-snapshot');
+                fetch('/api/v1/auth/me').then(r=>r.json()).then(session=>
+                    fetch('/api/v1/organizations/'+session.organizations[0].id+'/reports/annual?year='+pane.dataset.year)
+                ).then(r=>r.json()).then(data=>{
+                    const fmt=(value)=>{
+                        const [main,cents]=value.split('.');
+                        return BigInt(main).toLocaleString('sl-SI')+','+cents+' €';
+                    };
+                    done(Object.keys(data.totals).every(k=>
+                        pane.querySelector('[data-snapshot-total='+k+']').textContent===fmt(data.totals[k])));
+                }).catch(e=>done([String(e)]));
+            ""","args":[]})
+            assert snapshot is True,snapshot
+            assert js("return document.querySelector('#business-snapshot').textContent.includes('To niso davčni prihodki');")
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('#business-snapshot-heading').textContent==='This year’s activity';"))
+            assert js("return document.querySelector('#business-snapshot [data-snapshot-total=received]').textContent.startsWith('€');")
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+            click("#locale option[value='sl']")
+            eventually(lambda: js("return document.querySelector('#business-snapshot-heading').textContent==='Letošnje poslovanje';"))
+            print("Browser business snapshot passed: organizational totals, failure and retry, bilingual mobile layout")
+            click(".start-grid a[href='#reports']")
             eventually(lambda: js("return document.querySelector('#annual-heading').innerText==='Letni pregled';"))
             eventually(lambda: js("return !!document.querySelector('#reports a[download]');"))
             initial_export=js("return document.querySelector('#reports a[download]').getAttribute('href');")

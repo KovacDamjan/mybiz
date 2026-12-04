@@ -11,6 +11,7 @@ import {Finance} from './finance';
 import {Expenses} from './expenses';
 import {Assets} from './assets';
 import {Reports} from './reports';
+import {BusinessSnapshot} from './business-snapshot';
 import {TaxReview} from './tax-review';
 import {TaxCalendar} from './tax-calendar';
 import {AccountSecurity} from './account-security';
@@ -20,8 +21,8 @@ import {Brand,Icon} from './icons';
 import './style.css';
 
 const nav={
- sl:{'booked-invoice':'Knjiženi račun',overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',finance:'Finance',expenses:'Stroški',assets:'Osnovna sredstva',reports:'Letni pregled','tax-review':'FURS','tax-calendar':'Koledar',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Prodaja na enem mestu',intro:'Od prve ponudbe do osnutka računa. Izberi, s čim želiš nadaljevati.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino','account-security':'Varnost','document-branding':'Videz dokumentov','company-profile':'Podatki podjetja',secondFactor:'Koda iz aplikacije ali obnovitvena koda',secondHelp:'Vnesi svežo kodo ali eno od obnovitvenih kod.',loginLimited:'Preveč poskusov prijave. Počakaj pol minute in poskusi znova.'},
- en:{'booked-invoice':'Booked invoice',overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',contracts:'Contracts',finance:'Finance',expenses:'Expenses',assets:'Fixed assets',reports:'Annual overview','tax-review':'Tax review','tax-calendar':'Calendar',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Sales in one place',intro:'From the first quote to an invoice draft. Choose where to pick up.',sales:'Sales',directory:'Business',skip:'Skip to content','account-security':'Security','document-branding':'Document appearance','company-profile':'Company details',secondFactor:'Authenticator or recovery code',secondHelp:'Enter a fresh code or one of your recovery codes.',loginLimited:'Too many sign-in attempts. Wait half a minute and try again.'}
+ sl:{'booked-invoice':'Knjiženi račun',overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',finance:'Finance',expenses:'Stroški',assets:'Osnovna sredstva',reports:'Letni pregled','tax-review':'FURS','tax-calendar':'Koledar',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Poslovanje na enem mestu',intro:'Preveri letošnje poslovanje ali nadaljuj z delom.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino','account-security':'Varnost','document-branding':'Videz dokumentov','company-profile':'Podatki podjetja',secondFactor:'Koda iz aplikacije ali obnovitvena koda',secondHelp:'Vnesi svežo kodo ali eno od obnovitvenih kod.',loginLimited:'Preveč poskusov prijave. Počakaj pol minute in poskusi znova.'},
+ en:{'booked-invoice':'Booked invoice',overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',contracts:'Contracts',finance:'Finance',expenses:'Expenses',assets:'Fixed assets',reports:'Annual overview','tax-review':'Tax review','tax-calendar':'Calendar',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Your business at a glance',intro:'Check this year’s activity or pick up where you left off.',sales:'Sales',directory:'Business',skip:'Skip to content','account-security':'Security','document-branding':'Document appearance','company-profile':'Company details',secondFactor:'Authenticator or recovery code',secondHelp:'Enter a fresh code or one of your recovery codes.',loginLimited:'Too many sign-in attempts. Wait half a minute and try again.'}
 };
 const routes=['overview','quotes','invoice-drafts','credits','contracts','finance','expenses','assets','reports','tax-review','tax-calendar','partners','catalog','company-profile','document-branding','account-security'] as const;
 type Route=typeof routes[number]|'booked-invoice';
@@ -81,7 +82,8 @@ function App(){
    {loading?<p className="loading" role="status">{t.checking}</p>:user?<div className="workspace-body">
     <div hidden={route!=='overview'}>
      <div className="welcome-panel"><span className="eyebrow">{n.overview}</span><h1>{n.welcome}</h1><p>{n.intro}</p></div>
-     {org?<><div className="start-grid">{(['quotes','invoice-drafts','credits','contracts','finance','expenses','assets','reports','tax-review','tax-calendar','partners','catalog'] as const).map(item=><a href={'#'+item} key={item}><span className="start-icon"><Icon name={routeIcon[item]} size={23}/></span><strong>{n[item]}</strong><Icon name="arrow"/></a>)}</div>
+     {org?<>{route==='overview'&&<BusinessSnapshot key={org.id} org={org.id} locale={locale}/>}
+      <div className="start-grid">{(['quotes','invoice-drafts','credits','contracts','finance','expenses','assets','reports','tax-review','tax-calendar','partners','catalog'] as const).map(item=><a href={'#'+item} key={item}><span className="start-icon"><Icon name={routeIcon[item]} size={23}/></span><strong>{n[item]}</strong><Icon name="arrow"/></a>)}</div>
       {user.organizations.length>1&&<label className="org-switcher">{t.organizations}<select value={org.id} onChange={e=>setSelectedOrg(e.target.value)}>{user.organizations.map(o=><option key={o.id} value={o.id}>{o.legal_name}</option>)}</select></label>}</>:<p>{t.noOrganizations}</p>}
     </div>
     <div hidden={route!=='account-security'}><AccountSecurity key={user.username} locale={locale}

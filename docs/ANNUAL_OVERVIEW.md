@@ -36,3 +36,11 @@ or use the previous/next buttons. Invalid entries are explained without
 changing the displayed report or its downloads. The browser test checks
 keyboard submit and navigation at mobile width, then verifies that CSV
 and Excel are for the selected year.
+
+### Business overview
+
+The home page shows the current Ljubljana calendar year with the same
+three amounts and definitions as the annual report. It does not substitute
+zeros for an unavailable report, and offers a retry without hiding the
+other workspaces. Receivables and tax liabilities are not implied by these
+amounts and stay in their respective workspaces.
