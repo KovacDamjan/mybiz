@@ -22,6 +22,8 @@ grep -Eq '^tax_filings=[1-9][0-9]*:' "$scratch/source.txt"
 grep -Eq '^tax_filing_invalidations=[1-9][0-9]*:' "$scratch/source.txt"
 grep -Eq '^payments=[1-9][0-9]*:' "$scratch/source.txt"
 grep -Eq '^fixed_asset_movements=[1-9][0-9]*:' "$scratch/source.txt"
+# The smoke fixtures leave a cleared year and a different year with explicit zero.
+grep -Eq '^annual_invoice_targets=[1-9][0-9]*:' "$scratch/source.txt"
 grep -Eq '^test_issuances=[1-9][0-9]*$' "$scratch/source.txt"
 # The validator includes a DO command tag in normal psql; normalize output only
 # by selecting the expected non-identifying key/value lines.

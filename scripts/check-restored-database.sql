@@ -43,6 +43,15 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Missing or disabled booked SAMPLE pair guard';
     END IF;
+    -- V21–V27 backups predate planning and remain eligible for verification.
+    -- If V28 ran, the per-organization/year key must survive the restore.
+    IF EXISTS (SELECT 1 FROM flyway_schema_history WHERE success AND version='28') AND NOT EXISTS (
+        SELECT 1 FROM pg_constraint c
+        WHERE c.conrelid=to_regclass('annual_invoice_targets') AND c.contype='p'
+          AND c.convalidated AND pg_get_constraintdef(c.oid)='PRIMARY KEY (organization_id, target_year)'
+    ) THEN
+        RAISE EXCEPTION 'Missing annual invoice target table or organization/year key';
+    END IF;
     -- The currently supported series allocates the number and writes its invoice
     -- in the same transaction. An ahead counter skips a number, a stale one
     -- reuses one, and neither is safe to repair automatically during restore.
@@ -175,4 +184,12 @@ BEGIN
     END LOOP;
 END;
 $guard$;
+\endif
+
+SELECT to_regclass('annual_invoice_targets') IS NOT NULL AS annual_target_schema \gset
+\if :annual_target_schema
+SELECT 'annual_invoice_targets=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n'
+        ORDER BY organization_id,target_year), ''), 'UTF8')), 'hex')
+    FROM annual_invoice_targets row_data;
 \endif
