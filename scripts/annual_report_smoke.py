@@ -1,4 +1,5 @@
 """Authenticated report and CSV checks for the disposable database."""
+from concurrent.futures import ThreadPoolExecutor
 import csv
 import io
 import xml.etree.ElementTree as ET
@@ -129,4 +130,39 @@ def verify_annual_report(req, http, base, api, other_org, buyer):
             assert tab.freeze_panes == "A2" and tab["C14"].number_format == "#,##0.00"
             assert tab["D14"].value == 40.15 and tab["B14"].data_type == "n"
             book.close()
+    target = root + "/targets/2025"
+    untouched = root + "/targets/2024"
+    assert req(target) == {"year": 2025, "revision": 0, "amount": None}
+    req(other + "/targets/2025", 403)
+    req(other + "/targets/2025", 403, "PUT", {"expectedRevision": 0, "amount": "5.00"}, csrf=True)
+    req(target, 403, "PUT", {"expectedRevision": 0, "amount": "5.00"})
+    for bad_amount in ("1e2", "1.001", "-0.01", "1,20", "1000000000000", 1, None):
+        req(target, 400, "PUT", {"expectedRevision": 0, "amount": bad_amount}, csrf=True)
+    req(target, 400, "PUT", {"expectedRevision": 0}, csrf=True)
+    req(target, 400, "PUT", {"expectedRevision": "0", "amount": "5.00"}, csrf=True)
+    req(root + "/targets/1899", 400)
+    try:
+        urllib.request.urlopen(base + target, timeout=10)
+        raise AssertionError("Anonymous target read unexpectedly succeeded")
+    except urllib.error.HTTPError as error:
+        assert error.code == 401, error.code
+
+    def write_target(version, value):
+        return req(target, (200, 409), "PUT", {"expectedRevision": version, "amount": value}, csrf=True)
+
+    for version in (0, 1):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(lambda value: write_target(version, value), ("123.45", "8.90")))
+        winners = [value for value in outcomes if value is not None]
+        assert len(winners) == 1 and winners[0]["revision"] == version + 1, outcomes
+        assert req(target) == winners[0] and winners[0]["amount"] in ("123.45", "8.90")
+    assert write_target(1, None) is None
+    assert write_target(2, None) == {"year": 2025, "revision": 3, "amount": None}
+    assert write_target(0, "40.00") is None
+    assert write_target(3, "0") == {"year": 2025, "revision": 4, "amount": "0.00"}
+    assert req(untouched) == {"year": 2024, "revision": 0, "amount": None}
+    with http.open(base + target, timeout=10) as result:
+        assert "no-store" in result.headers["Cache-Control"]
+    assert req(root + "?year=2025") == actual
     print("Annual report passed: separate dates, exact totals, exclusions, authentication, localized CSV and numeric formula-free XLSX")
+    print("Annual invoice target passed: separate years, exact cents, atomic revisions, explicit clear, CSRF, access and unchanged report")

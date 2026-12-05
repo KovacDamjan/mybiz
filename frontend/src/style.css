@@ -416,3 +416,10 @@ button.icon-button:disabled{opacity:.42}
 #tax-compare-result table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.74rem;overflow-wrap:anywhere}
 #tax-compare-result :is(th,td){padding:5px 3px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 #tax-compare-result th:first-child{width:42%}
+
+#annual-invoice-target{margin-top:12px;min-width:0}
+#annual-invoice-target .finance-fields label{display:grid;gap:4px;color:var(--muted);font-size:.77rem;font-weight:700}
+.annual-target-summary{display:flex;flex-wrap:wrap;gap:10px 24px;margin:12px 0}
+.annual-target-summary>div{min-width:0}
+.annual-target-summary dt{font-size:.77rem;color:var(--muted)}
+.annual-target-summary dd{margin:2px 0 0;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

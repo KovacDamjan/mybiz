@@ -2,6 +2,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Icon} from './icons';
 import {openAnnualPrint} from './annual-report-print';
 import {type Locale} from './i18n';
+import {AnnualInvoiceTarget,confirmTargetDiscard,type TargetGuard} from './annual-invoice-target';
 
 type Amounts={invoiced:string;received:string;recordedExpenses:string};
 export type Annual={year:number;currency:'EUR';totals:Amounts;months:{month:number;amounts:Amounts}[]};
@@ -36,10 +37,11 @@ export function formatMoney(value:string,locale:Locale){
  return locale==='sl'?normalized+','+fraction+' €':'€'+normalized+'.'+fraction;
 }
 
-export function Reports({org,locale,active}:{org:string;locale:Locale;active:boolean}){
+export function Reports({org,locale,active,canWrite}:{org:string;locale:Locale;active:boolean;canWrite:boolean}){
  const t=annualReportCopy[locale],root='/api/v1/organizations/'+org+'/reports/annual';
  const [year,setYear]=useState(currYear),[invalidYear,setInvalidYear]=useState(false);
  const yearField=useRef<HTMLInputElement>(null);
+ const [targetGuard,setTargetGuard]=useState<TargetGuard>({dirty:false,busy:false});
  const [report,setReport]=useState<{scope:string;value:Annual}|null>(null),[error,setError]=useState(false),[loading,setLoading]=useState(false);
  const [revision,retry]=useState(0),[printError,setPrintError]=useState(false);
  useEffect(()=>{
@@ -54,7 +56,12 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
   return()=>abort.abort();
  },[root,active,year,revision]);
  function show(value:number){
-  if(!Number.isInteger(value)||value<1900||value>9998)return;
+  if(!Number.isInteger(value)||value<1900||value>9998||targetGuard.busy)return;
+  if(value!==year&&targetGuard.dirty&&!confirmTargetDiscard(locale)){
+   if(yearField.current)yearField.current.value=String(year);
+   setInvalidYear(false);return;
+  }
+  if(value!==year)setTargetGuard({dirty:false,busy:false});
   if(yearField.current)yearField.current.value=String(value);
   setInvalidYear(false);setYear(value);if(value===year)retry(x=>x+1);
  }
@@ -82,12 +89,12 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
   <header className="sales-hero"><div><span className="eyebrow">{t.eyebrow}</span><h1 id="annual-heading">{t.title}</h1><p>{t.intro}</p></div></header>
   <div className="report-controls">
    <form onSubmit={choose}><label htmlFor="report-year">{t.year}</label>
-    <div><button className="secondary-button icon-button" type="button" aria-label={t.prev} title={t.prev} disabled={year<=1900} onClick={()=>show(year-1)}>‹</button>
+    <div><button className="secondary-button icon-button" type="button" aria-label={t.prev} title={t.prev} disabled={targetGuard.busy||year<=1900} onClick={()=>show(year-1)}>‹</button>
      <input id="report-year" name="year" type="text" inputMode="numeric" autoComplete="off" ref={yearField}
       defaultValue={String(year)} onInput={()=>setInvalidYear(false)} aria-invalid={invalidYear}
       aria-describedby={invalidYear?'report-year-error':undefined}/>
-     <button className="secondary-button icon-button" type="button" aria-label={t.next} title={t.next} disabled={year>=9998} onClick={()=>show(year+1)}>›</button>
-     <button className="primary-button" type="submit">{t.show}</button></div>
+     <button className="secondary-button icon-button" type="button" aria-label={t.next} title={t.next} disabled={targetGuard.busy||year>=9998} onClick={()=>show(year+1)}>›</button>
+     <button className="primary-button" type="submit" disabled={targetGuard.busy}>{t.show}</button></div>
     {invalidYear&&<p id="report-year-error" className="feedback error" role="alert">{t.yearError}</p>}
    </form>
    {visible&&<div className="catalog-actions">
@@ -118,5 +125,7 @@ export function Reports({org,locale,active}:{org:string;locale:Locale;active:boo
     </table>
    </div>
   </>}
+  <AnnualInvoiceTarget key={org+':'+year} endpoint={root+'/targets/'+year} year={year} active={active} canWrite={canWrite}
+   locale={locale} invoiced={visible?.totals.invoiced??null} formatMoney={value=>formatMoney(value,locale)} onGuard={setTargetGuard}/>
  </section>;
 }

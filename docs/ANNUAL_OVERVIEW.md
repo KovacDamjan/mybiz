@@ -44,3 +44,13 @@ three amounts and definitions as the annual report. It does not substitute
 zeros for an unavailable report, and offers a retry without hiding the
 other workspaces. Receivables and tax liabilities are not implied by these
 amounts and stay in their respective workspaces.
+
+## Internal annual invoicing target
+
+The owner can save or clear one optional EUR target for each business year.
+The plan compares the saved target with booked invoice totals only; it is
+not a forecast of incoming payments, taxable revenue, or DDD-DDD. The
+CSV, XLSX and printable annual report still show only actual amounts.
+The plan is stored separately by organization and year with a revision
+guard, so two open tabs cannot silently replace the same target. Empty and
+a deliberate zero differ. Amounts are exact to cents and never auto-rounded.

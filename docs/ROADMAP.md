@@ -109,7 +109,7 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 - The [internal annual overview](ANNUAL_OVERVIEW.md) can download a bilingual,
   formula-free Excel workbook in addition to CSV. Ordinary values are
   numeric, and exact decimal text preserves cents above Excel's precision
-  limit. The export is not a DDD-DDD return.
+  limit. The export is not a DDD-DDD return. A separate internal invoicing target can be saved and compared against booked invoices by year without changing the report or tax inputs.
 
 - The [Portainer rollback rehearsal](BACKUP_RESTORE.md#portainer-rollback-check-disposable-docker-only)
   injects a candidate startup failure after a synthetic database change,

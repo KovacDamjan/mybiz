@@ -106,7 +106,7 @@ function App(){
      <div hidden={route!=='assets'}><Assets key={'assets-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='assets'}/></div>
      <div hidden={route!=='tax-review'}><TaxReview navigation={taxReviewRef} key={'tax-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='tax-review'}/></div>
      <div hidden={route!=='tax-calendar'}><TaxCalendar onOpenTaxReview={openTaxReviewYear} key={'calendar-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='tax-calendar'}/></div>
-     <div hidden={route!=='reports'}><Reports key={'reports-'+org.id} org={org.id} locale={locale} active={route==='reports'}/></div>
+     <div hidden={route!=='reports'}><Reports key={'reports-'+org.id} org={org.id} locale={locale} active={route==='reports'} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='expenses'}><Expenses key={'expenses-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='expenses'}/></div>
      <div hidden={route!=='contracts'}><Invoices key={'contracts-'+org.id} active={route==='contracts'} org={org.id} locale={locale} canWrite={org.role==='OWNER'} recurring/></div>
      <div hidden={route!=='credits'}><Credits key={'credits-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
