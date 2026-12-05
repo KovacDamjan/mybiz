@@ -19,7 +19,27 @@ ponovni prenos slik in posodobi obstoječi stack; samodejna posodobitev na
 NAS-u ni vklopljena. Pred posodobitvijo backenda z migracijo izdelaj
 varnostno kopijo in preveri postopek obnove.
 
-## Kaj vsebuje potrjeni paket
+## Zahteve za končno predajo prek zasebnega GHCR
+
+Končna predaja še ni pripravljena. Ob izdaji mora imeti paket stabilen
+zaseben naslov, ne le povezave do začasnega artefakta GitHub Actions.
+Pred predajo preveri, da je paket s pravicami lastnika mogoče prenesti in da
+kontrolne vsote datotek ustrezajo. `BUILD.info` oziroma manifest izdaje mora
+navesti preverjeni commit, CI in točne `linux/amd64` digeste vseh treh slik.
+Preveri, da oznaki `:latest` v zasebnem GHCR kažeta na preverjena digesta
+backenda in frontenda; digest PostgreSQL je zapisan neposredno v Compose.
+Za vrnitev ohrani manifest prejšnje izdaje in njen Compose s pripetimi
+digesti, da rollback ni odvisen od trenutne oznake `:latest`.
+
+Predana namestitev mora uporabljati lokalne notranje povezave,
+**`172.26.0.0/16`**, cilj DSM **HTTP `172.26.0.2:8080`** in obstoječi zunanji
+volumen **`mybiz_data`**. Priloži en vodnik za varnostno kopijo, obnovo in
+vrnitev na prejšnjo različico. Namestitev in naslednja posodobitev morata biti
+preverjeni z istim Compose in istimi slikami prek zasebnega GHCR, brez
+ročnega nalaganja slik ali dopolnjevanja pravil požarnega zidu na NAS-u.
+CI z uspešnimi testi, a brez shranjenega paketa, sam po sebi ne potrjuje predaje.
+
+## Kaj vsebuje laboratorijski paket s slikami v arhivu
 
 - `BUILD.info` navaja točen Git commit in arhitekturo. Synology DS425+
   uporablja 64-bitni Intel in ciljni paket je `linux/amd64`.
@@ -34,7 +54,11 @@ varnostno kopijo in preveri postopek obnove.
 - Vodnik za [kopiranje in obnovo](BACKUP_RESTORE.md) je v paketu in je vključen v preverjanje kontrolne vsote.
 - V paketu ni gesel, ključev, poslovnih podatkov ali varnostne kopije.
 
-## Namestitev na NAS po predaji točnega paketa
+## Starejši postopek za laboratorijski paket
+
+Spodnji primer z ročnim nalaganjem slik in omrežjem `172.30.252.0/28` opisuje
+starejši paket za ločene mostove. Ni navodilo za dogovorjeno predajo prek
+zasebnega GHCR in se ne uporablja za obstoječi MyBiz stack.
 
 1. Prenesi točni paket iz zasebne predaje; ne uporabi kar zadnje razvojne
    veje ali CI artefakta. V razširjeni mapi preveri `sha256sum -c SHA256SUMS`
@@ -101,8 +125,10 @@ migracija združljiva s prejšnjimi slikami.
 
 ## Pilot na Synologyju brez ročnih pravil po deployu
 
-Uporabi [Compose za lokalne notranje povezave](../deploy/portainer.loopback.compose.yml)
-iz [preverjenega zasebnega paketa](https://github.com/KovacDamjan/mybiz/actions/runs/47339570632#artifacts).
+[Pilotni Compose za lokalne notranje povezave](../deploy/portainer.loopback.compose.yml)
+je trajen referenčni primer topologije, ne namestitveni paket za končno izdajo.
+[Začasni pilotni ZIP](https://github.com/KovacDamjan/mybiz/actions/runs/47339570632/artifacts/15843711276)
+poteče 11. 12. 2026 ob 13:02 UTC; ni pogoj za poznejšo predajo.
 V istem stacku ostanejo en lastnik, ista slika PostgreSQL in zunanji volumen
 `mybiz_data`. Frontend in backend imata oznako `latest` v zasebnem GHCR.
 Notranji povezavi uporabljata lokalna naslova `127.0.0.1:8081` in
