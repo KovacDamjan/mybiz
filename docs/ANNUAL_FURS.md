@@ -209,6 +209,26 @@ assembled envelope against the pinned XSD and repeats validation after the
 temporary synthetic download. No app route, eDavki connection or filing
 authorization is attached to this component.
 
+### First year with a later start
+
+Keep two separate release cases for a continuing sole proprietor: a confirmed
+1 January start (full calendar year), and a synthetic 11 January start (short
+initial period through 31 December). [Article 296 of ZDavP-2](https://pisrs.si/pregledNpb?idPredpisa=ZAKO4703)
+distinguishes starting mid-year from a full year. A suggested registration
+date is not evidence; obtain the actual first reporting period and reconcile it
+against the dates shown for the taxpayer in eDavki before a supported manual XML export.
+Never substitute 1 January or annualize amounts to force the full-year path.
+
+Acceptance for the synthetic later start: preserve the exact start and end on
+save/reopen and revision history, flag invoice evidence before the start, bind
+assessed advances to the same period, and refuse a full-year XML substitute.
+Test the full-year and short-year paths independently under the applicable year's
+verified rules and schema. An initial DD-IPDO estimate is planning data, not an
+assessed advance or a cash payment; none of those three numbers may substitute
+for another. Today the shorter period remains draft-only, and neither case
+can download a production return. This checklist does not establish a
+registration date, a reporting period or a tax rate for any owner.
+
 ### Manual XML download status
 
 The bilingual annual workflow shows the selected tax year, whether export rules
