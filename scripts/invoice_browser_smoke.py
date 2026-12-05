@@ -966,6 +966,28 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#calendar-heading').innerText==='Koledar obveznosti';"))
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser tax calendar passed: confirm profile, review adjusted due date, mark locally, filter upcoming and overdue obligations, choose annual due year, bilingual mobile layout")
+            # The annual deadline is in 2027, but it opens the 2026 tax review.
+            assert js("return document.querySelector('[data-key=FILING-2026] [data-open-tax-review]').textContent==='Odpri letni pregled za 2026';")
+            click("nav a[href='#tax-review']")
+            eventually(lambda: js("return document.querySelector('#tax-year')?.value==='2024' && !document.querySelector('#tax-review').closest('[hidden]');"))
+            replace_text("#tax-revenueSource","Unsaved source must survive cancellation")
+            click("nav a[href='#tax-calendar']")
+            eventually(lambda: js("return !!document.querySelector('[data-key=FILING-2026] [data-open-tax-review]')?.getClientRects().length;"))
+            js("window.mybizTestConfirm=window.confirm;window.confirm=()=>false;")
+            click("[data-key=FILING-2026] [data-open-tax-review]")
+            assert js("return location.hash==='#tax-calendar' && document.querySelector('#tax-revenueSource').value==='Unsaved source must survive cancellation';")
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('[data-key=FILING-2026] [data-open-tax-review]').textContent==='Open annual review for 2026';"))
+            js("window.confirm=()=>true;")
+            click("[data-key=FILING-2026] [data-open-tax-review]")
+            eventually(lambda: js("""return location.hash==='#tax-review'
+                && document.querySelector('#tax-year')?.value==='2026'
+                && document.querySelector('#tax-period-start')?.value==='2026-01-01'
+                && document.activeElement?.id==='tax-heading';"""))
+            js("window.confirm=window.mybizTestConfirm;delete window.mybizTestConfirm;")
+            click("#locale option[value='sl']")
+            eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Letni obračun FURS';"))
+            print("Browser DDD calendar link passed: exact tax year, protected unsaved edits, bilingual label and focus")
             def partner_records(who):
                 click("nav a[href='#partners']")
                 eventually(lambda: js("return document.querySelector('#partners-workspace')?.closest('[hidden]')===null;"))

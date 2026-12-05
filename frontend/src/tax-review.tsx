@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type FormEvent} from 'react';
+import {useEffect,useImperativeHandle,useRef,useState,type FormEvent,type Ref} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
 import {FilingArchive} from './filing-archive';
@@ -270,11 +270,15 @@ function indicators(year:number,v:Inputs):CopyKey[]{
  return result;
 }
 
-export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale;canWrite:boolean;active:boolean}){
+export type TaxReviewNavigation={openYear:(year:number)=>boolean};
+export function TaxReview({org,locale,canWrite,active,navigation}:{
+ org:string;locale:Locale;canWrite:boolean;active:boolean;navigation:Ref<TaxReviewNavigation>
+}){
  const t=copies[locale],root='/api/v1/organizations/'+org+'/tax/annual-review/';
  const pt=printCopies[locale];
  const [year,setYear]=useState(yearNow),[invalidYear,setInvalidYear]=useState(false);
- const yearField=useRef<HTMLInputElement>(null);
+ const yearField=useRef<HTMLInputElement>(null),heading=useRef<HTMLHeadingElement>(null);
+ const focusOnAccess=useRef(false);
  const [revision,setRevision]=useState<number|null>(null),[loaded,setLoaded]=useState<Review|null>(null),[draft,setDraft]=useState<Inputs|null>(null);
  const [dirty,setDirty]=useState(false),[ack,setAck]=useState(false),[busy,setBusy]=useState(false),[loading,setLoading]=useState(false);
  const [reload,setReload]=useState(0),[pastPages,setPastPages]=useState<number[]>([]);
@@ -309,6 +313,12 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
   return()=>abort.abort();
  },[root,active,year,before,reload,loaded?.revision]);
 
+ useEffect(()=>{
+  if(active&&focusOnAccess.current){
+   focusOnAccess.current=false;
+   heading.current?.focus();
+  }
+ },[active]);
  function leave(){return !dirty||window.confirm(t.discard)}
  function openRevision(value:number|null){
   if(busy||!leave())return;
@@ -320,14 +330,28 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
   const raw=new FormData(e.currentTarget).get('year');
   const n=typeof raw==='string'&&/^[0-9]{4}$/.test(raw)?Number(raw):0;
   if(n<1900||n>9998){setInvalidYear(true);yearField.current?.focus();return}
+  selectYear(n);
+ }
+ function selectYear(n:number){
   setInvalidYear(false);
   if((dirty||(archiveDirty&&n!==year))&&!window.confirm(t.discard)){
    if(yearField.current)yearField.current.value=String(year);
-   return;
+   return false;
   }
+  if(yearField.current)yearField.current.value=String(n);
   setPrintError(false);
   setDirty(false);setAck(false);setNotice(null);setRevision(null);setPastPages([]);setYear(n);setReload(x=>x+1);
+  return true;
  }
+ useImperativeHandle(navigation,()=>({openYear(n){
+  if(busy||!Number.isInteger(n)||n<1900||n>9998)return false;
+  // Opening the same tax year from Calendar must not discard the current work.
+  if(n!==year&&!selectYear(n))return false;
+  if(n===year&&yearField.current)yearField.current.value=String(year);
+  setInvalidYear(false);
+  focusOnAccess.current=true;
+  return true;
+ }}));
  function patch(values:Partial<Inputs>){if(draft){setDraft({...draft,...values});setDirty(true);setAck(false)}}
  async function save(e:FormEvent){
   e.preventDefault();if(!draft||loaded?.year!==year||loading||busy||revision!==null||!canWrite)return;
@@ -397,7 +421,7 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
  const reference=(key:'revenueSource'|'adjustmentSource'|'reconciliationSource',label:string)=><label className="expense-wide">{label}
   <textarea id={'tax-'+key} maxLength={400} rows={2} value={draft?.[key]??''} onChange={e=>patch({[key]:e.target.value})}/></label>;
  return <section id="tax-review" className="sales-workspace" aria-labelledby="tax-heading">
-  <header className="sales-hero"><div><span className="eyebrow">{t.eyebrow}</span><h1 id="tax-heading">{t.title}</h1><p>{t.intro}</p></div></header>
+  <header className="sales-hero"><div><span className="eyebrow">{t.eyebrow}</span><h1 id="tax-heading" ref={heading} tabIndex={-1}>{t.title}</h1><p>{t.intro}</p></div></header>
   <div className="report-controls"><form onSubmit={chooseYear}>
    <label htmlFor="tax-year">{t.year}</label><div><input id="tax-year" name="year" type="text"
     inputMode="numeric" autoComplete="off" disabled={busy} ref={yearField} defaultValue={String(year)}

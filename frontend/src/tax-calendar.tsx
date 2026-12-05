@@ -27,7 +27,7 @@ const word={
  POPSV:'Preveri predizpolnjeni POPSV',OPSV:'Oddaj OPSV, če je potreben',CONTRIBUTIONS:'Plačilo pavšalnih prispevkov',
  ADVANCE_MONTH:'Mesečni obrok akontacije',ADVANCE_QUARTER:'Trimesečni obrok akontacije',
  startupHelp:'Priglasitev normiranosti in predvideni obračun, če ju še nisi uredil ob vpisu.',opsvHelp:'Samo če POPSV ni na voljo ali je napačen oziroma nepopoln.',
- markHint:'Oznaka je le v MyBizu. Ne potrdi oddaje ali plačila pri FURS-u.'},
+ openTaxReview:'Odpri letni pregled za',markHint:'Oznaka je le v MyBizu. Ne potrdi oddaje ali plačila pri FURS-u.'},
  en:{title:'Obligations calendar',eyebrow:'FURS AND CONTRIBUTIONS',intro:'Ordinary deadlines for a part-time sole proprietor, based on the confirmed registration date.',
  settings:'Calendar profile',edit:'Edit profile',date:'Effective PRS registration date',cadence:'Advance schedule from eDavki for',
  UNKNOWN:'Not confirmed',NONE:'No instalments',MONTHLY:'Monthly',QUARTERLY:'Quarterly',confirm:'I confirm the effective registration date and part-time status.',
@@ -43,7 +43,7 @@ const word={
  POPSV:'Check pre-filled POPSV',OPSV:'File OPSV if needed',CONTRIBUTIONS:'Pay flat-rate contributions',
  ADVANCE_MONTH:'Monthly tax advance instalment',ADVANCE_QUARTER:'Quarterly tax advance instalment',
  startupHelp:'Flat-rate regime declaration and estimated calculation if not already done at registration.',opsvHelp:'Only if POPSV is unavailable, incorrect or incomplete.',
- markHint:'This mark is local to MyBiz. It does not confirm filing or payment with FURS.'}
+ openTaxReview:'Open annual review for',markHint:'This mark is local to MyBiz. It does not confirm filing or payment with FURS.'}
 };
 const defaultYear=()=>Math.min(2028,Math.max(2026,Number(new Intl.DateTimeFormat('en',{timeZone:'Europe/Ljubljana',year:'numeric'}).format(new Date()))));
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date());
@@ -59,7 +59,9 @@ function includesDeadline(row:Event,view:View,today:string,horizon:string){
  return view==='OVERDUE'?row.task.dueDate<today:row.task.dueDate>=today&&row.task.dueDate<=horizon;
 }
 
-export function TaxCalendar({org,locale,canWrite,active}:{org:string;locale:Locale;canWrite:boolean;active:boolean}){
+export function TaxCalendar({org,locale,canWrite,active,onOpenTaxReview}:{
+ org:string;locale:Locale;canWrite:boolean;active:boolean;onOpenTaxReview:(year:number)=>void
+}){
  const t=word[locale],root='/api/v1/organizations/'+org+'/tax/calendar';
  const [year,setYear]=useState(defaultYear),[month,setMonth]=useState(''),[view,setView]=useState<View>('ALL');
  const [data,setData]=useState<Calendar|null>(null),[reload,refresh]=useState(0),[work,setWork]=useState(false);
@@ -157,6 +159,10 @@ export function TaxCalendar({org,locale,canWrite,active}:{org:string;locale:Loca
        {row.task.nominalDate!==row.task.dueDate&&<small>{t.moved}: {date(row.task.nominalDate,locale)}</small>}</div>
       <div><h3>{t[row.task.kind]}</h3><p className="calendar-event-meta">{row.task.period} · {t[row.task.category]} · <a href={row.task.source} target="_blank" rel="noreferrer">{t.source}</a></p>
        {row.task.kind==='STARTUP'&&<small>{t.startupHelp}</small>}{row.task.kind==='OPSV'&&<small>{t.opsvHelp}</small>}
+       {row.task.kind==='FILING'&&/^\d{4}$/.test(row.task.period)&&<div>
+        <button className="secondary-button" type="button" data-open-tax-review
+         onClick={()=>onOpenTaxReview(Number(row.task.period))}>{t.openTaxReview} {row.task.period}</button>
+       </div>}
        {row.overdue&&<p className="finance-overdue">{t.overdue}</p>}{row.localStatus!=='OPEN'&&<p className="pill" data-local-mark>{t[row.localStatus]}</p>}</div>
       {canWrite&&row.task.category!=='INFORMATION'&&<div className="calendar-actions">
        {row.localStatus==='OPEN'?<><button className="secondary-button" type="button" disabled={work} onClick={()=>void mark(row,'DONE')}>{t.done}</button>

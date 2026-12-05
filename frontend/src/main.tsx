@@ -13,7 +13,7 @@ import {Assets} from './assets';
 import {Reports} from './reports';
 import {BusinessSnapshot} from './business-snapshot';
 import {ReceivableSnapshot} from './receivable-snapshot';
-import {TaxReview} from './tax-review';
+import {TaxReview,type TaxReviewNavigation} from './tax-review';
 import {TaxCalendar} from './tax-calendar';
 import {AccountSecurity} from './account-security';
 import {DocumentBranding} from './document-branding';
@@ -43,6 +43,7 @@ function App(){
  const [username,setUsername]=useState(''),[password,setPassword]=useState('');
  const [secondNeeded,setSecondNeeded]=useState(false),[secondFactor,setSecondFactor]=useState(''),[limited,setLimited]=useState(false);
  const secondRef=useRef<HTMLInputElement>(null);
+ const taxReviewRef=useRef<TaxReviewNavigation>(null);
  const t=messages[locale],n=nav[locale];
  const org=user?.organizations.find(o=>o.id===selectedOrg)??user?.organizations[0];
  useEffect(()=>{document.documentElement.lang=locale;saveLocale(locale)},[locale]);
@@ -67,6 +68,9 @@ function App(){
  }
  function reauthenticate(){setUser(null);setPassword('');setSecondNeeded(false);setError(false);setLimited(false)}
  async function signOut(){setBusy(true);setError(false);try{await logout();setUser(null)}catch{setError(true)}finally{setBusy(false)}}
+ function openTaxReviewYear(year:number){
+  if(taxReviewRef.current?.openYear(year))location.hash='#tax-review';
+ }
  const language=<select id="locale" aria-label={t.language} value={locale} onChange={e=>setLocale(e.target.value==='en'?'en':'sl')}><option value="sl">Slovenščina</option><option value="en">English</option></select>;
  return <div className={user?'layout':'auth-shell'}>
   <a className="skip-link" href="#main-content">{n.skip}</a>
@@ -100,8 +104,8 @@ function App(){
      <div hidden={route!=='quotes'}><Invoices key={'quotes-'+org.id} active={route==='quotes'} org={org.id} locale={locale} canWrite={org.role==='OWNER'} quote/></div>
      <div hidden={route!=='finance'}><Finance key={'finance-'+org.id} active={route==='finance'} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='assets'}><Assets key={'assets-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='assets'}/></div>
-     <div hidden={route!=='tax-review'}><TaxReview key={'tax-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='tax-review'}/></div>
-     <div hidden={route!=='tax-calendar'}><TaxCalendar key={'calendar-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='tax-calendar'}/></div>
+     <div hidden={route!=='tax-review'}><TaxReview navigation={taxReviewRef} key={'tax-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='tax-review'}/></div>
+     <div hidden={route!=='tax-calendar'}><TaxCalendar onOpenTaxReview={openTaxReviewYear} key={'calendar-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='tax-calendar'}/></div>
      <div hidden={route!=='reports'}><Reports key={'reports-'+org.id} org={org.id} locale={locale} active={route==='reports'}/></div>
      <div hidden={route!=='expenses'}><Expenses key={'expenses-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='expenses'}/></div>
      <div hidden={route!=='contracts'}><Invoices key={'contracts-'+org.id} active={route==='contracts'} org={org.id} locale={locale} canWrite={org.role==='OWNER'} recurring/></div>
