@@ -931,6 +931,31 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-calendar [data-key=ADVANCE_MONTH-2026-11] .calendar-date')?.textContent.includes('21 Dec 2026');"))
             click("#tax-calendar [data-key=ADVANCE_MONTH-2026-11] button")
             eventually(lambda: js("return document.querySelector('#tax-calendar [data-key=ADVANCE_MONTH-2026-11] [data-local-mark]')?.textContent==='Marked complete';"))
+            # Compare urgency filters to the full calendar's open regular rows.
+            # Use Ljubljana date, as the API does, without fixing the CI run to a particular day.
+            click('#calendar-month option[value=""]')
+            eventually(lambda: js("return document.querySelectorAll('#tax-calendar .calendar-events li').length>6;"))
+            calendar_ranges=js("""const today=new Intl.DateTimeFormat('sv-SE',{
+                    timeZone:'Europe/Ljubljana'}).format(new Date());
+                const max=new Date(Date.parse(today+'T00:00:00Z')+30*86400000).toISOString().slice(0,10);
+                const open=[...document.querySelectorAll('#tax-calendar .calendar-events li')]
+                    .filter(x=>!x.querySelector('[data-local-mark]')&&
+                        x.querySelector('.calendar-event-meta').textContent.includes('Regular deadline'));
+                const due=x=>x.querySelector('time').dateTime;
+                return {
+                    SOON:open.filter(x=>due(x)>=today&&due(x)<=max).map(x=>x.dataset.key),
+                    OVERDUE:open.filter(x=>due(x)<today).map(x=>x.dataset.key)
+                };""")
+            for mode in ("SOON","OVERDUE"):
+                click('#calendar-view option[value="'+mode+'"]')
+                eventually(lambda: js("return document.querySelector('#calendar-view').value;")==mode)
+                assert js("return [...document.querySelectorAll('#tax-calendar .calendar-events li')].map(x=>x.dataset.key);")==calendar_ranges[mode], mode
+                assert "ADVANCE_MONTH-2026-11" not in calendar_ranges[mode]
+            click("#locale option[value='sl']")
+            eventually(lambda: js("return document.querySelector('#calendar-view option[value=OVERDUE]')?.textContent==='Zamujeni roki';"))
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('#calendar-view option[value=SOON]')?.textContent==='Due in the next 30 days';"))
+            click('#calendar-view option[value="ALL"]')
             eventually(lambda: js("return document.querySelector('#calendar-year')?.disabled===false;"))
             click('#calendar-year option[value="2027"]')
             eventually(lambda: js("return document.querySelector('#calendar-year')?.value==='2027';"))
@@ -940,7 +965,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('#calendar-heading').innerText==='Koledar obveznosti';"))
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
-            print("Browser tax calendar passed: confirm profile, review adjusted due date, mark locally, choose annual due year, bilingual mobile layout")
+            print("Browser tax calendar passed: confirm profile, review adjusted due date, mark locally, filter upcoming and overdue obligations, choose annual due year, bilingual mobile layout")
             def partner_records(who):
                 click("nav a[href='#partners']")
                 eventually(lambda: js("return document.querySelector('#partners-workspace')?.closest('[hidden]')===null;"))

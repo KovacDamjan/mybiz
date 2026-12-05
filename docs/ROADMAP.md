@@ -35,7 +35,7 @@ Each phase requires tests and documented acceptance. Initial business date is a 
 
 - The FURS archive stores already-filed returns and original XML digital receipts with year, filing reference, optional review revision, correction links and retained invalidation history. The app does not open XML, verify signatures or contact eDavki.
 
-- An obligations calendar now covers regular startup, annual, contribution and confirmed advance instalment dates. It starts with the actual PRS date, distinguishes informational and conditional items, and records completion only locally.
+- An obligations calendar now covers regular startup, annual, contribution and confirmed advance instalment dates. It starts with the actual PRS date, distinguishes informational and conditional items, and records completion only locally. The bilingual worklist can narrow to upcoming or overdue open regular obligations without enabling notification delivery.
 
 - Annual FURS review can now reconcile selected immutable booked invoices and sourced external changes against the explicitly confirmed accounting revenue. It retains the evidence revision and rejects a repeated invoice in a second reviewed year. No statutory computation or filing is enabled.
 

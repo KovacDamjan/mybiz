@@ -6,6 +6,7 @@ import {type Locale} from './i18n';
 type Cadence='UNKNOWN'|'NONE'|'MONTHLY'|'QUARTERLY';
 type Kind='STARTUP'|'FILING'|'POPSV'|'OPSV'|'CONTRIBUTIONS'|'ADVANCE_MONTH'|'ADVANCE_QUARTER';
 type Category='INFORMATION'|'CONDITIONAL'|'DUE';
+type View='ALL'|'OPEN'|'SOON'|'OVERDUE';
 type State='OPEN'|'DONE'|'NOT_APPLICABLE';
 type Profile={revision:number;prsStart:string|null;advanceCadence:Cadence};
 type Event={task:{key:string;kind:Kind;category:Category;period:string;nominalDate:string;dueDate:string;source:string};localStatus:State;overdue:boolean};
@@ -18,7 +19,7 @@ const word={
  save:'Shrani podatke',cancel:'Prekliči',saved:'Podatki so shranjeni.',noProfile:'Dokler ne vneseš dejanskega datuma vpisa, MyBiz ne prikaže osebnih rokov.',
  cadenceMissing:'Roki za akontacije še niso prikazani. Dodaj ritem obrokov iz eDavkov.',unconfirmed:'Koledar prikazuje običajne roke',
  warning:'Pred plačilom ali oddajo preveri stanje v eDavkih. Nekatere izjeme in poznejše spremembe niso zajete. MyBiz ničesar ne odda in ne plača.',
- year:'Leto roka',month:'Mesec roka',all:'Vsi meseci',openOnly:'Samo odprto',overdue:'Rok je potekel',noResults:'Za ta izbor ni obveznosti.',
+ year:'Leto roka',month:'Mesec roka',all:'Vsi meseci',view:'Prikaži',allStates:'Vse obveznosti',openOnly:'Samo odprte',soon:'Roki v naslednjih 30 dneh',pastDue:'Zamujeni roki',overdue:'Rok je potekel',noResults:'Za ta izbor ni obveznosti.',
  next:'Naslednji redni rok',source:'Uradni vir',moved:'Prvotni datum',loading:'Nalagam …',retry:'Poskusi znova',error:'Podatkov ni bilo mogoče naložiti ali shraniti.',
  invalid:'Preveri datum in potrditev profila. Vpiši dejanski, ne predvideni datum.',conflict:'Profil je bil spremenjen drugje. Osveži in preveri podatke.',
  OPEN:'Odprto',DONE:'Označeno kot urejeno',NOT_APPLICABLE:'Ni bilo potrebno',done:'Označi kot urejeno',skip:'Ni bilo potrebno',reopen:'Znova odpri',
@@ -33,7 +34,7 @@ const word={
  save:'Save profile',cancel:'Cancel',saved:'Profile saved.',noProfile:'MyBiz will not show personal deadlines until you enter the effective registration date.',
  cadenceMissing:'Advance deadlines are hidden. Add the assessed payment schedule from eDavki.',unconfirmed:'This calendar shows ordinary deadlines',
  warning:'Check eDavki before paying or filing. Some exceptions and later changes are not covered. MyBiz does not submit or pay anything.',
- year:'Due year',month:'Due month',all:'All months',openOnly:'Open only',overdue:'Past due',noResults:'No obligations match this selection.',
+ year:'Due year',month:'Due month',all:'All months',view:'Show',allStates:'All obligations',openOnly:'Open only',soon:'Due in the next 30 days',pastDue:'Overdue deadlines',overdue:'Past due',noResults:'No obligations match this selection.',
  next:'Next regular deadline',source:'Official source',moved:'Original date',loading:'Loading…',retry:'Retry',error:'Could not load or save the records.',
  invalid:'Check the date and profile confirmation. Enter the effective registration date, not a planned date.',
  conflict:'The profile was changed elsewhere. Reload and verify the information.',
@@ -50,9 +51,17 @@ function date(value:string,locale:Locale){
  return new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(value+'T00:00:00Z'));
 }
 
+function includesDeadline(row:Event,view:View,today:string,horizon:string){
+ if(view==='ALL')return true;
+ if(row.localStatus!=='OPEN'||row.task.category==='INFORMATION')return false;
+ if(view==='OPEN')return true;
+ if(row.task.category!=='DUE')return false;
+ return view==='OVERDUE'?row.task.dueDate<today:row.task.dueDate>=today&&row.task.dueDate<=horizon;
+}
+
 export function TaxCalendar({org,locale,canWrite,active}:{org:string;locale:Locale;canWrite:boolean;active:boolean}){
  const t=word[locale],root='/api/v1/organizations/'+org+'/tax/calendar';
- const [year,setYear]=useState(defaultYear),[month,setMonth]=useState(''),[openOnly,setOpenOnly]=useState(false);
+ const [year,setYear]=useState(defaultYear),[month,setMonth]=useState(''),[view,setView]=useState<View>('ALL');
  const [data,setData]=useState<Calendar|null>(null),[reload,refresh]=useState(0),[work,setWork]=useState(false);
  const [loading,setLoading]=useState(false),[error,setError]=useState(false);
  const [editing,setEditing]=useState(false),[start,setStart]=useState(''),[cadence,setCadence]=useState<Cadence>('UNKNOWN'),[confirmed,setConfirmed]=useState(false);
@@ -103,7 +112,8 @@ export function TaxCalendar({org,locale,canWrite,active}:{org:string;locale:Loca
  const months=new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{timeZone:'UTC',month:'long'});
  const formatMonth=(n:number)=>months.format(new Date(Date.UTC(2020,n-1,1)));
  const following=visible?.events.find(row=>row.task.category==='DUE'&&row.localStatus==='OPEN'&&row.task.dueDate>=visible.today);
- const shown=visible?.events.filter(x=>(!month||String(Number(x.task.dueDate.slice(5,7)))===month)&&(!openOnly||(x.localStatus==='OPEN'&&x.task.category!=='INFORMATION')))??[];
+ const horizon=visible?new Date(Date.parse(visible.today+'T00:00:00Z')+30*86_400_000).toISOString().slice(0,10):'';
+ const shown=visible?.events.filter(x=>(!month||String(Number(x.task.dueDate.slice(5,7)))===month)&&includesDeadline(x,view,visible.today,horizon))??[];
  const scopedYears=Array.from({length:(visible?.lastYear??2028)-(visible?.firstYear??2026)+1},(_,i)=>(visible?.firstYear??2026)+i);
  return <section id="tax-calendar" className="sales-workspace" aria-labelledby="calendar-heading">
   <header className="sales-hero"><div><span className="eyebrow">{t.eyebrow}</span><h1 id="calendar-heading">{t.title}</h1><p>{t.intro}</p></div></header>
@@ -136,11 +146,14 @@ export function TaxCalendar({org,locale,canWrite,active}:{org:string;locale:Loca
        {scopedYears.map(y=><option key={y} value={y}>{y}</option>)}</select></label>
       <label>{t.month}<select id="calendar-month" value={month} onChange={e=>setMonth(e.target.value)}>
        <option value="">{t.all}</option>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{formatMonth(i+1)}</option>)}</select></label>
-      <label className="tax-confirm"><input type="checkbox" checked={openOnly} onChange={e=>setOpenOnly(e.target.checked)}/>{t.openOnly}</label>
+      <label>{t.view}<select id="calendar-view" value={view} onChange={e=>setView(e.target.value as View)}>
+       <option value="ALL">{t.allStates}</option><option value="OPEN">{t.openOnly}</option>
+       <option value="SOON">{t.soon}</option><option value="OVERDUE">{t.pastDue}</option>
+      </select></label>
      </div>
      <p className="calendar-mark-hint">{t.markHint}</p>
      {!shown.length?<p>{t.noResults}</p>:<ul className="calendar-events">{shown.map(row=><li key={row.task.key} data-key={row.task.key}>
-      <div className="calendar-date"><strong>{date(row.task.dueDate,locale)}</strong>
+      <div className="calendar-date"><strong><time dateTime={row.task.dueDate}>{date(row.task.dueDate,locale)}</time></strong>
        {row.task.nominalDate!==row.task.dueDate&&<small>{t.moved}: {date(row.task.nominalDate,locale)}</small>}</div>
       <div><h3>{t[row.task.kind]}</h3><p className="calendar-event-meta">{row.task.period} · {t[row.task.category]} · <a href={row.task.source} target="_blank" rel="noreferrer">{t.source}</a></p>
        {row.task.kind==='STARTUP'&&<small>{t.startupHelp}</small>}{row.task.kind==='OPSV'&&<small>{t.opsvHelp}</small>}
