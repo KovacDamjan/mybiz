@@ -54,11 +54,12 @@ final class UpnQr {
         var buyer=frozen.path("buyer");
         var seller=frozen.path("seller");
         var payment=frozen.path("upn");
+        var version=frozen.path("schemaVersion");
         if(!"OFFICIAL".equals(value(frozen,"mode")) ||
-            !"1".equals(frozen.path("schemaVersion").asText("")) ||
+            !version.isIntegralNumber() || !"1".equals(version.asText()) ||
             !"EUR".equals(value(frozen,"currency")) ||
             !"BANK_TRANSFER".equals(value(frozen,"paymentMethod")) ||
-            !"SI".equals(value(buyer,"country")) || !payment.isObject())
+            !"SI".equals(value(buyer,"country")) || !payment.isObject() || payment.size()!=3)
             throw invalid("Unsupported or incomplete invoice snapshot");
 
         var iban=value(seller,"iban").replace(" ","").toUpperCase(Locale.ROOT);
@@ -73,7 +74,7 @@ final class UpnQr {
         var purpose=value(payment,"purpose");
         if(!"SCVE".equals(value(payment,"purposeCode")))throw invalid("Unsupported service payment purpose code");
 
-        var total=frozen.path("total").asText("");
+        var total=value(frozen,"total");
         if(!total.matches("[0-9]{1,9}\\.[0-9]{2}"))throw invalid("Invoice must have an exact EUR total");
         var cents=new BigDecimal(total).movePointRight(2).longValueExact();
         if(cents<=0)throw invalid("Payment amount must be positive");

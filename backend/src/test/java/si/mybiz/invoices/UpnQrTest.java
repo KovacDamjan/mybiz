@@ -146,6 +146,14 @@ class UpnQrTest {
         assertThrows(IllegalArgumentException.class,()->UpnQr.payload(noReference));
         var absentPurpose=snapshot(); block(absentPurpose,"upn").remove("purposeCode");
         assertThrows(IllegalArgumentException.class,()->UpnQr.payload(absentPurpose));
+        var extra=snapshot(); block(extra,"upn").put("iban","SI83000000000000097");
+        assertThrows(IllegalArgumentException.class,()->UpnQr.payload(extra));
+        var alias=snapshot(); block(alias,"upn").remove("reference"); block(alias,"upn").put("sklic","SI002026-42");
+        assertThrows(IllegalArgumentException.class,()->UpnQr.payload(alias));
+        assertThrows(IllegalArgumentException.class,()->UpnQr.payload(snapshot().put("schemaVersion","1")));
+        assertThrows(IllegalArgumentException.class,()->UpnQr.payload(snapshot().put("schemaVersion",1.0)));
+        assertThrows(IllegalArgumentException.class,()->UpnQr.payload(snapshot().put("schemaVersion",4294967297L)));
+        assertThrows(IllegalArgumentException.class,()->UpnQr.payload(snapshot().put("total",new java.math.BigDecimal("120.05"))));
         for(var bad:java.util.List.of("SI00","SI08-42","SI00 2026-42","SI002026--42","SI002026-00",
                 "SI001234567890123","SI00123456789012-123456789")) {
             var doc=snapshot(); block(doc,"upn").put("reference",bad);
@@ -165,6 +173,22 @@ class UpnQrTest {
         assertTrue(UpnQr.payload(low).contains("\n00000000001\n"));
         assertTrue(UpnQr.payload(low).contains("\nČrt Žagar s.p.\n"));
         assertTrue(UpnQr.payload(snapshot().put("total","999999999.99")).contains("\n99999999999\n"));
+    }
+
+    @Test void validatedPaymentKeepsTheOriginalFieldsAfterTheInputTreeChanges() throws Exception {
+        var input=snapshot();
+        var captured=UpnQr.payment(input);
+        input.put("total","999.95").put("dueDate","2026-12-24");
+        block(input,"seller").put("name","Edited synthetic recipient");
+        block(input,"upn").put("reference","SI002026-43").put("purpose","Edited synthetic purpose");
+        assertNotEquals(EXPECTED,UpnQr.payload(input));
+        assertEquals("Črt Žagar s.p.",captured.recipient());
+        assertEquals("SI83000000000000097",captured.iban());
+        assertEquals("SI002026-42",captured.reference());
+        assertEquals("120.05",captured.amount());
+        assertEquals("Plačilo storitve 2026-42",captured.purpose());
+        assertEquals(java.time.LocalDate.of(2026,12,13),captured.due());
+        assertEquals(EXPECTED,new Decoder().decode(matrix(UpnQr.encode(captured))).getText());
     }
 
     private static boolean[][] matrix(com.google.zxing.qrcode.encoder.QRCode qr) {
