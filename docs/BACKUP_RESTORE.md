@@ -79,3 +79,17 @@ A valid backup may still predate documents already delivered. Do not resume
 numbering from an older recovery point until you reconcile it against the most
 recent issued originals and their numbers outside that backup. A matching
 counter and ledger inside one older backup cannot identify newer documents.
+
+
+### In-place V27 backend upgrade rehearsal
+
+The private loopback CI upgrade starts the exact backend source from before
+V28 using its own image, writes synthetic records through the HTTPS app, then
+replaces that backend with the current image. Both launches use the same
+isolated PostgreSQL volume and current proxy, with no exposed application
+ports, no bootstrap credentials on restart and no NAS connection. The test
+checks the former absence of the annual target table, the applied V28
+migration, and the same authenticated draft, annual review history and exact
+protected receipt bytes after startup. It then verifies that the new target
+can be saved and reopened. This covers one representative application
+upgrade; it is not evidence that an actual Synology has been upgraded.

@@ -12,7 +12,7 @@ import urllib.request
 from uuid import uuid4
 
 mode, path = sys.argv[1:]
-assert mode in ("create", "reopen")
+assert mode in ("create", "reopen", "upgrade-create", "upgrade-reopen")
 origin = "https://localhost:18443"
 ctx = ssl.create_default_context(cafile=os.environ["SSL_CERT_FILE"])
 jar = http.cookiejar.CookieJar()
@@ -80,15 +80,19 @@ tax = api+"/tax/annual-review/2025"
 archive = api+"/tax/filing-archive/2025"
 plan = api+"/reports/annual/targets/2026"
 request(tax+"/xml",404)
-if mode == "create":
+if mode in ("create", "upgrade-create"):
     partner, draft = str(uuid4()), str(uuid4())
     request(api+"/partners/"+partner, 200, "PUT", {"name":"CI synthetic only", "kind":"CUSTOMER",
         "country":"SI","active":True,"paymentDays":10,"discount":"0"}, csrf=True)
     stored = request(api+"/invoice-drafts/"+draft, 200, "PUT", {"version":0,"partnerId":partner,
         "invoiceDate":"2026-01-02","dueDate":"2026-01-12","serviceDate":"2026-01-02","notes":"CI persistence only",
         "documentDiscount":"0","lines":[{"description":"CI service","unit":"h","quantity":"1","price":"1.55","discount":"0"}]}, csrf=True)
-    target = request(plan,200,"PUT",{"expectedRevision":0,"amount":"1200.01"},csrf=True)
-    assert target=={"year":2026,"revision":1,"amount":"1200.01"}
+    target = None
+    if mode == "upgrade-create":
+        request(plan,404)
+    else:
+        target = request(plan,200,"PUT",{"expectedRevision":0,"amount":"1200.01"},csrf=True)
+        assert target=={"year":2026,"revision":1,"amount":"1200.01"}
     period = {"periodStart":"2025-01-01","periodEnd":"2025-12-31"}
     inputs = {"schemaVersion":1, **period, "regime":"NORMIRANI","insurance":"PART_TIME",
         "accountingRevenue":"14400.01","revenueSource":"Synthetic review only",
@@ -118,8 +122,25 @@ if mode == "create":
 else:
     expected = json.loads(Path(path).read_text())
     assert request(api+"/invoice-drafts/"+expected["draft"]["id"]) == expected["draft"]
+    if mode == "upgrade-reopen":
+        assert expected["target"] is None
+        assert request(plan)=={"year":2026,"revision":0,"amount":None}
+        target=request(plan,200,"PUT",{"expectedRevision":0,"amount":"1200.01"},csrf=True)
+        assert target=={"year":2026,"revision":1,"amount":"1200.01"} and request(plan)==target
+        expected["target"]=target
+
+    def assert_review(actual, saved):
+        if mode == "upgrade-reopen":
+            # The later API may include these extra, unpopulated fields; old
+            # stored values and dates must still compare exactly.
+            for body, key in ((actual,"calendarStart"),(actual["inputs"],"initialAdvanceEstimate")):
+                if key not in (saved if body is actual else saved["inputs"]):
+                    assert body.pop(key,None) is None
+        assert actual==saved
+
     assert request(plan)==expected["target"]
-    assert request(tax+"?revision=1")==expected["review"] and request(tax)==expected["later"]
+    assert_review(request(tax+"?revision=1"),expected["review"])
+    assert_review(request(tax),expected["later"])
     entry = archive+"/"+expected["filingId"]
     assert request(entry)==expected["filing"]
     verify_receipt(entry+"/files/RECEIPT")

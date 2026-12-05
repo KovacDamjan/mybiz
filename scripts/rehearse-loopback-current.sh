@@ -2,7 +2,8 @@
 # Use current development images on a disposable runner. Never publish or contact a NAS.
 set -eu
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Run only on the disposable GitHub runner.' >&2; exit 1; }
-[ "$#" -eq 3 ] || exit 1
+[ "$#" -eq 3 ] || [ "$#" -eq 4 ] || exit 1
+baseline=${4:-}
 script=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 root=$(dirname -- "$script")
 . "$script/backup-common.sh"
@@ -10,6 +11,7 @@ require_local_docker
 suffix=${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}
 case "$suffix" in *[!0-9-]*) exit 1;; esac
 proj=mybiz-loopback-ci-$suffix
+[ -z "$baseline" ] || proj=$proj-upgrade
 scratch=$(mktemp -d)
 tls=''
 made_volume=''
@@ -48,7 +50,8 @@ for image do
  docker image inspect "$image" >/dev/null
 done
 docker image tag "$1" "$db_ref"
-docker image tag "$2" "$backend_ref"
+[ -z "$baseline" ] || [ "$baseline" != "$2" ] || die 'Upgrade rehearsal requires two different backend images.'
+docker image tag "${baseline:-$2}" "$backend_ref"
 docker image tag "$3" "$frontend_ref"
 # Test the current frontend bytes with the same upstream substitution as the pilot.
 sed 's@http://backend:8080@http://127.0.0.1:8081@g' "$root/frontend/nginx.conf" > "$scratch/loopback.conf"
@@ -143,11 +146,30 @@ PY
 compose_started=yes
 compose up -d --no-build --pull never
 check
-python3 "$script/test-portainer-boot.py" create "$scratch/probe.json"
+if [ -z "$baseline" ]; then
+ python3 "$script/test-portainer-boot.py" create "$scratch/probe.json"
+else
+ compose exec -T db psql -X -qw -At -U mybiz -d mybiz -v ON_ERROR_STOP=1 \
+  -c "select max(version::int)=27 and to_regclass('public.annual_invoice_targets') is null from flyway_schema_history where success" | grep -Fx t
+ [ "$(docker inspect -f '{{.Image}}' "$(compose ps -q backend)")" = "$baseline" ]
+ python3 "$script/test-portainer-boot.py" upgrade-create "$scratch/probe.json"
+ # No bootstrapping on the candidate: switch the actual image while retaining
+ # the same named database volume and test network.
+ compose stop frontend backend
+ docker image tag "$2" "$backend_ref"
+fi
 old_db=$(compose ps -q db)
 unset MYBIZ_OWNER_USERNAME MYBIZ_OWNER_PASSWORD MYBIZ_ORGANIZATION_NAME
 compose up -d --no-build --pull never --force-recreate db backend frontend
 test "$(compose ps -q db)" != "$old_db"
 check
-python3 "$script/test-portainer-boot.py" reopen "$scratch/probe.json"
+if [ -z "$baseline" ]; then
+ python3 "$script/test-portainer-boot.py" reopen "$scratch/probe.json"
+else
+ [ "$(docker inspect -f '{{.Image}}' "$(compose ps -q backend)")" = "$2" ]
+ compose exec -T db psql -X -qw -At -U mybiz -d mybiz -v ON_ERROR_STOP=1 \
+  -c "select exists(select 1 from flyway_schema_history where version='28' and success)" | grep -Fx t
+ python3 "$script/test-portainer-boot.py" upgrade-reopen "$scratch/probe.json"
+ printf '%s\n' 'V27 to V28+ backend upgrade preserved the protected records on the same local volume.'
+fi
 printf '%s\n' 'Current build passed the private loopback topology, HTTPS, isolation, and persistent synthetic records after recreation.'

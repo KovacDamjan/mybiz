@@ -252,6 +252,30 @@ jobs:
             images+=("$(docker inspect --type container --format '{{.Image}}' "$container")")
           done
           sh scripts/rehearse-loopback-current.sh "${images[@]}"
+      - name: Read the exact V27 backend source for the upgrade rehearsal
+        if: matrix.test_issuance == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: b74c1984c30fff1d12f4c12126619f17a0992e4d
+          path: .legacy-v27
+          persist-credentials: false
+      - name: Upgrade the private loopback stack from V27 in place
+        if: matrix.test_issuance == 'true'
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        shell: bash
+        run: |
+          test "$(git -C .legacy-v27 rev-parse HEAD)" = b74c1984c30fff1d12f4c12126619f17a0992e4d
+          legacy_ref="mybiz-v27-${GITHUB_RUN_ID:?}:${GITHUB_RUN_ATTEMPT:?}"
+          trap 'docker image rm "$legacy_ref" >/dev/null 2>&1 || true' EXIT
+          docker build --tag "$legacy_ref" .legacy-v27/backend
+          legacy_id="$(docker image inspect --format '{{.Id}}' "$legacy_ref")"
+          images=()
+          for service in db backend frontend; do
+            container="$(docker compose ps -q "$service")"
+            images+=("$(docker inspect --type container --format '{{.Image}}' "$container")")
+          done
+          sh scripts/rehearse-loopback-current.sh "${images[@]}" "$legacy_id"
       - name: Retain the private rehearsal artifact
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.retain_portainer_rehearsal && steps.nas_package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
