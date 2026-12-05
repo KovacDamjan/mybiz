@@ -16,6 +16,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import si.mybiz.identity.OrganizationAccess;
 import si.mybiz.tax.AnnualTaxReviewController.*;
 import tools.jackson.databind.ObjectMapper;
@@ -151,6 +152,18 @@ class Ddd2026ReviewedInputsTest {
             assertEquals(AnnualDisclosure.Choice.NONE,saved.inputs().disclosure().choice());
             assertEquals(common.amounts(),Ddd2026ReviewedInputs.capture(annex).amounts());
             assertFalse(annex.filingAvailable());
+            var firstStart=LocalDate.of(2026,1,11);
+            db.update("insert into tax_calendar_profiles(organization_id,revision,prs_start,recorded_by) values(?,1,?,?)",
+                org,firstStart,user);
+            var guarded=controller.read(owner,org,2026,null).getBody();
+            assertEquals(firstStart,guarded.calendarStart());
+            assertEquals(FROM,guarded.inputs().periodStart()); // no replacement of the earlier snapshot
+            assertTrue(guarded.reviewBlockers().contains("FIRST_YEAR_START_MISMATCH"));
+            assertNull(controller.read(owner,org,2026,5).getBody().calendarStart());
+            assertNull(controller.read(owner,org,2027,null).getBody().calendarStart());
+            var mismatch=assertThrows(ResponseStatusException.class,()->controller.save(
+                owner,org,2026,UUID.randomUUID(),new Save(5,true,annex.inputs())));
+            assertEquals(422,mismatch.getStatusCode().value());
             return new Proof(frozen,calculated,saved,annex);
         });
         assertEquals(0,db.queryForObject("select count(*) from annual_tax_review_revisions where organization_id=?",Integer.class,org));

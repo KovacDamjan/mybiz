@@ -223,7 +223,13 @@ Acceptance for the synthetic later start: preserve the exact start and end on
 save/reopen and revision history, flag invoice evidence before the start, bind
 assessed advances to the same period, and refuse a full-year XML substitute.
 Test the full-year and short-year paths independently under the applicable year's
-verified rules and schema. An initial DD-IPDO estimate is planning data, not an
+verified rules and schema. The working form now shows a later start already
+recorded in the obligations calendar for the selected year. The owner can copy
+it into the start field without changing the end, figures or separate assessment
+period. A mismatched start cannot be marked reviewed; the shortened first year
+itself is still draft-only. Prior revisions are not changed. Invoice evidence
+outside the exact period still needs separate validation. An initial DD-IPDO
+estimate is planning data, not an
 assessed advance or a cash payment; none of those three numbers may substitute
 for another. Today the shorter period remains draft-only, and neither case
 can download a production return. This checklist does not establish a

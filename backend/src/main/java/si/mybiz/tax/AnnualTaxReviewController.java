@@ -58,7 +58,13 @@ public class AnnualTaxReviewController {
     public record DirectionalAdjustment(String decreases,String increases,String source) {}
     public record AdvanceEvidence(LocalDate periodStart,LocalDate periodEnd,String source) {}
     public record Save(Integer expectedRevision,Boolean reviewed,Input inputs) {}
-    public record Review(int year,int revision,Status status,Input inputs,List<String> reviewBlockers,boolean filingAvailable,String recordedAt,String evidenceTotal,AnnualDisclosure.Totals disclosureTotals) {}
+    public record Review(int year,int revision,Status status,Input inputs,List<String> reviewBlockers,boolean filingAvailable,
+                         String recordedAt,String evidenceTotal,AnnualDisclosure.Totals disclosureTotals,LocalDate calendarStart) {
+        public Review(int year,int revision,Status status,Input inputs,List<String> reviewBlockers,boolean filingAvailable,
+                      String recordedAt,String evidenceTotal,AnnualDisclosure.Totals disclosureTotals) {
+            this(year,revision,status,inputs,reviewBlockers,filingAvailable,recordedAt,evidenceTotal,disclosureTotals,null);
+        }
+    }
     public record HistoryEntry(int revision,Status status,String recordedAt) {}
     public record HistoryPage(List<HistoryEntry> items,Integer nextBefore) {}
     private record Row(int revision,Status status,Input inputs,String recordedAt) {}
@@ -71,7 +77,7 @@ public class AnnualTaxReviewController {
         if(revision!=null&&revision<1)throw bad();
         Row row=revision==null?latest(org,year):find(org,year,"revision=?",revision);
         if(row==null&&revision!=null)throw missing();
-        return privateResponse(result(year,row));
+        return privateResponse(result(year,row,revision==null?laterStart(org,year):null));
     }
 
     @GetMapping("/{year}/revenue-candidates")
@@ -115,12 +121,13 @@ public class AnnualTaxReviewController {
         var mode=request.reviewed()?Status.INPUTS_REVIEWED:Status.DRAFT;
 
         db.queryForObject("select id from organizations where id=? for update",UUID.class,org);
+        var calendarStart=laterStart(org,year);
         var previous=find(org,year,"request_id=?",requestId);
         if(previous!=null){
             if(previous.revision()!=request.expectedRevision()+1||previous.status()!=mode||!inputs.equals(previous.inputs()))throw conflict();
-            return privateResponse(result(year,previous));
+            return privateResponse(result(year,previous,calendarStart));
         }
-        if(request.reviewed()&&!blockers(year,inputs).isEmpty())throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
+        if(request.reviewed()&&!blockers(year,inputs,calendarStart).isEmpty())throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
         var current=latest(org,year);
         if((current==null?0:current.revision())!=request.expectedRevision())throw conflict();
         if(request.reviewed()&&duplicateReviewed(org,year,inputs.revenueItems()))throw conflict();
@@ -130,7 +137,7 @@ public class AnnualTaxReviewController {
             insert into annual_tax_review_revisions(organization_id,tax_year,revision,request_id,status,inputs,recorded_by)
             values(?,?,?,?,?,?::jsonb,?)
             """,org,year,version,requestId,mode.name(),json.writeValueAsString(inputs),actor);
-        return privateResponse(result(year,find(org,year,"revision=?",version)));
+        return privateResponse(result(year,find(org,year,"revision=?",version),calendarStart));
     }
 
     private Row latest(UUID org,int year) {
@@ -152,15 +159,23 @@ public class AnnualTaxReviewController {
         return rows.isEmpty()?null:rows.getFirst();
     }
 
-    private static Review result(int year,Row row) {
+    private LocalDate laterStart(UUID org,int year) {
+        var rows=db.query("""
+            select prs_start from tax_calendar_profiles where organization_id=?
+            and prs_start>? and prs_start<?
+            """,(rs,n)->rs.getObject(1,LocalDate.class),org,LocalDate.of(year,1,1),LocalDate.of(year+1,1,1));
+        return rows.isEmpty()?null:rows.getFirst();
+    }
+
+    private static Review result(int year,Row row,LocalDate calendarStart) {
         if(row==null){
             var empty=new Input(1,LocalDate.of(year,1,1),LocalDate.of(year,12,31),Regime.UNCONFIRMED,Insurance.UNCONFIRMED,
                 null,"",null,"",null,null,null,"",List.of(),null);
-            return new Review(year,0,Status.DRAFT,empty,blockers(year,empty),false,null,null,null);
+            return new Review(year,0,Status.DRAFT,empty,blockers(year,empty,calendarStart),false,null,null,null,calendarStart);
         }
         // Reviewing inputs is not tax-rule, XSD or eDavki acceptance.
-        return new Review(year,row.revision(),row.status(),row.inputs(),blockers(year,row.inputs()),false,row.recordedAt(),evidenceTotal(row.inputs().revenueItems()),
-            AnnualDisclosure.totals(row.inputs().disclosure()));
+        return new Review(year,row.revision(),row.status(),row.inputs(),blockers(year,row.inputs(),calendarStart),false,row.recordedAt(),evidenceTotal(row.inputs().revenueItems()),
+            AnnualDisclosure.totals(row.inputs().disclosure()),calendarStart);
     }
 
     private Input normalize(UUID org,int year,Input v) {
@@ -269,9 +284,10 @@ public class AnnualTaxReviewController {
         return new AdvanceEvidence(start,end,field(value.source()));
     }
 
-    private static List<String> blockers(int year,Input v) {
+    private static List<String> blockers(int year,Input v,LocalDate calendarStart) {
         var result=new ArrayList<String>();
         if(!LocalDate.of(year,1,1).equals(v.periodStart())||!LocalDate.of(year,12,31).equals(v.periodEnd()))result.add("REGULAR_YEAR_REQUIRED");
+        if(calendarStart!=null&&!calendarStart.equals(v.periodStart()))result.add("FIRST_YEAR_START_MISMATCH");
         if(v.regime()!=Regime.NORMIRANI)result.add("NORMIRANI_REQUIRED");
         if(v.insurance()!=Insurance.PART_TIME)result.add("PART_TIME_REQUIRED");
         if(v.accountingRevenue()==null||v.revenueSource().isBlank())result.add("REVENUE_AND_SOURCE_REQUIRED");

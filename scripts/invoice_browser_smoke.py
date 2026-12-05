@@ -889,6 +889,21 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-ddd-map-heading')?.textContent==='DDD-DDD form reference';"))
             assert js("return [...document.querySelectorAll('#tax-ddd-map dd')].map(e=>e.textContent).join('|')==='680.20 EUR|5.00 EUR|0.00 EUR|0.00 EUR';")
             assert js("return document.querySelector('[data-ddd-field=\"25\"] [data-ddd-source]').textContent==='Source entered' && document.querySelector('#tax-advance-periodEnd').value==='2026-12-31';")
+            assert js("""return document.querySelector('#tax-calendar-start time').dateTime==='2026-02-01'
+                && document.querySelector('#tax-calendar-start-title').textContent.includes('Start from the obligations calendar')
+                && !!document.querySelector('[data-review-blocker=FIRST_YEAR_START_MISMATCH]');""")
+            click("#tax-use-calendar-start")
+            assert js("""return document.querySelector('#tax-period-start').value==='2026-02-01'
+                && document.querySelector('#tax-advance-periodStart').value==='2026-01-01'
+                && document.querySelector('#tax-period-end').value==='2026-12-31'
+                && !document.querySelector('[data-review-blocker=FIRST_YEAR_START_MISMATCH]')
+                && !!document.querySelector('[data-review-blocker=ASSESSED_EVIDENCE_PERIOD_MISMATCH]')
+                && !!document.querySelector('[data-review-blocker=REGULAR_YEAR_REQUIRED]')
+                && document.querySelector('button[value=reviewed]').disabled;""")
+            click("#tax-advance-copy-period")
+            click("#tax-inputs button[value=draft]")
+            eventually(lambda: js("return document.querySelector('#tax-ddd-map')?.textContent.includes('Saved revision 2');"))
+
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             call("POST",find("#tax-year")+"/clear",{})
             type_text("#tax-year", "2027")
@@ -915,6 +930,17 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 && document.querySelector('#tax-advancesPaid').value==='12.20'
                 && !document.querySelector('#tax-review .feedback.success');"""))
             assert js("return !!document.querySelector('#tax-ddd-map [data-ddd-unmapped]') && !document.querySelector('#tax-ddd-map [data-ddd-field]');")
+            assert js("return !document.querySelector('#tax-calendar-start');")
+            replace_text("#tax-year", "2026")
+            click("#tax-review .report-controls button")
+            eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2026-02-01';"))
+            assert js("return document.querySelector('#tax-advance-periodStart').value==='2026-02-01' && !document.querySelector('#tax-use-calendar-start');")
+            click("//section[@id='tax-review']//ul[@class='tax-history']//button[contains(.,'Revision 1')]", "xpath")
+            eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2026-01-01';"))
+            assert js("return !document.querySelector('#tax-calendar-start') && document.querySelector('#tax-inputs fieldset').disabled;")
+            replace_text("#tax-year", "2027")
+            click("#tax-review .report-controls button")
+            eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2027-01-01';"))
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Letni obračun FURS';"))
             assert js("""return document.querySelector('label:has(#tax-advance-evidence)').textContent.includes('podlago za odmerjene')
@@ -1075,7 +1101,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("[data-key=FILING-2026] [data-open-tax-review]")
             eventually(lambda: js("""return location.hash==='#tax-review'
                 && document.querySelector('#tax-year')?.value==='2026'
-                && document.querySelector('#tax-period-start')?.value==='2026-01-01'
+                && document.querySelector('#tax-period-start')?.value==='2026-02-01'
                 && document.activeElement?.id==='tax-heading';"""))
             js("window.confirm=window.mybizTestConfirm;delete window.mybizTestConfirm;")
             click("#locale option[value='sl']")

@@ -341,6 +341,7 @@ button.icon-button:disabled{opacity:.42}
 .tax-blockers li+li{margin-top:5px}
 .tax-readiness{border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
 .tax-readiness h3{margin:0 0 8px;font-size:.95rem}
+#tax-use-calendar-start{margin-top:8px}
 .tax-readiness p{margin:0;font-size:.83rem;color:var(--muted)}
 .tax-readiness .tax-blockers:has(.tax-blocker-link){list-style:none;padding-inline-start:0}
 .tax-readiness .tax-blocker-link{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:start;gap:8px;white-space:normal}

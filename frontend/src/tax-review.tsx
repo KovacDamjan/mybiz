@@ -15,7 +15,7 @@ type DirectionalAdjustment={decreases:string|null;increases:string|null;source:s
 type Inputs={schemaVersion:1;periodStart:string|null;periodEnd:string|null;regime:Regime;insurance:Insurance;
  accountingRevenue:string|null;revenueSource:string;adjustment:string|null;adjustmentSource:string;advancesAssessed:string|null;
  advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string;revenueItems?:RevenueItem[];disclosure?:Disclosure|null;directionalAdjustment?:DirectionalAdjustment|null;advanceEvidence?:AdvanceEvidence|null};
-type Review={year:number;revision:number;status:Status;inputs:Inputs;reviewBlockers:string[];filingAvailable:boolean;recordedAt:string|null};
+type Review={year:number;revision:number;status:Status;inputs:Inputs;reviewBlockers:string[];filingAvailable:boolean;recordedAt:string|null;calendarStart?:string|null};
 type History={items:{revision:number;status:Status;recordedAt:string}[];nextBefore:number|null};
 const copies={
  sl:{title:'Letni obračun FURS',eyebrow:'DDD-DDD / DOHDEJ',intro:'Zberi in preveri podatke za letni davčni obračun, ločeno od poslovnega pregleda.',
@@ -37,7 +37,11 @@ const copies={
  loading:'Nalagam …',retry:'Poskusi znova',error:'Podatkov ni bilo mogoče naložiti ali shraniti.',
  conflict:'Različica se je spremenila ali je izbrani račun že v pregledu drugega leta. Preveri zadnjo različico in izbrane račune.',invalid:'Preveri obdobje in zneske. Zneski naj imajo največ dve decimalki.',
  blocked:'Preden označiš podatke kot pregledane, dopolni manjkajoča polja.',discard:'Želiš zavreči neshranjene spremembe?',
- REGULAR_YEAR_REQUIRED:'Vnesi celo koledarsko leto. Za druga obdobja lahko shraniš osnutek.',NORMIRANI_REQUIRED:'Potrdi normirani način.',
+ periodFromCalendar:'Začetek iz koledarja obveznosti',useCalendarStart:'Uporabi ta datum',
+ calendarStartHint:'Datum je iz tvojega vnosa v koledarju. Krajše prvo leto lahko shraniš kot osnutek, ne kot pregledano za izvoz.',
+ calendarStartTooLate:'Najprej popravi datum konca obdobja.',
+ FIRST_YEAR_START_MISMATCH:'Začetek obdobja se ne ujema z začetkom iz koledarja obveznosti.',
+ REGULAR_YEAR_REQUIRED:'Za krajše obdobje je trenutno na voljo samo osnutek.',NORMIRANI_REQUIRED:'Potrdi normirani način.',
  PART_TIME_REQUIRED:'Potrdi status popoldanskega s.p. za izbrano obdobje.',REVENUE_AND_SOURCE_REQUIRED:'Vnesi potrjene prihodke in njihov vir.',REVENUE_ITEMS_MISMATCH:'Seštevek podlage se mora ujemati s potrjenimi prihodki.',
  direction:'Vnesi povečanja in zmanjšanja ločeno',decreases:'Zmanjšanja prihodkov (EUR)',increases:'Povečanja prihodkov (EUR)',directionSource:'Vir obeh zneskov',
  directionHelp:'Vnesi zneska iz preverjene podlage. Nič vnesi izrecno; prazno pomeni, da podatek manjka. MyBiz ne presoja davčne obravnave.',
@@ -64,7 +68,11 @@ const copies={
  loading:'Loading…',retry:'Retry',error:'Could not load or save the inputs.',
  conflict:'The revision changed, or a selected invoice is already in a different reviewed year. Check your revision and selected invoices.',invalid:'Check the period and amounts. Use no more than two decimals.',
  blocked:'Complete the missing inputs before marking them reviewed.',discard:'Discard your unsaved changes?',
- REGULAR_YEAR_REQUIRED:'Enter a full calendar year. You can save a draft for other periods.',NORMIRANI_REQUIRED:'Confirm the flat-rate expense regime.',
+ periodFromCalendar:'Start from the obligations calendar',useCalendarStart:'Use this date',
+ calendarStartHint:'This date comes from your calendar entry. You can save a shorter first year as a draft, but not mark it reviewed for export.',
+ calendarStartTooLate:'Correct the period end date first.',
+ FIRST_YEAR_START_MISMATCH:'The period start does not match the start in the obligations calendar.',
+ REGULAR_YEAR_REQUIRED:'Only a draft is currently available for a shorter period.',NORMIRANI_REQUIRED:'Confirm the flat-rate expense regime.',
  PART_TIME_REQUIRED:'Confirm part-time sole proprietor status for the selected period.',REVENUE_AND_SOURCE_REQUIRED:'Enter confirmed accounting revenue and its source.',REVENUE_ITEMS_MISMATCH:'The evidence total must match confirmed revenue.',
  direction:'Record increases and decreases separately',decreases:'Revenue decreases (EUR)',increases:'Revenue increases (EUR)',directionSource:'Source of both amounts',
  directionHelp:'Enter amounts from reviewed evidence. Enter zero explicitly; a blank means unknown. MyBiz does not determine tax treatment.',
@@ -248,9 +256,10 @@ function directionalBlockers(value:DirectionalAdjustment,legacy:string|null):Cop
   return out;
  }catch{return ['DIRECTIONAL_ADJUSTMENT_INCOMPLETE']}
 }
-function indicators(year:number,v:Inputs):CopyKey[]{
+function indicators(year:number,v:Inputs,calendarStart?:string|null):CopyKey[]{
  const result:CopyKey[]=[];
  if(v.periodStart!==year+'-01-01'||v.periodEnd!==year+'-12-31')result.push('REGULAR_YEAR_REQUIRED');
+ if(calendarStart&&calendarStart!==v.periodStart)result.push('FIRST_YEAR_START_MISMATCH');
  if(v.regime!=='NORMIRANI')result.push('NORMIRANI_REQUIRED');
  if(v.insurance!=='PART_TIME')result.push('PART_TIME_REQUIRED');
  if(!v.accountingRevenue?.trim()||!v.revenueSource.trim())result.push('REVENUE_AND_SOURCE_REQUIRED');
@@ -275,6 +284,7 @@ function reviewField(blocker:CopyKey,year:number,v:Inputs):string|undefined{
  const missingValue=(value:string|null|undefined)=>{try{return normalized(value??null,false)===null}catch{return true}};
  switch(blocker){
   case 'REGULAR_YEAR_REQUIRED':return v.periodStart!==year+'-01-01'?'tax-period-start':'tax-period-end';
+  case 'FIRST_YEAR_START_MISMATCH':return 'tax-period-start';
   case 'NORMIRANI_REQUIRED':return 'tax-regime';
   case 'PART_TIME_REQUIRED':return 'tax-insurance';
   case 'REVENUE_AND_SOURCE_REQUIRED':return blank(v.accountingRevenue)?'tax-accountingRevenue':'tax-revenueSource';
@@ -411,8 +421,10 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
  }
  const valid=loaded?.year===year&&!!draft&&!loading;
  const readonly=revision!==null||!canWrite;
- const check=valid&&draft?(dirty?indicators(year,draft):loaded!.reviewBlockers as CopyKey[]):[];
+ const check=valid&&draft?(dirty?indicators(year,draft,loaded?.calendarStart):loaded!.reviewBlockers as CopyKey[]):[];
  const editable=valid&&!readonly;
+ const calendarStart=loaded?.calendarStart;
+ const calendarFits=!calendarStart||!draft?.periodEnd||draft.periodEnd>=calendarStart;
  const formatHistory=(stamp:string)=>new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{timeZone:'Europe/Ljubljana',
   dateStyle:'short',timeStyle:'short'}).format(new Date(stamp));
  function printSaved(){
@@ -465,6 +477,15 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
      aria-describedby={dirty?'tax-print-unsaved':undefined} onClick={printSaved}>{pt.open}</button>
      {dirty&&<p id="tax-print-unsaved">{pt.savedOnly}</p>}</div>}
     {revision!==null&&<p className="credit-test-note">{t.past}</p>}
+    {calendarStart&&<section className="tax-readiness" id="tax-calendar-start" aria-labelledby="tax-calendar-start-title">
+     <h3 id="tax-calendar-start-title">{t.periodFromCalendar}: <time dateTime={calendarStart}>
+      {new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{timeZone:'UTC',dateStyle:'medium'}).format(new Date(calendarStart+'T00:00:00Z'))}
+     </time></h3>
+     <p>{t.calendarStartHint}</p>
+     {editable&&draft.periodStart!==calendarStart&&<button type="button" className="secondary-button" id="tax-use-calendar-start"
+      disabled={busy||!calendarFits} onClick={()=>patch({periodStart:calendarStart})}>{t.useCalendarStart}</button>}
+     {!calendarFits&&<p>{t.calendarStartTooLate}</p>}
+    </section>}
     <section className="tax-readiness" aria-labelledby="tax-readiness-title">
      <h3 id="tax-readiness-title">{t.readiness}</h3>
      {check.length?<ul className="tax-blockers">{check.map(k=>{

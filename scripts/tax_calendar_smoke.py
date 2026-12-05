@@ -17,6 +17,25 @@ def verify_tax_calendar(req, api, other_org):
     assert saved["revision"] == 1 and req(profile, 200, "PUT", body, csrf=True) == saved
     req(profile, 409, "PUT", {**body, "advanceCadence": "MONTHLY"}, csrf=True)
 
+    # A configured later first-year start cannot be substituted with January 1.
+    from uuid import uuid4
+    first_review = api + "/tax/annual-review/2026"
+    review = req(first_review)
+    assert review["calendarStart"] == "2026-02-01"
+    assert "FIRST_YEAR_START_MISMATCH" in review["reviewBlockers"] and not review["filingAvailable"]
+    assert req(api + "/tax/annual-review/2027")["calendarStart"] is None
+    inputs = {**review["inputs"], "regime":"NORMIRANI", "insurance":"PART_TIME", "accountingRevenue":"0.00",
+              "revenueSource":"Synthetic reviewed amounts", "advancesAssessed":"0.00", "advancesPaid":"0.00",
+              "contributionsRecorded":"0.00", "reconciliationSource":"Synthetic confirmed amounts",
+              "disclosure":{"choice":"NONE", "source":"Synthetic records", "entries":[]}}
+    payload = {"expectedRevision":0, "reviewed":True}
+    for start in ["2026-01-01", "2026-02-01"]:
+        req(first_review + "/revisions/" + str(uuid4()), 422, "PUT",
+            {**payload, "inputs":{**inputs, "periodStart":start}}, csrf=True)
+    assert req(first_review)["revision"] == 0
+    req(first_review + "/xml", 404)
+
+
     def events(year):
         return {r["task"]["key"]: r for r in req(root + "?year=" + str(year))["events"]}
 
