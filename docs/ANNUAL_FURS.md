@@ -192,6 +192,24 @@ Historical and read-only revisions show the same checks as text. Completing
 the checklist only makes the working inputs ready for review; it does not
 unlock XML or certify a tax return.
 
+### Part VI wire component
+
+The v11 rehearsal serializes the four reviewed amount fields or the exact
+ten fields of the independently checked full-year synthetic calculation.
+Java emits the section in schema order and distinguishes explicit cents
+(including zero) from the structural `xsi:nil` placeholders. It rejects
+unknown fields, noncanonical decimals, missing values and any supplied
+settlement fields (`E810`, `E840`, `E850`). It does not choose how a
+real return should represent unavailable or inactive fields.
+
+The PostgreSQL-to-download test takes the ten-field section emitted by Java
+and checks it against the separately assembled Python fixture before adding
+it to the unsigned synthetic envelope. The assembled file is checked against
+the pinned official schema before and after the loopback download, with
+and without Annex 16. The amount from an initial estimate or a payment
+receipt cannot replace the saved assessed amount. There is no app export
+endpoint and no assumption about 2027 or actual annual settlement.
+
 ### Annex 16 wire component
 
 The 2026 rehearsal now serializes Annex 16 directly from its saved Java

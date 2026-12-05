@@ -66,6 +66,31 @@ class Ddd2026ReviewedInputsTest {
         }
     }
 
+    @Test void partViWireDistinguishesZeroFromNilAndRefusesSettlementInputs() {
+        var reversed=new java.util.TreeMap<String,String>(java.util.Comparator.reverseOrder());
+        reversed.putAll(FIELDS);
+        var bytes=DddV11PartViFragment.writeRehearsal(reversed);
+        assertArrayEquals(bytes,DddV11PartViFragment.writeRehearsal(FIELDS));
+        String xml=new String(bytes,java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(xml.contains("<E830>0.00</E830>"));
+        assertTrue(xml.contains("<E130 xsi:nil=\"true\">"));
+        assertTrue(xml.contains("<E840 xsi:nil=\"true\">"));
+        assertFalse(xml.contains("Envelope"));
+        for(String invalid:List.of("0","00.30","-0.01","0,30","1e+2","0.001")) {
+            var changed=new java.util.HashMap<>(FIELDS);
+            changed.put("E30",invalid);
+            assertThrows(IllegalArgumentException.class,()->DddV11PartViFragment.writeRehearsal(changed));
+        }
+        for(String extra:List.of("E810","E840","E850","E130")) {
+            var changed=new java.util.HashMap<>(FIELDS);
+            changed.put(extra,"0.00");
+            assertThrows(IllegalArgumentException.class,()->DddV11PartViFragment.writeRehearsal(changed));
+        }
+        var missing=new java.util.HashMap<>(FIELDS);
+        missing.remove("E830");
+        assertThrows(IllegalArgumentException.class,()->DddV11PartViFragment.writeRehearsal(missing));
+    }
+
     @Test void annexWireNeverTruncatesNamesOrCopiesWorkingEvidence() {
         var base=data(BOTH,ASSESSED,"0.00","12.50");
         assertTrue(DddV11AnnexFragment.fromReviewed(review(Status.INPUTS_REVIEWED,base,2026,2)).isEmpty());
@@ -190,6 +215,9 @@ class Ddd2026ReviewedInputsTest {
             Files.writeString(dir.resolve("ddd-2026-synthetic-calculation.json"),new ObjectMapper().writeValueAsString(noAnnexPayload),
                 java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE);
             assertTrue(DddV11AnnexFragment.fromReviewed(none).isEmpty());
+            Files.write(dir.resolve("ddd-2026-synthetic-part-vi.fragment.xml"),
+                DddV11PartViFragment.writeRehearsal(capture.calculated()),
+                java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE);
             var annex=capture.annex();
             Files.write(dir.resolve("ddd-2026-synthetic-annex16.fragment.xml"),
                 DddV11AnnexFragment.fromReviewed(annex).orElseThrow(),

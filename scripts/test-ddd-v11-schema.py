@@ -305,18 +305,24 @@ def verify_annex_document(schema, doc):
         raise ValueError("Restated Annex 16 rows or totals differ")
 
 
-def rehearse_local_download(schema, calculated_raw, annex_raw=None, annex_fragment=None):
+def substitute_fragment(doc, name, payload):
+    if not payload.startswith(("<" + name + " ").encode("ascii")) or len(payload) > 4096:
+        raise ValueError(f"Unexpected Java {name} fragment")
+    fragment = parse_without_doctype(payload, parser())
+    original = at(doc, "d:body/d:DDD_DDD/d:" + name)
+    canonical = lambda node: xml.tostring(node, method="c14n", exclusive=True, with_comments=True)
+    if original is None or canonical(fragment) != canonical(original):
+        raise ValueError(f"Java {name} serialization differs from independently restated synthetic values")
+    original.getparent().replace(original, fragment)
+
+
+def rehearse_local_download(schema, calculated_raw, annex_raw=None, annex_fragment=None, part_vi_fragment=None):
     """Round-trip the exact synthetic file bytes, never writing a release artifact."""
     doc = capture_doc(calculated_raw, calculated=True) if annex_raw is None else build_annex_capture(annex_raw, calculated_raw)
     if annex_fragment is not None:
-        if annex_raw is None or not annex_fragment.startswith(b"<Att16 ") or len(annex_fragment) > 4096:
-            raise ValueError("Unexpected Java Annex fragment")
-        fragment = parse_without_doctype(annex_fragment, parser())
-        original = at(doc, "d:body/d:DDD_DDD/d:Att16")
-        if xml.tostring(fragment, method="c14n", exclusive=True) != xml.tostring(original, method="c14n", exclusive=True):
-            raise ValueError("Java Annex serialization differs from independently restated synthetic values")
-        original.getparent().replace(original, fragment)
-
+        substitute_fragment(doc, "Att16", annex_fragment)
+    if part_vi_fragment is not None:
+        substitute_fragment(doc, "Att01n", part_vi_fragment)
 
     def verify(candidate):
         if annex_raw is None:
@@ -479,6 +485,12 @@ def run_checks(schema):
         with test.assertRaises(ValueError):
             rehearse_local_download(schema, json.dumps({**valid_calculated, "annex16": declaration}))
     _, no_annex_size = rehearse_local_download(schema, json.dumps(valid_calculated))
+    part = at(capture_doc(json.dumps(valid_calculated), calculated=True), "d:body/d:DDD_DDD/d:Att01n")
+    at(part,"d:E830").text = "917.00"
+    with test.assertRaises(ValueError):
+        bad_part=xml.Element(f"{{{F}}}Att01n", nsmap={None:F, "xsi":XSI})
+        bad_part.extend(list(part))
+        rehearse_local_download(schema, json.dumps(valid_calculated), part_vi_fragment=xml.tostring(bad_part))
 
     annex_fixture = {"fixture": "MYBIZ_DDD_FICTIONAL_ANNEX16_2026", "revision": 5,
                      "rows": ANNEX_ROWS, "totals": {"A":"0.10","B":"0.20","C":"100.01","all":"100.31"}}
@@ -532,7 +544,10 @@ if __name__ == "__main__":
     args.add_argument("--calculated-fixture", type=Path, help="exact synthetic calculation from the rollback-only Java test")
     args.add_argument("--annex-fixture", type=Path, help="exact fictional Annex 16 from the rollback-only Java test")
     args.add_argument("--annex-fragment", type=Path, help="Java-serialized Annex 16 from the same rollback-only test")
+    args.add_argument("--part-vi-fragment", type=Path, help="Java-serialized Part VI from the same rollback-only test")
     config = args.parse_args()
+    if config.part_vi_fragment is not None and config.calculated_fixture is None:
+        args.error("--part-vi-fragment requires --calculated-fixture")
     if config.annex_fragment is not None and config.annex_fixture is None:
         args.error("--annex-fragment requires --annex-fixture")
     schema = schema_from_cache(config.cache)
@@ -541,9 +556,15 @@ if __name__ == "__main__":
         with config.captured_fixture.open("rb") as source:
             check_capture(schema, source.read(1025))
         print("DDD v11: frozen synthetic amounts survived XML serialization; all other Part VI amounts remain nil.")
+    part_fragment = None
+    if config.part_vi_fragment is not None:
+        with config.part_vi_fragment.open("rb") as source:
+            part_fragment = source.read(4097)
     if config.calculated_fixture is not None:
         with config.calculated_fixture.open("rb") as source:
-            rehearse_local_download(schema, source.read(1025))
+            rehearse_local_download(schema, source.read(1025), part_vi_fragment=part_fragment)
+        if part_fragment is not None:
+            print("DDD v11: Java Part VI matched the independent fixture before and after the synthetic download.")
         print("DDD v11: temporary synthetic XML without Annex 16 matched the saved explicit NONE finding and exact Part VI.")
     if config.annex_fixture is not None:
         if config.calculated_fixture is None:
@@ -553,7 +574,7 @@ if __name__ == "__main__":
             if config.annex_fragment is not None:
                 with config.annex_fragment.open("rb") as source:
                     fragment = source.read(4097)
-            rehearse_local_download(schema, calculated.read(1025), annex.read(1025), fragment)
+            rehearse_local_download(schema, calculated.read(1025), annex.read(1025), fragment, part_fragment)
         if config.annex_fragment is not None:
             print("DDD v11: Java Annex 16 matched the independent fixture and passed schema validation in the downloaded sample.")
         print("DDD v11: a temporary synthetic XML file round-tripped with exact Part VI and Annex 16; no file retained or uploaded.")
