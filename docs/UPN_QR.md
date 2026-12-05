@@ -19,4 +19,32 @@ languages and decodes each rasterized proof at 300 and 600 dpi. This proof accep
 only the fictitious fixture IBAN, carries a do-not-pay warning and has no API,
 preview/download route or payment side effects. Early raster trials at 144/150 dpi did not decode reliably in the test reader. Before release, verify both on-screen and actual-size print behavior with representative bank readers, including the final invoice layout, using authorized non-live test data. Review current no-form guidance, validate the actual beneficiary account and exact registered name and approved SI00 reference scheme, and verify that the human-readable payment instructions match the encoded values. Do not send funds or infer acceptance from a decoder or a checksum.
 
+## Practical reader check for the release candidate
+
+Use an authorized non-live bank fixture for this check. Keep the fixture
+separate from the hard-coded fictitious IBAN used in CI; an app rejecting
+that fictitious bank code does not establish an optical decoding failure.
+Do not create, send, or confirm a payment. If there is no approved fixture
+or reader available, leave this gate open.
+
+1. Record the exact release commit and final PDF checksum. Verify that both
+   the readable panel and QR are populated from the captured payment block,
+   including after the organization's payment settings change.
+2. Use the same PDF for actual-size print (100%, no fit-to-page), screen
+   scan, and original PDF or image import where supported. Keep any
+   144/150 dpi raster check labeled separately as a lab result.
+3. At the reader's pre-confirmation screen compare recipient, IBAN,
+   amount, reference, purpose and due date against the captured values.
+   Leave the flow without submitting or saving a payment. Record the
+   reader/app version, reading medium, any transformations and the result
+   of each field check, without storing customer or bank credentials.
+4. Distinguish optical decoding, bank validation and field mismatches.
+   Only close the relevant acceptance checks when the observed results
+   support them; keep the fictional PDF and test artifacts non-production.
+
+[OTP](https://www.otpbanka.si/bnk-pomoc-mbn) documents camera scan and
+image/PDF import; [NLB](https://www.nlb.si/osebno/pomoc-in-orodja/nlb-klik)
+documents QR image import and reviewing a payment before confirming it.
+These are possible test readers, not a choice of the owner's bank.
+
 Sources: [ZBS technical standard, §5](https://www.zbs-giz.si/wp-content/uploads/2021/10/EN_Tehnicni_standard_UPN_QR.pdf#page=8); [ZBS programmer instructions](https://www.zbs-giz.si/wp-content/uploads/2023/01/Navodila-za-programerje-UPN-QR-registriranih-izdajateljev.zip), §4; [ZBS rules for references](https://www.zbs-giz.si/wp-content/uploads/2023/12/Pravila-za-oblikovanje-in-uporabo-standardiziranih-referenc-pri-opravljanju-placilnih-storitev-verzija-1.4.pdf#page=5); [ZBS guidance on verification and invoices without an attached form](https://www.zbs-giz.si/banke-in-hranilnice-s-1-1-2023-ukinjajo-storitev-brezplacnega-preverjanja-pravilnosti-qr-kode-na-obrazcu-upnqr/).
