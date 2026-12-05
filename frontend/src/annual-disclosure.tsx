@@ -11,6 +11,7 @@ const copies={
   add:'Dodaj osebo ali delodajalca',remove:'Odstrani',entry:'Vnos',name:'Naziv osebe ali delodajalca',id:'Slovenska davčna številka',
   kind:'Vrsta povezanosti',pick:'Izberi vrsto',amount:'Prihodki (EUR)',source:'Vir in kratka opomba',noneSource:'Na čem temelji ugotovitev?',
   total:'Skupaj za Prilogo 16',limit:'Najprej odstrani vnose, če želiš spremeniti ugotovitev.',
+  nameLimit:'Shema XML v11 sprejme največ 93 znakov. V delovnem pregledu bo ostal celoten naziv.',
   invalid:'Za vsak vnos navedi naziv, osemmestno davčno številko, vrsto povezanosti, pozitiven znesek in vir. Ista davčna številka naj bo navedena samo enkrat.',
   A:'A · Povezana oseba, ki opravlja dejavnost',B:'B · Povezana oseba, ki ne opravlja dejavnosti',C:'C · Delodajalec po pogodbi o zaposlitvi'},
  en:{title:'Revenue from related parties or employers',annex:'Annex 16 · working review',
@@ -19,6 +20,7 @@ const copies={
   add:'Add a party or employer',remove:'Remove',entry:'Entry',name:'Name of party or employer',id:'Slovenian tax number',
   kind:'Relationship type',pick:'Select a type',amount:'Revenue (EUR)',source:'Source and short note',noneSource:'What supports this finding?',
   total:'Annex 16 total',limit:'Remove the entries first if you need to change the finding.',
+  nameLimit:'XML schema v11 allows up to 93 characters. The working review keeps the full name.',
   invalid:'Each entry needs a name, an eight-digit tax number, a relationship type, positive amount and source. Use each tax number only once.',
   A:'A · Related party carrying on a business',B:'B · Related party not carrying on a business',C:'C · Employer under an employment contract'}
 };
@@ -49,7 +51,7 @@ export function normalizeDisclosure(input:Disclosure|null|undefined):Disclosure|
  })};
 }
 
-export function AnnualDisclosure({locale,value,onChange}:{locale:Locale;value:Disclosure|null|undefined;onChange:(value:Disclosure|null)=>void}){
+export function AnnualDisclosure({year,locale,value,onChange}:{year:number;locale:Locale;value:Disclosure|null|undefined;onChange:(value:Disclosure|null)=>void}){
  const t=copies[locale],entries=value?.entries??[],ready=disclosureReady(value);
  const change=(i:number,patch:Partial<Entry>)=>{if(value)onChange({...value,entries:entries.map((row,index)=>index===i?{...row,...patch}:row)});};
  const totals={A:0n,B:0n,C:0n};
@@ -66,19 +68,26 @@ export function AnnualDisclosure({locale,value,onChange}:{locale:Locale;value:Di
     {value?.choice==='NONE'&&<label className="expense-wide">{t.noneSource}<input id="tax-disclosure-none-source" maxLength={400}
      value={value.source} onChange={e=>onChange({...value,source:e.target.value})}/></label>}</div>
    {value?.choice==='DECLARED'&&<>
-    {entries.map((row,i)=><div className="tax-cluster" key={i} data-disclosure-row>
+    {entries.map((row,i)=>{
+     // This is a structural warning for the verified v11 period only.
+     // Do not truncate or apply a schema limit to the saved working name.
+     const overV11NameLimit=year===2026&&Array.from(row.name.trim().normalize('NFC')).length>93;
+     const noteId='tax-disclosure-name-limit-'+i;
+     return <div className="tax-cluster" key={i} data-disclosure-row>
      <header className="paper-heading"><h4>{t.entry} {i+1}</h4>
       <button className="secondary-button" type="button" aria-label={t.remove+' '+t.entry.toLowerCase()+' '+(i+1)}
        onClick={()=>onChange({...value,entries:entries.filter((_,index)=>index!==i)})}>{t.remove}</button></header>
      <div className="finance-fields">
-      <label className="expense-wide">{t.name}<input data-disclosure="name" maxLength={160} value={row.name} onChange={e=>change(i,{name:e.target.value})}/></label>
+      <label className="expense-wide">{t.name}<input data-disclosure="name" maxLength={160} value={row.name}
+       aria-describedby={overV11NameLimit?noteId:undefined} onChange={e=>change(i,{name:e.target.value})}/></label>
+      {overV11NameLimit&&<small id={noteId} className="expense-wide disclosure-name-limit" data-disclosure-name-limit>{t.nameLimit}</small>}
       <label>{t.id}<input data-disclosure="id" inputMode="numeric" maxLength={8} value={row.taxId} onChange={e=>change(i,{taxId:e.target.value})}/></label>
       <label>{t.amount}<input data-disclosure="amount" inputMode="decimal" maxLength={21} value={row.amount} onChange={e=>change(i,{amount:e.target.value})}/></label>
       <label className="expense-wide">{t.kind}<select data-disclosure="kind" value={row.kind} onChange={e=>change(i,{kind:e.target.value as Entry['kind']})}>
        <option value="">{t.pick}</option>
        {kinds.map(k=><option key={k} value={k}>{t[k]}</option>)}</select></label>
       <label className="expense-wide">{t.source}<input data-disclosure="source" maxLength={400} value={row.source} onChange={e=>change(i,{source:e.target.value})}/></label>
-     </div></div>)}
+     </div></div>})}
     {entries.length>0&&<p>{t.limit}</p>}
     {!ready&&entries.length>0&&<p>{t.invalid}</p>}
     {entries.length<120&&<button id="tax-disclosure-add" type="button" className="secondary-button"

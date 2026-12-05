@@ -217,6 +217,8 @@ snapshot, separately from the taxpayer envelope or Part VI calculation. The
 [official v11 schema](https://edavki.durs.si/Documents/Schemas/DDD_DDD_11.xsd)
 limits a related person or employer's name to 93 Unicode characters. The
 serializer refuses longer names instead of truncating the saved evidence.
+The 2026 working review flags the affected name in both languages and keeps
+the entire saved value. It does not impose the v11 limit on other reporting years.
 It preserves the exact rows and recomputes category totals in cents, without
 copying working notes or source references. An explicit saved finding of
 “none” emits no fragment; an undetermined finding is not treated as “none”.

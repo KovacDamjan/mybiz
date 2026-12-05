@@ -545,7 +545,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
      <RevenueEvidence key={year+':'+(revision??'latest')} root={root+year} locale={locale} readonly={readonly}
       items={draft.revenueItems??[]} periodStart={draft.periodStart} periodEnd={draft.periodEnd} onChange={items=>patch({revenueItems:items})}
       onUseTotal={total=>patch({accountingRevenue:total})}/>
-     <AnnualDisclosure locale={locale} value={draft.disclosure} onChange={disclosure=>patch({disclosure})}/>
+     <AnnualDisclosure year={year} locale={locale} value={draft.disclosure} onChange={disclosure=>patch({disclosure})}/>
      <div className="tax-cluster"><h3>{t.reconciliation}</h3><p>{t.zero}</p>
       <div className="finance-fields">{amount('advancesAssessed',t.assessed)}{amount('advancesPaid',t.paid)}
        {amount('contributionsRecorded',t.contributions)}{reference('reconciliationSource',t.reconcileSource)}</div>

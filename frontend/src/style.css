@@ -325,6 +325,7 @@ button.icon-button:disabled{opacity:.42}
 .tax-workspace label:not(.tax-confirm){display:grid;gap:4px;color:var(--muted);font-size:.77rem;font-weight:700}
 .tax-cluster{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
 .tax-cluster h3{margin:0;font-size:.95rem}
+.disclosure-name-limit{border-inline-start:2px solid var(--line);padding-inline-start:7px;color:var(--ink)}
 .tax-cluster p,.tax-rail p{font-size:.8rem;color:var(--muted)}
 .tax-confirm{display:flex;align-items:flex-start;gap:6px;font-size:.82rem}
 .tax-confirm input{flex:none}
