@@ -39,7 +39,7 @@ DDD-DDD. [Prehod na Synology pilot](https://github.com/KovacDamjan/mybiz/actions
 je bil preizkušen v laboratoriju na istem omrežju 172.26.0.0/16, z istim
 trajnim volumnom in brez ročnih pravil za komunikacijo med vsebniki.
 Lastnikova prijava in ponovni zagon na dejanskem NAS-u še nista potrjena.
-Pilot uporablja samo izmišljene podatke in ni paket za poslovno izdajo.
+Pilot uporablja samo izmišljene podatke in ni paket za poslovno izdajo. Standardni CI je zasnovan tako, da ločeno preizkusi tudi trenutne razvojne slike v isti omrežni postavitvi, brez objave slik ali sprememb na NAS-u.
 
 Preizkus paketa pred in po vrnitvi ponovno odpre vzorčni davčni dosje prek
 HTTPS: preveri starejši pregled, zadnji osnutek, razveljavitev lokalnega

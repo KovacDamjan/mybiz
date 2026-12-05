@@ -78,6 +78,7 @@ api = "/api/v1/organizations/"+identity["organizations"][0]["id"]
 assert request(api+"/invoice-drafts/capabilities")["testIssuance"] is False
 tax = api+"/tax/annual-review/2025"
 archive = api+"/tax/filing-archive/2025"
+plan = api+"/reports/annual/targets/2026"
 request(tax+"/xml",404)
 if mode == "create":
     partner, draft = str(uuid4()), str(uuid4())
@@ -86,6 +87,8 @@ if mode == "create":
     stored = request(api+"/invoice-drafts/"+draft, 200, "PUT", {"version":0,"partnerId":partner,
         "invoiceDate":"2026-01-02","dueDate":"2026-01-12","serviceDate":"2026-01-02","notes":"CI persistence only",
         "documentDiscount":"0","lines":[{"description":"CI service","unit":"h","quantity":"1","price":"1.55","discount":"0"}]}, csrf=True)
+    target = request(plan,200,"PUT",{"expectedRevision":0,"amount":"1200.01"},csrf=True)
+    assert target=={"year":2026,"revision":1,"amount":"1200.01"}
     period = {"periodStart":"2025-01-01","periodEnd":"2025-12-31"}
     inputs = {"schemaVersion":1, **period, "regime":"NORMIRANI","insurance":"PART_TIME",
         "accountingRevenue":"14400.01","revenueSource":"Synthetic review only",
@@ -111,14 +114,15 @@ if mode == "create":
     assert later["revision"]==2 and later["status"]=="DRAFT"
     assert request(tax+"?revision=1")==review
     verify_receipt(receipt)
-    Path(path).write_text(json.dumps({"draft":stored,"review":review,"later":later,"filing":invalid,"filingId":filing_id}))
+    Path(path).write_text(json.dumps({"draft":stored,"review":review,"later":later,"filing":invalid,"filingId":filing_id,"target":target}))
 else:
     expected = json.loads(Path(path).read_text())
     assert request(api+"/invoice-drafts/"+expected["draft"]["id"]) == expected["draft"]
+    assert request(plan)==expected["target"]
     assert request(tax+"?revision=1")==expected["review"] and request(tax)==expected["later"]
     entry = archive+"/"+expected["filingId"]
     assert request(entry)==expected["filing"]
     verify_receipt(entry+"/files/RECEIPT")
 request("/api/v1/auth/logout",204,"POST",csrf=True)
 request("/api/v1/auth/me",401)
-print(f"Package {mode}: HTTPS owner, invoice draft, annual review history and exact protected synthetic receipt.")
+print(f"Package {mode}: HTTPS owner, invoice draft, annual target, review history and exact protected synthetic receipt.")

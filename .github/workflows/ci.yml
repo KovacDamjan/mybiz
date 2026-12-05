@@ -237,6 +237,15 @@ jobs:
           done
           sh scripts/package-portainer.sh "$GITHUB_SHA" "$RUNNER_TEMP/mybiz-portainer" "${images[@]}"
           sh scripts/rehearse-portainer-package.sh "$RUNNER_TEMP/mybiz-portainer"
+      - name: Rehearse current images in the private loopback topology
+        if: matrix.test_issuance == 'true'
+        run: |
+          images=()
+          for service in db backend frontend; do
+            container="$(docker compose ps -q "$service")"
+            images+=("$(docker inspect --type container --format '{{.Image}}' "$container")")
+          done
+          sh scripts/rehearse-loopback-current.sh "${images[@]}"
       - name: Retain the private rehearsal artifact
         if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.retain_portainer_rehearsal && steps.nas_package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
