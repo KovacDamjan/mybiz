@@ -917,6 +917,22 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#tax-review [data-disclosure=kind] option[value=B]")
             click("#tax-inputs button[value=draft]")
             eventually(lambda: js("return document.querySelector('#tax-ddd-map')?.textContent.includes('Saved revision 2');"))
+            click("#tax-compare-open")
+            eventually(lambda: js("return document.querySelectorAll('#tax-compare-result tbody tr').length===2;"))
+            assert js("""const dateRow=(key)=>document.querySelector('[data-tax-change="'+key+'"]');
+                const dates=(row)=>[...row.querySelectorAll('time')].map(e=>e.dateTime).join('|');
+                const start=dateRow('periodStart'), assessment=dateRow('assessmentStart');
+                return dates(start)==='2026-01-01|2026-02-01' && dates(assessment)===dates(start)
+                    && start.querySelector('th').textContent==='Return period start'
+                    && assessment.querySelector('th').textContent==='Advance assessment period start'
+                    && start.querySelector('time').textContent==='1 Jan 2026';""")
+            click("#locale option[value='sl']")
+            eventually(lambda: js("return document.querySelector('[data-tax-change=periodStart] th')?.textContent==='Začetek obračuna';"))
+            assert js("return document.querySelector('[data-tax-change=assessmentStart] time').dateTime==='2026-01-01';")
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('[data-tax-change=periodStart] th')?.textContent==='Return period start';"))
+            click("#tax-compare-open")
+            assert js("return document.querySelector('#tax-compare-result').hidden;")
 
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             call("POST",find("#tax-year")+"/clear",{})

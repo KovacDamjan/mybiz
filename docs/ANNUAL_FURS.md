@@ -275,13 +275,14 @@ Neither reviewing inputs nor opening a historical revision unlocks an XML file.
 There is no download action until verified support is wired on the server. The
 owner, not MyBiz, will import the file manually.
 
-### Comparing saved amounts
+### Comparing saved dates and amounts
 
-The FURS history can compare a saved revision with its predecessor in the
-same year. The view shows only changed amounts, preserves the distinction
-between blank and explicit zero, and treats equivalent decimal formats as
-equal. Unsaved edits are never compared. This does not compare evidence,
-calculate liability or prepare an official return.
+The FURS history compares a saved revision with its predecessor in the same
+year. It shows changed period dates, with the return period separate from the
+advance assessment evidence period, and changed amounts. Blank and explicit
+zero remain distinct; equivalent decimal formats count as equal. Unsaved
+edits and evidence text are not compared. No calculation or official export
+is performed.
 
 ## BETA eDavki acceptance path
 

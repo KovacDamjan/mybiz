@@ -140,12 +140,14 @@ function normalized(v:string|null,signed:boolean){
  return n;
 }
 const comparisonCopy={
- sl:{open:'Primerjaj s prejšnjo različico',close:'Zapri primerjavo',field:'Znesek',
-  none:'Med shranjenima različicama ni sprememb zneskov.',missing:'Ni vneseno',
-  note:'Primerjava prikazuje samo shranjene zneske. Ne primerja virov in ne izračuna davka.'},
- en:{open:'Compare with previous revision',close:'Close comparison',field:'Amount',
-  none:'No amounts changed between the saved revisions.',missing:'Not entered',
-  note:'Only saved amounts are compared. This does not compare evidence or calculate tax.'}
+ sl:{open:'Primerjaj s prejšnjo različico',close:'Zapri primerjavo',field:'Podatek',
+  dates:{periodStart:'Začetek obračuna',periodEnd:'Konec obračuna',assessmentStart:'Začetek obdobja odmere akontacije',assessmentEnd:'Konec obdobja odmere akontacije'},
+  none:'Med shranjenima različicama se datumi in zneski niso spremenili.',missing:'Ni vneseno',
+  note:'Primerjava prikazuje spremenjene datume in zneske. Ne primerja virov in ne izračuna davka.'},
+ en:{open:'Compare with previous revision',close:'Close comparison',field:'Field',
+  dates:{periodStart:'Return period start',periodEnd:'Return period end',assessmentStart:'Advance assessment period start',assessmentEnd:'Advance assessment period end'},
+  none:'No dates or amounts changed between the saved revisions.',missing:'Not entered',
+  note:'Only changed dates and amounts are shown. This does not compare evidence or calculate tax.'}
 };
 const amountPairs=[
  ['revenueAmount',(x:Inputs)=>x.accountingRevenue],['adjustment',(x:Inputs)=>x.adjustment],
@@ -154,6 +156,12 @@ const amountPairs=[
  ['initialEstimateAmount',(x:Inputs)=>x.initialAdvanceEstimate?.amount??null],
  ['assessed',(x:Inputs)=>x.advancesAssessed],['paid',(x:Inputs)=>x.advancesPaid],
  ['contributions',(x:Inputs)=>x.contributionsRecorded]
+] as const;
+
+const datePairs=[
+ ['periodStart',(x:Inputs)=>x.periodStart],['periodEnd',(x:Inputs)=>x.periodEnd],
+ ['assessmentStart',(x:Inputs)=>x.advanceEvidence?.periodStart??null],
+ ['assessmentEnd',(x:Inputs)=>x.advanceEvidence?.periodEnd??null]
 ] as const;
 
 function canonicalSavedAmount(value:string|null){
@@ -165,10 +173,12 @@ function canonicalSavedAmount(value:string|null){
  return sign+String(hundredths/100n)+'.'+String(hundredths%100n).padStart(2,'0');
 }
 
-function TaxAmountComparison({root,saved,locale}:{root:string;saved:Review;locale:Locale}){
+function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;locale:Locale}){
  const c=comparisonCopy[locale],t=copies[locale],previous=saved.revision-1;
  const [open,setOpen]=useState(false),[request,retry]=useState(0);
- type Line={label:typeof amountPairs[number][0];before:string|null;after:string|null};
+ type Line=({
+  kind:'amount';label:typeof amountPairs[number][0]
+ }|{kind:'date';label:typeof datePairs[number][0]})&{before:string|null;after:string|null};
  const [result,setResult]=useState<{request:number;rows:Line[]|null}|null>(null);
  useEffect(()=>{
   if(!open)return;
@@ -178,14 +188,23 @@ function TaxAmountComparison({root,saved,locale}:{root:string;saved:Review;local
     if(!r.ok)throw Error(String(r.status));
     const prior=await r.json() as Review;
     if(prior.year!==saved.year||prior.revision!==previous)throw Error('Different revision');
-    const rows=amountPairs.map(([label,read])=>({label,before:canonicalSavedAmount(read(prior.inputs)),
-     after:canonicalSavedAmount(read(saved.inputs))})).filter(row=>row.before!==row.after);
+    const rows:Line[]=[
+     ...datePairs.map(([label,read])=>({kind:'date' as const,label,before:read(prior.inputs),after:read(saved.inputs)})),
+     ...amountPairs.map(([label,read])=>({kind:'amount' as const,label,before:canonicalSavedAmount(read(prior.inputs)),
+      after:canonicalSavedAmount(read(saved.inputs))}))
+    ].filter(row=>row.before!==row.after);
     if(!abort.signal.aborted)setResult({request,rows});
    }).catch(()=>{if(!abort.signal.aborted)setResult({request,rows:null})});
   return()=>abort.abort();
  },[root,saved,previous,open,request]);
  const current=result?.request===request?result:null;
- const display=(value:string|null)=>value===null?c.missing:(locale==='sl'?value.replace('.',','):value)+' EUR';
+ const dateDisplay=new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{timeZone:'UTC',dateStyle:'medium'});
+ function display(kind:Line['kind'],value:string|null){
+  if(value===null)return c.missing;
+  if(kind==='amount')return (locale==='sl'?value.replace('.',','):value)+' EUR';
+  const date=new Date(value+'T00:00:00Z');
+  return <time dateTime={value}>{Number.isNaN(date.getTime())?value:dateDisplay.format(date)}</time>;
+ }
  return <div id="tax-amount-comparison">
   <button id="tax-compare-open" className="secondary-button" type="button" aria-expanded={open}
    aria-controls="tax-compare-result" onClick={()=>{if(!open)retry(x=>x+1);setOpen(!open)}}>{open?c.close:c.open}</button>
@@ -196,7 +215,8 @@ function TaxAmountComparison({root,saved,locale}:{root:string;saved:Review;local
    </div>:current.rows.length===0?<p role="status">{c.none}</p>:<table>
     <thead><tr><th scope="col">{c.field}</th><th scope="col">{t.revision} {previous}</th><th scope="col">{t.revision} {saved.revision}</th></tr></thead>
     <tbody>{current.rows.map(row=><tr data-tax-change={row.label} key={row.label}>
-     <th scope="row">{t[row.label]}</th><td>{display(row.before)}</td><td>{display(row.after)}</td>
+     <th scope="row">{row.kind==='date'?c.dates[row.label]:t[row.label]}</th>
+     <td>{display(row.kind,row.before)}</td><td>{display(row.kind,row.after)}</td>
     </tr>)}</tbody>
    </table>}
    </>}
@@ -587,7 +607,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
     <DddDownloadStatus year={year} locale={locale} dirty={dirty} historical={revision!==null} reviewed={loaded.status==='INPUTS_REVIEWED'}/>
     <DddFieldMap year={year} inputs={draft} dirty={dirty} revision={loaded.revision} locale={locale}/>
     <div className="paper-card"><header className="paper-heading"><h2>{t.history}</h2></header>
-     {active&&!dirty&&!busy&&loaded.revision>1&&<TaxAmountComparison key={year+':'+loaded.revision} root={root} saved={loaded} locale={locale}/>}
+     {active&&!dirty&&!busy&&loaded.revision>1&&<TaxRevisionComparison key={year+':'+loaded.revision} root={root} saved={loaded} locale={locale}/>}
 
      {historyError?<p role="alert">{t.error}</p>:!history?<p>{t.loading}</p>:history.items.length?<ul className="tax-history">
       {history.items.map(x=><li key={x.revision}><button type="button" className="document-row" disabled={busy} onClick={()=>openRevision(x.revision)}>
