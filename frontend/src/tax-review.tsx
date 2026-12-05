@@ -142,12 +142,14 @@ function normalized(v:string|null,signed:boolean){
 const comparisonCopy={
  sl:{open:'Primerjaj s prejšnjo različico',close:'Zapri primerjavo',field:'Podatek',
   dates:{periodStart:'Začetek obračuna',periodEnd:'Konec obračuna',assessmentStart:'Začetek obdobja odmere akontacije',assessmentEnd:'Konec obdobja odmere akontacije'},
-  none:'Med shranjenima različicama se datumi in zneski niso spremenili.',missing:'Ni vneseno',
-  note:'Primerjava prikazuje spremenjene datume in zneske. Ne primerja virov in ne izračuna davka.'},
+  annex:'Ugotovitev za Prilogo 16',annexNone:'Brez takih prihodkov',annexDeclared:'Vnosi v pregledu',
+  none:'Med shranjenima različicama se prikazani podatki niso spremenili.',missing:'Ni vneseno',
+  note:'Primerjava prikazuje spremenjene datume, zneske in povzetek Priloge 16. Ne primerja posameznih vnosov ali virov in ne izračuna davka.'},
  en:{open:'Compare with previous revision',close:'Close comparison',field:'Field',
   dates:{periodStart:'Return period start',periodEnd:'Return period end',assessmentStart:'Advance assessment period start',assessmentEnd:'Advance assessment period end'},
-  none:'No dates or amounts changed between the saved revisions.',missing:'Not entered',
-  note:'Only changed dates and amounts are shown. This does not compare evidence or calculate tax.'}
+  annex:'Annex 16 finding',annexNone:'No such revenue',annexDeclared:'Entries in review',
+  none:'None of the displayed fields changed between the saved revisions.',missing:'Not entered',
+  note:'Shows changed dates, amounts and the Annex 16 summary. This does not compare individual entries or evidence, or calculate tax.'}
 };
 const amountPairs=[
  ['revenueAmount',(x:Inputs)=>x.accountingRevenue],['adjustment',(x:Inputs)=>x.adjustment],
@@ -173,12 +175,19 @@ function canonicalSavedAmount(value:string|null){
  return sign+String(hundredths/100n)+'.'+String(hundredths%100n).padStart(2,'0');
 }
 
+function annexFinding(value:Inputs['disclosure']):string|null{
+ if(!value)return null;
+ // Keep an explicit finding of no related income distinct from no finding,
+ // or a declared draft whose rows have not been entered yet.
+ return value.choice==='NONE'?'NONE':String(value.entries.length);
+}
+
 function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;locale:Locale}){
  const c=comparisonCopy[locale],t=copies[locale],previous=saved.revision-1;
  const [open,setOpen]=useState(false),[request,retry]=useState(0);
  type Line=({
   kind:'amount';label:typeof amountPairs[number][0]
- }|{kind:'date';label:typeof datePairs[number][0]})&{before:string|null;after:string|null};
+ }|{kind:'date';label:typeof datePairs[number][0]}|{kind:'annex';label:'annexFinding'})&{before:string|null;after:string|null};
  const [result,setResult]=useState<{request:number;rows:Line[]|null}|null>(null);
  useEffect(()=>{
   if(!open)return;
@@ -191,7 +200,8 @@ function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;loc
     const rows:Line[]=[
      ...datePairs.map(([label,read])=>({kind:'date' as const,label,before:read(prior.inputs),after:read(saved.inputs)})),
      ...amountPairs.map(([label,read])=>({kind:'amount' as const,label,before:canonicalSavedAmount(read(prior.inputs)),
-      after:canonicalSavedAmount(read(saved.inputs))}))
+      after:canonicalSavedAmount(read(saved.inputs))})),
+     {kind:'annex' as const,label:'annexFinding' as const,before:annexFinding(prior.inputs.disclosure),after:annexFinding(saved.inputs.disclosure)}
     ].filter(row=>row.before!==row.after);
     if(!abort.signal.aborted)setResult({request,rows});
    }).catch(()=>{if(!abort.signal.aborted)setResult({request,rows:null})});
@@ -202,6 +212,7 @@ function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;loc
  function display(kind:Line['kind'],value:string|null){
   if(value===null)return c.missing;
   if(kind==='amount')return (locale==='sl'?value.replace('.',','):value)+' EUR';
+  if(kind==='annex')return value==='NONE'?c.annexNone:c.annexDeclared+': '+value;
   const date=new Date(value+'T00:00:00Z');
   return <time dateTime={value}>{Number.isNaN(date.getTime())?value:dateDisplay.format(date)}</time>;
  }
@@ -215,7 +226,7 @@ function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;loc
    </div>:current.rows.length===0?<p role="status">{c.none}</p>:<table>
     <thead><tr><th scope="col">{c.field}</th><th scope="col">{t.revision} {previous}</th><th scope="col">{t.revision} {saved.revision}</th></tr></thead>
     <tbody>{current.rows.map(row=><tr data-tax-change={row.label} key={row.label}>
-     <th scope="row">{row.kind==='date'?c.dates[row.label]:t[row.label]}</th>
+     <th scope="row">{row.kind==='date'?c.dates[row.label]:row.kind==='annex'?c.annex:t[row.label]}</th>
      <td>{display(row.kind,row.before)}</td><td>{display(row.kind,row.after)}</td>
     </tr>)}</tbody>
    </table>}
