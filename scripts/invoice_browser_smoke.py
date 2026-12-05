@@ -96,9 +96,48 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
 
             call("POST", root + "/window/rect", {"width": 1280, "height": 900})
             call("POST", root + "/url", {"url": base})
+            def system_colors(theme):
+                call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.setEmulatedMedia","params":{
+                    "features":[{"name":"prefers-color-scheme","value":theme}] if theme else [],
+                }})
+            def verify_theme(theme,preference):
+                eventually(lambda: js("""const [theme,preference]=arguments;
+                    return getComputedStyle(document.documentElement).colorScheme===theme &&
+                        document.querySelector('#theme')?.value===preference &&
+                        getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim()===(theme==='dark'?'#102019':'#f3f5ef');
+                """,theme,preference))
+            system_colors("dark")
+            verify_theme("dark","system")
+            click("#theme option[value=light]")
+            verify_theme("light","light")
             type_text("#username", username)
             type_text("#password", password)
             click(".login-form button")
+            eventually(lambda: js("return !!document.querySelector('nav');"))
+            call("POST", root + "/refresh", {})
+            eventually(lambda: js("return !!document.querySelector('nav');"))
+            verify_theme("light","light")
+            click("#theme option[value=system]")
+            verify_theme("dark","system")
+            system_colors("light")
+            verify_theme("light","system")
+            click("#theme option[value=dark]")
+            verify_theme("dark","dark")
+            click("#locale option[value=en]")
+            eventually(lambda: js("return document.querySelector('#theme').getAttribute('aria-label')==='Color theme';"))
+            call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride","params":{
+                "width":390,"height":844,"deviceScaleFactor":2,"mobile":True,
+            }})
+            click("nav a[href='#document-branding']")
+            eventually(lambda: js("return document.querySelector('#document-branding h1')?.getClientRects().length;"))
+            assert js("return document.documentElement.clientWidth===390 && document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+            click("#theme option[value=system]")
+            verify_theme("light","system")
+            system_colors(None)
+            click("#locale option[value=sl]")
+            eventually(lambda: js("return document.querySelector('#theme').getAttribute('aria-label')==='Barvna tema';"))
+            call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
+            print("Browser appearance passed: device preference, explicit overrides, reload, live device change and bilingual 390px toolbar")
             click("nav a[href='#document-branding']")
             eventually(lambda: js("return document.querySelector('#document-logo-file')?.disabled===false;"))
             from branding_smoke import png

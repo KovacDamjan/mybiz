@@ -19,7 +19,16 @@ import {AccountSecurity} from './account-security';
 import {DocumentBranding} from './document-branding';
 import {CompanyProfile} from './company-profile';
 import {Brand,Icon} from './icons';
+import {applyTheme,normalizeTheme,readTheme,saveTheme,type ThemePreference} from './theme';
 import './style.css';
+
+const initialTheme=readTheme();
+// Set the correct initial palette before React paints the first screen.
+applyTheme(initialTheme,false);
+const themeCopy={
+ sl:{label:'Barvna tema',system:'Sistem',light:'Svetla',dark:'Temna'},
+ en:{label:'Color theme',system:'System',light:'Light',dark:'Dark'}
+};
 
 const nav={
  sl:{'booked-invoice':'Knjiženi račun',overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',finance:'Finance',expenses:'Stroški',assets:'Osnovna sredstva',reports:'Letni pregled','tax-review':'FURS','tax-calendar':'Koledar',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Poslovanje na enem mestu',intro:'Preveri letošnje poslovanje ali nadaljuj z delom.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino','account-security':'Varnost','document-branding':'Videz dokumentov','company-profile':'Podatki podjetja',secondFactor:'Koda iz aplikacije ali obnovitvena koda',secondHelp:'Vnesi svežo kodo ali eno od obnovitvenih kod.',loginLimited:'Preveč poskusov prijave. Počakaj pol minute in poskusi znova.'},
@@ -35,6 +44,7 @@ function readRoute():Route{
 
 function App(){
  const [locale,setLocale]=useState<Locale>(initialLocale);
+ const [theme,setTheme]=useState<ThemePreference>(initialTheme);
  const [selectedOrg,setSelectedOrg]=useState('');
  const [user,setUser]=useState<Identity|null>(null);
  const [route,setRoute]=useState<Route>(readRoute);
@@ -47,6 +57,7 @@ function App(){
  const t=messages[locale],n=nav[locale];
  const org=user?.organizations.find(o=>o.id===selectedOrg)??user?.organizations[0];
  useEffect(()=>{document.documentElement.lang=locale;saveLocale(locale)},[locale]);
+ useEffect(()=>{saveTheme(theme);return applyTheme(theme)},[theme]);
  useEffect(()=>{
   function sync(){
    if(location.hash==='#main-content')return;
@@ -72,6 +83,11 @@ function App(){
   if(taxReviewRef.current?.openYear(year))location.hash='#tax-review';
  }
  const language=<select id="locale" aria-label={t.language} value={locale} onChange={e=>setLocale(e.target.value==='en'?'en':'sl')}><option value="sl">Slovenščina</option><option value="en">English</option></select>;
+ const appearance=themeCopy[locale];
+ const themePicker=<select className="theme-picker" id="theme" aria-label={appearance.label} title={appearance.label} value={theme}
+  onChange={e=>setTheme(normalizeTheme(e.target.value))}>
+  <option value="system">{appearance.system}</option><option value="light">{appearance.light}</option><option value="dark">{appearance.dark}</option>
+ </select>;
  return <div className={user?'layout':'auth-shell'}>
   <a className="skip-link" href="#main-content">{n.skip}</a>
   {user&&<aside className="sidebar">
@@ -81,7 +97,7 @@ function App(){
    <div className="sidebar-footer"><span className="environment-tag"><span/>{n.demo}</span><button className="logout" type="button" aria-label={t.logout} disabled={busy} onClick={signOut}><Icon name="exit" size={17}/><span>{t.logout}</span></button></div>
   </aside>}
   <main id="main-content" className={user?'main-shell':'auth-main'} tabIndex={-1}>
-   {user?<header className="workspace-top"><div className="breadcrumbs"><span>{route==='quotes'||route==='invoice-drafts'||route==='booked-invoice'||route==='credits'||route==='contracts'?n.sales:n.directory}</span><span aria-hidden="true">/</span><strong>{n[route]}</strong></div><div className="workspace-tools">{language}<span className="avatar" title={user.username} aria-label={user.username}>{user.username.slice(0,2).toUpperCase()}</span></div></header>:<header className="auth-top"><Brand/>{language}</header>}
+   {user?<header className="workspace-top"><div className="breadcrumbs"><span>{route==='quotes'||route==='invoice-drafts'||route==='booked-invoice'||route==='credits'||route==='contracts'?n.sales:n.directory}</span><span aria-hidden="true">/</span><strong>{n[route]}</strong></div><div className="workspace-tools">{themePicker}{language}<span className="avatar" title={user.username} aria-label={user.username}>{user.username.slice(0,2).toUpperCase()}</span></div></header>:<header className="auth-top"><Brand/><div className="workspace-tools">{themePicker}{language}</div></header>}
    {error&&<p className="feedback error" role="alert">{t.authError}</p>}
    {limited&&!user&&<p className="feedback error" role="alert">{n.loginLimited}</p>}
    {loading?<p className="loading" role="status">{t.checking}</p>:user?<div className="workspace-body">
