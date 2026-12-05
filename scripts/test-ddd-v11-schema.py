@@ -218,7 +218,9 @@ def capture_doc(raw, calculated=False):
         ("MYBIZ_DDD_FICTIONAL_CALCULATION_2026", 4, CALCULATED_FIELDS) if calculated
         else ("MYBIZ_DDD_FICTIONAL_REVIEW_2026", 2, CAPTURE_FIELDS)
     )
-    if type(data) is not dict or set(data) != {"fixture", "revision", "amounts"} \
+    fields = {"fixture", "revision", "amounts"} | ({"annex16"} if calculated else set())
+    if type(data) is not dict or set(data) != fields \
+            or (calculated and data["annex16"] != "NONE") \
             or data["fixture"] != label \
             or type(data["revision"]) is not int or data["revision"] != revision \
             or data["amounts"] != amounts:
@@ -237,12 +239,16 @@ def capture_doc(raw, calculated=False):
     return doc
 
 
-def check_capture(schema, raw, calculated=False):
-    doc = parse_without_doctype(xml.tostring(capture_doc(raw, calculated), encoding="UTF-8"), parser())
+def verify_capture_document(schema, doc, expected):
     schema.assertValid(doc)
     verify_probe_envelope(doc)
-    expected = CALCULATED_FIELDS if calculated else CAPTURE_FIELDS
     verify_part_vi(doc, expected)
+
+
+def check_capture(schema, raw, calculated=False):
+    doc = parse_without_doctype(xml.tostring(capture_doc(raw, calculated), encoding="UTF-8"), parser())
+    expected = CALCULATED_FIELDS if calculated else CAPTURE_FIELDS
+    verify_capture_document(schema, doc, expected)
     return expected
 
 
@@ -299,10 +305,17 @@ def verify_annex_document(schema, doc):
         raise ValueError("Restated Annex 16 rows or totals differ")
 
 
-def rehearse_local_download(schema, annex_raw, calculated_raw):
+def rehearse_local_download(schema, calculated_raw, annex_raw=None):
     """Round-trip the exact synthetic file bytes, never writing a release artifact."""
-    doc = build_annex_capture(annex_raw, calculated_raw)
-    verify_annex_document(schema, doc)
+    doc = capture_doc(calculated_raw, calculated=True) if annex_raw is None else build_annex_capture(annex_raw, calculated_raw)
+
+    def verify(candidate):
+        if annex_raw is None:
+            verify_capture_document(schema, candidate, CALCULATED_FIELDS)
+        else:
+            verify_annex_document(schema, candidate)
+
+    verify(doc)
     payload = xml.tostring(doc, encoding="UTF-8", xml_declaration=True)
     if not payload.startswith(b"<?xml ") or payload.startswith(b"\xef\xbb\xbf"):
         raise ValueError("The synthetic file must be UTF-8 XML without leading bytes")
@@ -349,7 +362,7 @@ def rehearse_local_download(schema, annex_raw, calculated_raw):
         transferred = path.read_bytes()
         if sha256(transferred).digest() != sha256(payload).digest():
             raise ValueError("Local transfer changed the bytes")
-        verify_annex_document(schema, parse_without_doctype(transferred, parser()))
+        verify(parse_without_doctype(transferred, parser()))
     return filename, len(payload)
 
 
@@ -436,7 +449,7 @@ def run_checks(schema):
         check_capture(schema, json.dumps(valid_capture)[:-1] + ', "revision": 2}')
 
     valid_calculated = {"fixture": "MYBIZ_DDD_FICTIONAL_CALCULATION_2026", "revision": 4,
-                        "amounts": CALCULATED_FIELDS}
+                        "amounts": CALCULATED_FIELDS, "annex16": "NONE"}
     test.assertEqual(check_capture(schema, json.dumps(valid_calculated), calculated=True), CALCULATED_FIELDS)
     for wrong_amounts in ({**CALCULATED_FIELDS, "E840": "228.00"},
                           {**CALCULATED_FIELDS, "E780": "729.00"},
@@ -445,6 +458,10 @@ def run_checks(schema):
             check_capture(schema, json.dumps({**valid_calculated, "amounts": wrong_amounts}), calculated=True)
     with test.assertRaises(ValueError):
         check_capture(schema, json.dumps(valid_capture), calculated=True)
+    for declaration in (None, "DECLARED", ""):
+        with test.assertRaises(ValueError):
+            rehearse_local_download(schema, json.dumps({**valid_calculated, "annex16": declaration}))
+    _, no_annex_size = rehearse_local_download(schema, json.dumps(valid_calculated))
 
     annex_fixture = {"fixture": "MYBIZ_DDD_FICTIONAL_ANNEX16_2026", "revision": 5,
                      "rows": ANNEX_ROWS, "totals": {"A":"0.10","B":"0.20","C":"100.01","all":"100.31"}}
@@ -452,9 +469,10 @@ def run_checks(schema):
         return parse_without_doctype(xml.tostring(build_annex_capture(json.dumps(annex_fixture),
                     json.dumps(valid_calculated)),encoding="UTF-8"),parser())
     verify_annex_document(schema, fresh_annex())
-    name, size = rehearse_local_download(schema, json.dumps(annex_fixture), json.dumps(valid_calculated))
+    name, size = rehearse_local_download(schema, json.dumps(valid_calculated), json.dumps(annex_fixture))
     test.assertEqual(name, "MYBIZ-SYNTHETIC-DO-NOT-FILE-DDD-DDD-2026.xml")
-    test.assertGreater(size, 1000)
+    test.assertGreater(no_annex_size, 1000)
+    test.assertGreater(size, no_annex_size)
     for where, value in (
         (lambda doc: doc.find(f"{{{EDP}}}Header/{{{EDP}}}taxpayer/{{{EDP}}}name"), "UNVERIFIED TEST SUBJECT"),
         (lambda doc: at(doc, "d:body/d:DDD_DDD/d:PeriodStart"), "2026-02-01T00:00:00"),
@@ -505,12 +523,12 @@ if __name__ == "__main__":
         print("DDD v11: frozen synthetic amounts survived XML serialization; all other Part VI amounts remain nil.")
     if config.calculated_fixture is not None:
         with config.calculated_fixture.open("rb") as source:
-            check_capture(schema, source.read(1025), calculated=True)
-        print("DDD v11: saved synthetic review populated six computed fields without rounding; no liability or balance fields.")
+            rehearse_local_download(schema, source.read(1025))
+        print("DDD v11: temporary synthetic XML without Annex 16 matched the saved explicit NONE finding and exact Part VI.")
     if config.annex_fixture is not None:
         if config.calculated_fixture is None:
             args.error("--annex-fixture requires --calculated-fixture")
         with config.annex_fixture.open("rb") as annex, config.calculated_fixture.open("rb") as calculated:
-            rehearse_local_download(schema, annex.read(1025), calculated.read(1025))
+            rehearse_local_download(schema, calculated.read(1025), annex.read(1025))
         print("DDD v11: a temporary synthetic XML file round-tripped with exact Part VI and Annex 16; no file retained or uploaded.")
     print("DDD v11: synthetic structure, negative cases and offline dependency pin passed.")

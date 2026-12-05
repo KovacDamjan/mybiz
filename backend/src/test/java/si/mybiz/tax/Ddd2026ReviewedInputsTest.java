@@ -35,7 +35,7 @@ class Ddd2026ReviewedInputsTest {
         new AnnualDisclosure.Entry("MYBIZ FICTIONAL ŠKRJANEC","10000004",AnnualDisclosure.Kind.C,"100.01","Synthetic underlying record C"));
     private static final AnnualDisclosure.Totals ANNEX_TOTALS=new AnnualDisclosure.Totals("0.10","0.20","100.01","100.31");
     private record Proof(Ddd2026ReviewedInputs.Captured base,Map<String,String> calculated,
-                         AnnualTaxReviewController.Review annex) {}
+                         AnnualTaxReviewController.Review noAnnex,AnnualTaxReviewController.Review annex) {}
 
 
 
@@ -122,7 +122,7 @@ class Ddd2026ReviewedInputsTest {
             assertEquals(AnnualDisclosure.Choice.NONE,saved.inputs().disclosure().choice());
             assertEquals(common.amounts(),Ddd2026ReviewedInputs.capture(annex).amounts());
             assertFalse(annex.filingAvailable());
-            return new Proof(frozen,calculated,annex);
+            return new Proof(frozen,calculated,saved,annex);
         });
         assertEquals(0,db.queryForObject("select count(*) from annual_tax_review_revisions where organization_id=?",Integer.class,org));
         // An optional handoff to the offline pinned-XSD proof. Only this test's
@@ -135,8 +135,13 @@ class Ddd2026ReviewedInputsTest {
             var dir=Path.of(fixtureDirectory);
             writeFixture(dir.resolve("ddd-2026-synthetic-inputs.json"),"MYBIZ_DDD_FICTIONAL_REVIEW_2026",
                 capture.base().revision(),capture.base().amounts());
-            writeFixture(dir.resolve("ddd-2026-synthetic-calculation.json"),"MYBIZ_DDD_FICTIONAL_CALCULATION_2026",
-                4,capture.calculated());
+            var none=capture.noAnnex();
+            assertEquals(AnnualDisclosure.Choice.NONE,none.inputs().disclosure().choice());
+            assertTrue(none.inputs().disclosure().entries().isEmpty());
+            var noAnnexPayload=Map.of("fixture","MYBIZ_DDD_FICTIONAL_CALCULATION_2026",
+                "revision",none.revision(),"amounts",capture.calculated(),"annex16",none.inputs().disclosure().choice().name());
+            Files.writeString(dir.resolve("ddd-2026-synthetic-calculation.json"),new ObjectMapper().writeValueAsString(noAnnexPayload),
+                java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE);
             var annex=capture.annex();
             assertEquals(ANNEX_ROWS,annex.inputs().disclosure().entries());
             assertEquals(ANNEX_TOTALS,annex.disclosureTotals());

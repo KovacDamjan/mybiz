@@ -211,7 +211,11 @@ the manual validation gate, and no credentials belong in the repository.
    to a temporary directory, reopened and verified byte-for-byte, checked
    against both locked schemas and the expected Part VI/Annex 16 values,
    then deleted. No file is retained as a CI artifact or sent to eDavki.
-   The offline fixture has no taxpayer number and is not an upload candidate.
+   Both attachment variants are tested from saved data: an explicit NONE
+   finding produces a false inclusion flag and no Annex 16 element, while
+   DECLARED carries the exact reviewed rows. A missing finding is never
+   interpreted as NONE. The offline fixture has no taxpayer number and is
+   not an upload candidate.
    The database-derived probes also pin the whole synthetic assessment profile
    and distinguish omitted values encoded as nil from explicit amounts. Tests
    reject schema-valid changes to residency, insurance, regular assessment and
