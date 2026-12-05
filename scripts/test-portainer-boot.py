@@ -1,22 +1,27 @@
 """Only synthetic data, for the fixed local TLS origin of the package rehearsal."""
-from hashlib import sha256
+from base64 import b32decode
+from hashlib import sha1, sha256
+import hmac
 import http.cookiejar
 import json
 import os
 from pathlib import Path
 import ssl
+import struct
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from uuid import uuid4
 
 mode, path = sys.argv[1:]
-assert mode in ("create", "reopen", "upgrade-create", "upgrade-reopen")
+assert mode in ("create", "reopen", "upgrade-create", "upgrade-reopen", "mfa-enroll", "mfa-wrong-key")
 origin = "https://localhost:18443"
 ctx = ssl.create_default_context(cafile=os.environ["SSL_CERT_FILE"])
 jar = http.cookiejar.CookieJar()
-http = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), urllib.request.HTTPCookieProcessor(jar))
+http = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx),
+                                  urllib.request.HTTPCookieProcessor(jar))
 
 
 def request(path, expected=200, method="GET", data=None, csrf=False, form=False):
@@ -67,9 +72,55 @@ def verify_receipt(endpoint):
         raise AssertionError("Synthetic receipt unexpectedly available without owner login")
 
 
+def current_code(seed, offset):
+    while True:
+        now = time.time()
+        step = int(now // 30)
+        remaining = (step + 1) * 30 - now
+        if remaining > 5:
+            break
+        time.sleep(remaining + 0.05)
+    raw = hmac.new(b32decode(seed), struct.pack(">Q",step+offset), sha1).digest()
+    off = raw[-1] & 15
+    value = struct.unpack(">I",raw[off:off+4])[0] & 0x7fffffff
+    return f"{value % 1000000:06d}"
+
+
+identity_data = {"username":os.environ["MYBIZ_REHEARSAL_OWNER"],
+                 "password":os.environ["MYBIZ_REHEARSAL_PASSWORD"]}
+factor = os.environ.get("MYBIZ_REHEARSAL_FACTOR_FIXTURE")
 request("/api/v1/auth/me", 401)
-request("/api/v1/auth/login", 204, "POST", {"username":os.environ["MYBIZ_REHEARSAL_OWNER"],
-    "password":os.environ["MYBIZ_REHEARSAL_PASSWORD"]}, csrf=True, form=True)
+if mode == "mfa-enroll":
+    assert factor
+    request("/api/v1/auth/login",204,"POST",identity_data,csrf=True,form=True)
+    enrollment=request("/api/v1/auth/mfa/enroll",200,"POST",{"password":identity_data["password"]},csrf=True)
+    saved=request("/api/v1/auth/mfa/enable",200,"POST",
+        {"id":enrollment["id"],"code":current_code(enrollment["secret"],-1)},csrf=True)
+    assert len(set(saved["codes"]))==10
+    request("/api/v1/auth/me",401)
+    # This synthetic secret stays only in the private disposable scratch directory.
+    fd=os.open(factor,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    with os.fdopen(fd,"w") as out:
+        out.write(enrollment["secret"])
+    print("Package MFA enrolled on the synthetic owner; pre-enrollment session revoked.")
+    sys.exit(0)
+
+if factor:
+    seed=Path(factor).read_text()
+    request("/api/v1/auth/login",428,"POST",identity_data,csrf=True,form=True)
+    request("/api/v1/auth/me",401)
+    attempt={**identity_data,"secondFactor":current_code(seed,0)}
+    if mode == "mfa-wrong-key":
+        request("/api/v1/auth/login",401,"POST",attempt,csrf=True,form=True)
+        request("/api/v1/auth/me",401)
+        print("Package recovery with a different key rejects the original authenticator.")
+        sys.exit(0)
+    request("/api/v1/auth/login",204,"POST",attempt,csrf=True,form=True)
+    state=request("/api/v1/auth/mfa",200)
+    assert state["enabled"] and state["recoveryRemaining"]==10
+else:
+    assert mode != "mfa-wrong-key"
+    request("/api/v1/auth/login",204,"POST",identity_data,csrf=True,form=True)
 assert any(c.secure and (c.has_nonstandard_attr("HttpOnly") or c.has_nonstandard_attr("HTTPOnly"))
     for c in jar if c.name=="JSESSIONID"), "Secure HttpOnly session cookie was not set"
 identity = request("/api/v1/auth/me")
@@ -146,4 +197,5 @@ else:
     verify_receipt(entry+"/files/RECEIPT")
 request("/api/v1/auth/logout",204,"POST",csrf=True)
 request("/api/v1/auth/me",401)
-print(f"Package {mode}: HTTPS owner, invoice draft, annual target, review history and exact protected synthetic receipt.")
+print(f"Package {mode}: HTTPS owner, invoice draft, annual target, review history and exact protected synthetic receipt."
+      + (" Original authenticator worked; all recovery codes remain unused." if factor else ""))

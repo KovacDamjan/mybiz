@@ -119,6 +119,9 @@ unset MYBIZ_OWNER_USERNAME MYBIZ_OWNER_PASSWORD MYBIZ_ORGANIZATION_NAME
 compose up -d --no-build --pull never
 wait_health
 python3 "$script/test-portainer-boot.py" reopen "$scratch/probe.json"
+# Enroll after the password-only recreation check, before taking the bundle.
+export MYBIZ_REHEARSAL_FACTOR_FIXTURE="$scratch/owner-factor"
+python3 "$script/test-portainer-boot.py" mfa-enroll "$scratch/probe.json"
 db_id=$(compose ps -q db)
 bundle=$(MYBIZ_BACKUP_RELEASE="$rev" sh "$package/scripts/backup-database.sh" "$db_id" "$scratch/bundles")
 docker exec -i "$db_id" psql -X -qw -U mybiz -d mybiz -v ON_ERROR_STOP=1 -At \
@@ -198,7 +201,17 @@ docker volume create --label mybiz.purpose=portainer-ci-recovery "$recovery_volu
 made_recovery=yes
 export MYBIZ_DB_VOLUME="$recovery_volume"
 restore_fresh_volume "$recovery_volume"
-compose up -d --no-build --pull never
+# Negative test only on the newly restored disposable copy; turn the original
+# key back on before reading any protected records.
+wrong_key="$(openssl rand -base64 32)"
+[ "$wrong_key" != "$MYBIZ_TOTP_KEY" ] || die 'Expected a separate wrong key.'
+echo "::add-mask::$wrong_key"
+MYBIZ_TOTP_KEY="$wrong_key" compose up -d --no-build --pull never
+wait_health
+assert_db_mount "$(compose ps -q db)" "$recovery_volume"
+python3 "$script/test-portainer-boot.py" mfa-wrong-key "$scratch/probe.json"
+unset wrong_key
+compose up -d --force-recreate --no-deps --no-build --pull never backend frontend
 wait_health
 assert_db_mount "$(compose ps -q db)" "$recovery_volume"
 python3 "$script/test-portainer-boot.py" reopen "$scratch/probe.json"

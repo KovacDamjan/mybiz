@@ -81,6 +81,20 @@ recent issued originals and their numbers outside that backup. A matching
 counter and ledger inside one older backup cannot identify newer documents.
 
 
+### Authenticator recovery check
+
+The disposable package rollback rehearsal enables a synthetic owner’s second
+factor before backup. The restored copy rejects password-only access and
+rejects the original authenticator code when the app is started with a
+different encryption key. With the original `MYBIZ_TOTP_KEY` back in place,
+the original authenticator opens the restored copy over HTTPS, verifies
+protected records, and leaves all recovery codes unused. The original source
+copy also remains usable. No recovery codes or seeds enter the package.
+
+For a real recovery, keep the same `MYBIZ_TOTP_KEY` in separately protected
+configuration. Do not generate a new key just because this is a fresh
+installation or a newly restored volume.
+
 ### In-place V27 backend upgrade rehearsal
 
 The private loopback CI upgrade starts the exact backend source from before
