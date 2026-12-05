@@ -113,7 +113,12 @@ tls=$(docker run --pull=never -d --network host --entrypoint nginx \
  -v "$scratch/https.conf:/tmp/mybiz-https.conf:ro" -v "$SSL_CERT_FILE:/tmp/mybiz-cert.pem:ro" \
  -v "$scratch/key.pem:/tmp/mybiz-key.pem:ro" "$frontend_ref" -c /tmp/mybiz-https.conf -g 'daemon off;')
 check() {
- curl --noproxy '*' -fsS --retry 30 --retry-all-errors --retry-delay 2 --cacert "$SSL_CERT_FILE" https://localhost:18443/health | grep -q '"status":"UP"'
+ if ! curl --noproxy '*' -fsS --retry 30 --retry-all-errors --retry-delay 2 --cacert "$SSL_CERT_FILE" https://localhost:18443/health | grep -q '"status":"UP"'; then
+    compose ps -a >&2
+    compose logs --tail=35 db backend frontend >&2
+    docker logs --tail=35 "$tls" >&2
+    die 'Current-image loopback HTTPS health check did not pass.'
+ fi
  dbid=$(compose ps -q db)
  for svc in backend frontend; do
     mode=$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$(compose ps -q "$svc")")

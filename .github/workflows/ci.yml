@@ -239,6 +239,10 @@ jobs:
           sh scripts/rehearse-portainer-package.sh "$RUNNER_TEMP/mybiz-portainer"
       - name: Rehearse current images in the private loopback topology
         if: matrix.test_issuance == 'true'
+        env:
+          # Needed while resolving the source Compose project for the image IDs.
+          # The isolated stack generates separate credentials in its script.
+          DB_PASSWORD: ci-ephemeral-only
         run: |
           images=()
           for service in db backend frontend; do
