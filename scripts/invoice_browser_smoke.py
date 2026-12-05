@@ -61,8 +61,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             }}})["sessionId"]
             root = "/session/" + session
 
-            def js(script):
-                return call("POST", root + "/execute/sync", {"script": script, "args": []})
+            def js(script, *args):
+                return call("POST", root + "/execute/sync", {"script": script, "args": list(args)})
 
             def find(selector, by="css selector"):
                 def located():
@@ -687,6 +687,16 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-inputs fieldset')?.disabled&&document.querySelector('#tax-advancesPaid')?.value==='';"))
             assert js("return document.querySelector('#revenue-ref-0').value==='EVIDENCE-24' && document.querySelector('#revenue-evidence [data-evidence-total]').textContent==='€680.20';")
             assert js("return !document.querySelector('#tax-directional').checked && !document.querySelector('#tax-directional-increases');")
+            def assert_ddd_download(state, title, year, availability):
+                assert js("""const card=document.querySelector('#tax-ddd-download');
+                    const [state,title,year,availability]=arguments;
+                    return !!card && card.querySelector('h2').textContent===title
+                        && card.querySelector('header p').textContent===year
+                        && card.textContent.includes(availability)
+                        && !!card.querySelector('[data-ddd-preparation="'+state+'"]')
+                        && !card.querySelector('a,button,form,[download]');
+                """, state,title,str(year),availability)
+            assert_ddd_download("historical", "DDD-DDD download (XML)", 2024, "does not have a verified export")
             def verify_tax_print(locale, title, revision, warning, required, missing):
                 original = call("GET", root + "/window")
                 prior = set(call("GET", root + "/window/handles"))
@@ -727,6 +737,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Letni obračun FURS';"))
             assert js("return document.querySelector('#tax-review .report-notice').textContent.includes('ne izdela XML-ja');")
+            assert_ddd_download("reviewed", "Prenos DDD-DDD (XML)", 2024, "za to davčno leto še nima preverjenega izvoza")
             assert js("return document.querySelector('#tax-disclosure-total').textContent==='10,25 EUR' && document.querySelector('[data-disclosure=id]').value==='10000001';")
             assert js("return document.querySelector('#tax-directional-increases').value==='0.30' && document.querySelector('#tax-directional-decreases').value==='0.30' && document.querySelector('label:has(#tax-directional-decreases)').textContent.includes('Zmanjšanja');")
             click("#tax-compare-open")
@@ -757,11 +768,13 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2026-01-01';"))
             assert js("return !document.querySelector('#tax-year-error');")
             assert js("return !document.querySelector('#tax-amount-comparison');")
+            assert_ddd_download("draft", "Prenos DDD-DDD (XML)", 2026, "še preverjamo pravila")
             assert js("return document.querySelectorAll('#tax-ddd-map [data-ddd-field]').length===4;")
             assert js("return document.querySelector('#tax-ddd-map [data-ddd-field=\"2\"] dd').textContent==='Ni vneseno';")
             type_text("#tax-accountingRevenue", "680,20")
             type_text("#tax-adjustment", "-5")
             type_text("#tax-advancesPaid", "12,20")
+            assert_ddd_download("unsaved", "Prenos DDD-DDD (XML)", 2026, "še preverjamo pravila")
             assert js("return ['2','3','25'].every(k=>document.querySelector('[data-ddd-field=\"'+k+'\"] dd').textContent==='Ni vneseno');")
             click("#tax-directional")
             type_text("#tax-directional-decreases", "5")

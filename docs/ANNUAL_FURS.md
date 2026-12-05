@@ -183,6 +183,15 @@ calculated, copied from the structural example or set to zero. This
 deliberately incomplete sample is **not** an importable filing and no XML
 file is written. Do not send it to beta or production eDavki.
 
+### Manual XML download status
+
+The bilingual annual workflow shows the selected tax year, whether export rules
+are still under verification or no verified export is available for that year,
+and the current preparation state (draft, unsaved, reviewed or historical).
+Neither reviewing inputs nor opening a historical revision unlocks an XML file.
+There is no download action until verified support is wired on the server. The
+owner, not MyBiz, will import the file manually.
+
 ### Comparing saved amounts
 
 The FURS history can compare a saved revision with its predecessor in the

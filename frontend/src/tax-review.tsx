@@ -83,6 +83,38 @@ const printCopies={
   savedOnly:'Save changes before printing.',blocked:'The browser did not open the print view. Allow pop-ups for MyBiz and try again.',
   missing:'Not entered',annex:'Annex 16',annexNone:'No such revenue',annexDeclared:'Entries in review'}
 };
+const downloadCopy={
+ sl:{title:'Prenos DDD-DDD (XML)', unavailable:'Uradni prenos še ni na voljo.',
+  manual:'Ko bo izvoz na voljo, datoteko preneseš tukaj in jo sam uvoziš v eDavke.',
+  notSupported:'MyBiz za to davčno leto še nima preverjenega izvoza.',
+  verification:'Za to leto še preverjamo pravila in vsebino datoteke za uvoz.',
+  unsaved:'Neshranjene spremembe niso del pregledane različice.',
+  historical:'Gledaš zgodovinsko različico. Za pripravo izvoza uporabi zadnjo različico.',
+  reviewed:'Podatki so pregledani, vendar datoteka za oddajo še ni na voljo.',
+  draft:'Najprej dopolni podatke in shrani pregledano različico.'},
+ en:{title:'DDD-DDD download (XML)', unavailable:'The official download is not available yet.',
+  manual:'Once export is available, download the file here and import it into eDavki yourself.',
+  notSupported:'MyBiz does not have a verified export for this tax year yet.',
+  verification:'The rules and import file for this year are still being verified.',
+  unsaved:'Unsaved changes are not part of the reviewed revision.',
+  historical:'This is a past revision. Use the latest revision to prepare for export.',
+  reviewed:'Inputs are reviewed, but a file for filing is not available yet.',
+  draft:'Complete the inputs and save a reviewed revision first.'},
+};
+
+function DddDownloadStatus({year,locale,dirty,historical,reviewed}:{year:number;locale:Locale;dirty:boolean;historical:boolean;reviewed:boolean}){
+ const c=downloadCopy[locale];
+ // This is preparation guidance only. Do not infer export permission from review status or year.
+ const state=historical?'historical':dirty?'unsaved':reviewed?'reviewed':'draft';
+ return <section className="paper-card" id="tax-ddd-download" aria-labelledby="tax-ddd-download-heading">
+  <header className="paper-heading"><div><p>{year}</p><h2 id="tax-ddd-download-heading">{c.title}</h2></div></header>
+  <p><strong>{c.unavailable}</strong></p>
+  <p>{year===2026?c.verification:c.notSupported}</p>
+  <p data-ddd-preparation={state}>{c[state]}</p>
+  <p>{c.manual}</p>
+ </section>;
+}
+
 const moneyKeys=['accountingRevenue','adjustment','advancesAssessed','advancesPaid','contributionsRecorded'] as const;
 type MoneyKey=typeof moneyKeys[number];
 
@@ -441,6 +473,7 @@ export function TaxReview({org,locale,canWrite,active}:{org:string;locale:Locale
     </fieldset>
    </form>
    <div className="tax-rail">
+    <DddDownloadStatus year={year} locale={locale} dirty={dirty} historical={revision!==null} reviewed={loaded.status==='INPUTS_REVIEWED'}/>
     <div className="paper-card"><header className="paper-heading"><h2>{t.readiness}</h2></header>
      {check.length?<ul className="tax-blockers">{check.map(k=><li key={k}>{t[k]}</li>)}</ul>:<p>{t.complete}</p>}
     </div>

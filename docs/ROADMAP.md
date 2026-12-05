@@ -148,10 +148,12 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   kept the chosen 172.26.0.0/16 and the database volume without an
   inter-container firewall workaround. The owner performs the real
   migration and checks login and restart; CI does not touch the NAS.
-- Annual DDD-DDD remains the first external acceptance dependency:
-  an authorized synthetic BETA subject, the applicable year's verified
-  form and rules, and validation against independent expected results.
-  No portal upload or filing has been done. Do not equate local schema
-  acceptance or any of the internal reports with this gate.
+- Annual DDD-DDD is download-only. The bilingual review now explains why
+  the selected year cannot yet be exported and distinguishes unsaved, draft,
+  reviewed and historical inputs. No XML action is available yet. Release
+  requires the applicable year's verified rules and format, and independent
+  validation of the manual import path. Do not equate schema acceptance or
+  internal reports with this gate. No portal access or integration is required
+  for ongoing development.
 - No live issuance, real delivery, payment or tax-file export was enabled.
   See [release acceptance](ACCEPTANCE.md) for what still needs tests.
