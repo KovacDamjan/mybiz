@@ -22,12 +22,22 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import si.mybiz.identity.OrganizationAccess;
+import si.mybiz.reports.ExpenseWorkbook;
 
 @RestController
 @RequestMapping("/api/v1/organizations/{org}/expenses")
 public class ExpensesController {
     private static final int MAX_BYTES = 8 * 1024 * 1024;
     private static final int PAGE_SIZE = 25;
+    private static final int EXPORT_LIMIT = 2000;
+    private static final MediaType XLSX=MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    private static final String MATCHING="""
+        where e.organization_id=? and (e.archived_at is not null)=? and (?::uuid is null or e.category_id=?)
+          and (?::date is null or (e.document_date>=? and e.document_date<?))
+          and (strpos(lower(e.supplier_name),lower(?))>0 or strpos(lower(e.document_number),lower(?))>0
+            or strpos(lower(e.description),lower(?))>0)
+        order by e.document_date desc,e.id limit ? offset ?
+        """;
     private final JdbcTemplate db;
     private final OrganizationAccess access;
 
@@ -72,17 +82,38 @@ public class ExpensesController {
             @RequestParam(defaultValue="") String q, @RequestParam(required=false) UUID categoryId,
             @RequestParam(required=false) Integer year) {
         access.require(user, org, false);
-        if (page<0 || page>10000 || (year!=null && (year<1900 || year>9998))) throw bad();
+        if (page<0 || page>10000) throw bad();
+        return db.queryForList(query()+MATCHING,matching(org,archived,q,categoryId,year,PAGE_SIZE,page*PAGE_SIZE));
+    }
+
+    @GetMapping("/xlsx")
+    public ResponseEntity<byte[]> export(Principal user, @PathVariable UUID org,
+            @RequestParam(defaultValue="false") boolean archived, @RequestParam(defaultValue="") String q,
+            @RequestParam(required=false) UUID categoryId, @RequestParam(required=false) Integer year,
+            @RequestParam(defaultValue="sl") String locale) {
+        access.require(user,org,false);
+        if (!"sl".equals(locale) && !"en".equals(locale)) throw bad();
+        var rows=db.query("""
+            select e.document_date::text,e.due_date::text,e.supplier_name,e.document_number,c.name,
+              e.description,e.gross_amount::text
+            from incoming_expenses e join expense_categories c on c.organization_id=e.organization_id and c.id=e.category_id
+            """+MATCHING,(rs,n)->new ExpenseWorkbook.Row(rs.getString(1),rs.getString(2),rs.getString(3),
+            rs.getString(4),rs.getString(5),rs.getString(6),rs.getString(7)),
+            matching(org,archived,q,categoryId,year,EXPORT_LIMIT+1,0));
+        if(rows.size()>EXPORT_LIMIT) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
+        byte[] bytes=ExpenseWorkbook.write(rows,"sl".equals(locale),archived);
+        String filename="mybiz-expenses-"+(archived?"archive":"active")+(year==null?"":"-"+year)+"-"+locale+".xlsx";
+        return ResponseEntity.ok().contentType(XLSX).cacheControl(CacheControl.noStore())
+            .header("Content-Disposition",ContentDisposition.attachment().filename(filename).build().toString())
+            .header("X-Content-Type-Options","nosniff").contentLength(bytes.length).body(bytes);
+    }
+
+    private static Object[] matching(UUID org,boolean archived,String q,UUID categoryId,Integer year,int limit,int offset) {
+        if (year!=null && (year<1900 || year>9998)) throw bad();
         String term=field(q,100,false);
         LocalDate start=year==null?null:LocalDate.of(year,1,1);
         LocalDate finish=start==null?null:start.plusYears(1);
-        return db.queryForList(query()+"""
-            where e.organization_id=? and (e.archived_at is not null)=? and (?::uuid is null or e.category_id=?)
-              and (?::date is null or (e.document_date>=? and e.document_date<?))
-              and (strpos(lower(e.supplier_name),lower(?))>0 or strpos(lower(e.document_number),lower(?))>0
-                or strpos(lower(e.description),lower(?))>0)
-            order by e.document_date desc,e.id limit 25 offset ?
-            """,org,archived,categoryId,categoryId,start,start,finish,term,term,term,page*PAGE_SIZE);
+        return new Object[]{org,archived,categoryId,categoryId,start,start,finish,term,term,term,limit,offset};
     }
 
     @GetMapping("/{id}")

@@ -16,6 +16,23 @@ const copy={
  en:{title:'Expenses',intro:'Supplier invoices, receipts and attachments in one place.',newExpense:'New expense',edit:'Edit',active:'Active',archived:'Archive',search:'Search supplier, number or description',all:'All categories',year:'Document year',clear:'Clear filters',ledger:'Expense register',empty:'No expenses to show.',categories:'Expense categories',category:'Category',addCategory:'New category',categoryName:'Category name',enabled:'Available for new expenses',inactive:'Inactive',noCategories:'Add an expense category first.',noSuppliers:'Add an active supplier in Partners first.',partners:'Open partners',supplier:'Supplier',pick:'Select',number:'Document number',description:'Expense description',issued:'Document date',due:'Due date',amount:'Gross amount (EUR)',note:'Note',save:'Save',cancel:'Cancel',saved:'Expense saved.',categorySaved:'Category saved.',error:'Could not load or save the records.',conflict:'The record changed, this supplier already has that document number, or that category name is taken. Check the details.',invalid:'Check the details and amount. Enter a positive amount with up to two decimals.',loading:'Loading…',next:'Next',prev:'Previous',archive:'Archive expense',archiveAsk:'Archive this expense? Its record and attachments will stay available in the archive.',archivedNotice:'Expense archived.',attachments:'Attachments',attachHint:'PDF, JPG or PNG · up to 8 MiB per file · at most 10 attachments',upload:'Add attachment',noneAttached:'No attachments.',attached:'Attachment saved.',fileError:'Choose a PDF, JPG or PNG file up to 8 MiB.',attachmentLimit:'Archived expenses cannot receive attachments. Each expense has a limit of 10.',local:'For record keeping only. Saving does not pay or post the expense for tax purposes.',selectExpense:'Select an expense to see its details and attachments.',discard:'Discard your unsaved changes?',archivedLabel:'Archived'}
 };
 
+const exportCopy={
+ sl:{download:'Prenesi Excel',loading:'Pripravljam Excel …',error:'Excela ni bilo mogoče prenesti. Poskusi znova.',
+  limit:'Izvoz podpira največ 2.000 zapisov. Zoži izbor z letom, kategorijo ali iskanjem.',invalid:'Za izvoz vnesi leto med 1900 in 9998.',
+  hint:'Izvozi vse shranjene zapise, ki ustrezajo filtrom, brez opomb in prilog.'},
+ en:{download:'Download Excel',loading:'Preparing Excel…',error:'Could not download Excel. Try again.',
+  limit:'Export supports up to 2,000 records. Narrow the results by year, category or search.',invalid:'Enter a year from 1900 to 9998 to export.',
+  hint:'Export all saved records matching the filters, without notes or attachments.'}
+};
+const xlsxMime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const validYear=(year:string)=>/^\d{4}$/.test(year)&&Number(year)>=1900&&Number(year)<=9998;
+function expenseQuery(archive:boolean,search:string,category:string,year:string){
+ const query=new URLSearchParams({archived:String(archive),q:search.trim()});
+ if(category)query.set('categoryId',category);
+ if(validYear(year))query.set('year',year);
+ return query;
+}
+
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date());
 function money(amount:string,locale:Locale){
  const [whole,fraction='00']=amount.split('.');
@@ -35,6 +52,9 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
  const [page,setPage]=useState(0),[revision,reload]=useState(0),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
  const [dirty,setDirty]=useState(false);
  const [notice,setNotice]=useState<{key:keyof typeof t;error?:boolean}|null>(null);
+ const x=exportCopy[locale],invalidYear=!!year&&!validYear(year);
+ const [exporting,setExporting]=useState(false),[exportError,setExportError]=useState<'error'|'limit'|null>(null);
+ const exportAbort=useRef<AbortController|null>(null);
  const dirtyRef=useRef(false);
  useEffect(()=>{dirtyRef.current=dirty},[dirty]);
  const fileEl=useRef<HTMLInputElement>(null), detailEl=useRef<HTMLDivElement>(null);
@@ -61,9 +81,8 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
  useEffect(()=>{
   if(!active)return;
   const abort=new AbortController();
-  const query=new URLSearchParams({archived:String(archive),page:String(page),q:search.trim()});
-  if(category)query.set('categoryId',category);
-  if(/^\d{4}$/.test(year)&&Number(year)>=1900&&Number(year)<=9998)query.set('year',year);
+  const query=expenseQuery(archive,search,category,year);
+  query.set('page',String(page));
   setLoading(true);
   const timer=window.setTimeout(()=>get<Entry[]>(root+'?'+query,abort.signal)
    .then(value=>{if(!abort.signal.aborted)setRows(value)})
@@ -71,6 +90,37 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
    .finally(()=>{if(!abort.signal.aborted)setLoading(false)}),160);
   return()=>{clearTimeout(timer);abort.abort()};
  },[root,active,archive,search,category,year,page,revision]);
+
+ useEffect(()=>{
+  setExporting(false);
+  setExportError(null);
+  return ()=>{exportAbort.current?.abort();exportAbort.current=null};
+ },[root,active,archive,search,category,year,locale]);
+
+ async function downloadExcel(){
+  if(invalidYear||exportAbort.current)return;
+  const abort=new AbortController();
+  exportAbort.current=abort;
+  setExporting(true);setExportError(null);
+  const query=expenseQuery(archive,search,category,year);
+  query.set('locale',locale);
+  try{
+   const r=await fetch(root+'/xlsx?'+query,{cache:'no-store',signal:abort.signal,headers:{Accept:xlsxMime}});
+   if(abort.signal.aborted)return;
+   if(r.status===422){setExportError('limit');return}
+   if(!r.ok||r.headers.get('Content-Type')?.split(';')[0]!==xlsxMime)throw Error('Export unavailable');
+   const file=await r.blob();
+   if(abort.signal.aborted)return;
+   const url=URL.createObjectURL(file),link=document.createElement('a');
+   link.href=url;link.download='mybiz-expenses-'+(archive?'archive':'active')+(year?'-'+year:'')+'-'+locale+'.xlsx';
+   document.body.append(link);link.click();link.remove();
+   window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
+  }catch{
+   if(!abort.signal.aborted)setExportError('error');
+  }finally{
+   if(exportAbort.current===abort){exportAbort.current=null;setExporting(false)}
+  }
+ }
 
  useEffect(()=>{
   if(!active)return;
@@ -214,7 +264,13 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
      <select aria-label={t.category} value={category} onChange={e=>{setCategory(e.target.value);setPage(0)}}><option value="">{t.all}</option>{cats.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select>
      <input aria-label={t.year} placeholder={t.year} type="text" inputMode="numeric" maxLength={4} value={year} onChange={e=>{setYear(e.target.value.replace(/\D/g,''));setPage(0)}}/>
     </div>
+    <div className="document-pagination expense-export-actions">
     {(search||category||year)&&<button type="button" className="secondary-button" onClick={()=>{setSearch('');setCategory('');setYear('');setPage(0)}}>{t.clear}</button>}
+    <button id="expense-xlsx" type="button" className="secondary-button" disabled={exporting||invalidYear}
+     aria-describedby="expense-xlsx-hint" onClick={()=>void downloadExcel()}><Icon name="download"/>{exporting?x.loading:x.download}</button>
+    </div>
+    <p id="expense-xlsx-hint" className="credit-test-note">{invalidYear?x.invalid:x.hint}</p>
+    {exportError&&<p className="feedback error" role="alert">{x[exportError]}</p>}
     {loading?<p className="loading" role="status">{t.loading}</p>:rows.length?<ul className="document-list">
      {rows.map(row=><li key={row.id}><button className={'document-row'+(selected?.id===row.id?' selected':'')} type="button" disabled={busy} onClick={()=>void open(row.id)}>
       <span className="document-identity"><strong>{row.description}</strong><small>{row.supplier_name}{row.document_number?' · '+row.document_number:''}</small><small>{row.category_name}</small></span>

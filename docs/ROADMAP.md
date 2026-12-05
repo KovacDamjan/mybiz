@@ -157,3 +157,5 @@ Each phase requires tests and documented acceptance. Initial business date is a 
   for ongoing development.
 - No live issuance, real delivery, payment or tax-file export was enabled.
   See [release acceptance](ACCEPTANCE.md) for what still needs tests.
+
+- The [internal expense register export](INCOMING_EXPENSES.md#internal-excel-export) saves a workbook of all matching active or archived records, not just the current page. Notes, attachments, payment status and tax filing are not included.

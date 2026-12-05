@@ -260,6 +260,7 @@ button.icon-button:disabled{opacity:.42}
 .expense-list .document-row{grid-template-columns:minmax(0,1fr) minmax(0,42%)}
 .expense-list .document-value{white-space:normal;overflow-wrap:anywhere}
 .expense-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.7fr);gap:7px;margin:10px 0}
+.expense-export-actions{flex-wrap:wrap}
 .expense-filters input[type=search],.expense-wide{grid-column:1/-1}
 .expense-filters input,.expense-filters select,.expense-upload input{width:100%;min-width:0}
 .expense-workspace label,.expense-categories form>label:first-child{display:grid;gap:4px;color:var(--muted);font-size:.77rem;font-weight:700}

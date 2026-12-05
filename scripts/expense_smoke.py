@@ -1,12 +1,15 @@
 """Authenticated incoming expense checks, using synthetic data on a disposable DB."""
 from base64 import b64decode
 from hashlib import sha256
+from io import BytesIO
 import json
 import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
 from uuid import uuid4
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 PNG = b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=")
 
@@ -46,6 +49,58 @@ def verify_expenses(req, http, base, api, other_org, customer):
     assert req(expense + "?q=Paper&year=2025&categoryId=" + category) == []
     assert req(expense + "?q=Paper&categoryId=" + fresh()) == []
     req(f"/api/v1/organizations/{other_org}/expenses/{entry}", 403)
+
+    def workbook(path, expected_name):
+        with http.open(base + path, timeout=10) as result:
+            assert result.headers["Content-Disposition"] == f'attachment; filename="{expected_name}"'
+            assert "no-store" in result.headers["Cache-Control"]
+            assert result.headers["X-Content-Type-Options"] == "nosniff"
+            assert result.headers.get_content_type() == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            with ZipFile(BytesIO(result.read())) as book:
+                assert not any("external" in p or "vba" in p for p in book.namelist())
+                return ET.fromstring(book.read("xl/worksheets/sheet1.xml"))
+
+    ns = {"x": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+    def cell(sheet, ref):
+        row = sheet.find(f".//x:c[@r='{ref}']", ns)
+        if row is None:
+            return None
+        return row.get("t"), "".join(row.itertext())
+
+    xlsx = expense + "/xlsx"
+    req(f"/api/v1/organizations/{other_org}/expenses/xlsx", 403)
+    req(xlsx + "?year=1899", 400)
+    req(xlsx + "?locale=de", 400)
+    try:
+        urllib.request.urlopen(base + xlsx, timeout=10)
+        raise AssertionError("Anonymous expense export unexpectedly succeeded")
+    except urllib.error.HTTPError as error:
+        assert error.code == 401, error.code
+    tests = xlsx + "?q=pApEr&year=2026&categoryId=" + category
+    active_sheet = workbook(tests, "mybiz-expenses-active-2026-sl.xlsx")
+    assert cell(active_sheet, "A1") == ("inlineStr", "Aktivni stroški")
+    assert cell(active_sheet, "C4") == ("inlineStr", "Smoke Supplier")
+    assert cell(active_sheet, "D4") == ("inlineStr", "SUP-011")
+    assert cell(active_sheet, "G4") == ("n", "19.57")
+    assert len(active_sheet.findall(".//x:row", ns)) == 4
+    assert "Internal record only" not in "".join(active_sheet.itertext())
+    assert len(workbook(tests + "&archived=true", "mybiz-expenses-archive-2026-sl.xlsx").findall(".//x:row", ns)) == 3
+
+    bulk_supplier = fresh()
+    req(api + "/partners/" + bulk_supplier, 200, "PUT", {**partner_body, "name": "Bulk export supplier"}, csrf=True)
+    for idx in range(26):
+        req(expense + "/" + fresh(), 200, "PUT", {**body, "supplierId": bulk_supplier, "documentNumber": f"=KEEP-{idx:03}",
+            "description": 'Žaga & <deli> \n_x000A_', "documentDate": "2099-01-03", "dueDate": None,
+            "grossAmount": "123456789012345.67" if idx == 25 else "0.01"}, csrf=True)
+    filters = urllib.parse.urlencode({"q": "=KEEP-", "year": 2099, "categoryId": category})
+    assert len(req(expense + "?" + filters)) == 25
+    large_sheet = workbook(xlsx + "?" + filters + "&locale=en&page=1", "mybiz-expenses-active-2099-en.xlsx")
+    assert len(large_sheet.findall(".//x:row", ns)) == 29
+    assert large_sheet.find(".//x:f", ns) is None
+    assert {cell(large_sheet, f"D{i}") for i in range(4,30)} == {("inlineStr", f"=KEEP-{i:03}") for i in range(26)}
+    assert cell(large_sheet, "F4") == ("inlineStr", "Žaga & <deli> \n_x005F_x000A_")
+    assert cell(large_sheet, "B4") is None
+    assert ("inlineStr", "123456789012345.67") in {cell(large_sheet, f"G{i}") for i in range(4,30)}
 
     def upload(path, name, data, expected, with_csrf=True):
         headers = {"Content-Type": "application/octet-stream"}
@@ -116,9 +171,13 @@ def verify_expenses(req, http, base, api, other_org, customer):
     req(entry_url, 409, "PUT", {**body, "version": 3}, csrf=True)
     assert req(expense + "?q=SUP-011") == []
     assert [row["id"] for row in req(expense + "?q=SUP-011&archived=true")] == [entry]
+    archived_sheet = workbook(tests + "&archived=true&locale=en", "mybiz-expenses-archive-2026-en.xlsx")
+    assert cell(archived_sheet, "A1") == ("inlineStr", "Archived expenses")
+    assert cell(archived_sheet, "G4") == ("n", "20.10")
+    assert len(workbook(tests, "mybiz-expenses-active-2026-sl.xlsx").findall(".//x:row", ns)) == 3
     with http.open(base + file_url, timeout=10) as result:
         assert result.read() == PNG
     # Active supplier for the independent Chromium workflow.
     req(api + "/partners/" + fresh(), 200, "PUT", {**partner_body, "name": "Browser Supplier"}, csrf=True)
-    print("Expenses passed: exact EUR, versions, duplicate document, filters, tenant and CSRF guards, bounded authenticated attachments and archive")
+    print("Expenses passed: exact EUR, versions, duplicates, scoped XLSX with all filtered rows, CSRF, bounded attachments and archive")
     return entry

@@ -488,14 +488,31 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert downloaded[0]==200 and downloaded[1].startswith('attachment;') and downloaded[2]==len(PNG), downloaded
             type_text("#expense-search", "BROWSER-55")
             eventually(lambda: js("return document.querySelector('#expenses .expense-list .document-row')?.innerText.includes('BROWSER-55');"))
+            from zipfile import ZipFile
+            with tempfile.TemporaryDirectory() as download_dir:
+                call("POST", root+"/goog/cdp/execute", {"cmd":"Page.setDownloadBehavior",
+                    "params":{"behavior":"allow","downloadPath":download_dir}})
+                year_filter="#expenses .expense-filters input[aria-label='Document year']"
+                type_text(year_filter, "20")
+                assert js("return document.querySelector('#expense-xlsx').disabled;")
+                assert js("return document.querySelector('#expense-xlsx-hint').textContent.includes('1900');")
+                type_text(year_filter, "\ue009a\ue000\ue003")
+                click("#expense-xlsx")
+                book = Path(download_dir) / "mybiz-expenses-active-en.xlsx"
+                eventually(book.is_file)
+                with ZipFile(book) as saved_book:
+                    sheet = saved_book.read("xl/worksheets/sheet1.xml")
+                    assert b"BROWSER-55" in sheet and b"27.19" in sheet and b"SUP-011" not in sheet
+                    assert b"browser-receipt.png" not in sheet
             click("//section[@id='expenses']//button[normalize-space(.)='Archive expense']", "xpath")
             call("POST", root+"/alert/accept", {})
             eventually(lambda: js("return document.querySelector('#expenses .expense-summary .pill')?.textContent==='Archived';"))
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('#expenses h1').textContent==='Stroški';"))
             assert js("return document.querySelector('#expenses .expense-total').textContent==='27,19 €';")
+            assert js("return document.querySelector('#expense-xlsx').textContent.trim()==='Prenesi Excel';")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
-            print("Browser expenses passed: create category and expense, upload and download, search and archive, Slovenian and English on a 390px viewport")
+            print("Browser expenses passed: create, attach, search, archive and download filtered XLSX, bilingual at 390px")
             click("nav a[href='#assets']")
             eventually(lambda: js("return document.querySelector('#assets')?.closest('[hidden]')===null && document.querySelector('#asset-heading').innerText==='Osnovna sredstva';"))
             click("#locale option[value='en']")
