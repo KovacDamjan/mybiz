@@ -87,7 +87,9 @@ PART_VI = (
 ).split()
 
 
-def fixture(with_annex=True):
+def fixture(with_annex=True, *, short_period=False):
+    if with_annex and short_period:
+        raise ValueError("The shortened-period probe has no Annex 16")
     env = xml.Element(f"{{{F}}}Envelope", nsmap={None: F, "edp": EDP, "xsi": XSI})
     header = child(env, "Header", ns=EDP)
     subject = child(header, "taxpayer", ns=EDP)
@@ -97,7 +99,7 @@ def fixture(with_annex=True):
     body = child(env, "body")
     child(body, "bodyContent", ns=EDP)
     doc = child(body, "DDD_DDD")
-    child(doc, "PeriodStart", "2026-01-01T00:00:00")
+    child(doc, "PeriodStart", "2026-02-01T00:00:00" if short_period else "2026-01-01T00:00:00")
     child(doc, "PeriodEnd", "2026-12-31T00:00:00")
     child(doc, "VrstaOdhodkov", "Normirani")
     ext = child(doc, "TaxSubjectExt")
@@ -157,9 +159,9 @@ def at(doc, path):
     return doc.find(path, namespaces={"d": F})
 
 
-def verify_probe_envelope(doc, with_annex=False):
+def verify_probe_envelope(doc, with_annex=False, *, short_period=False):
     """Match the whole fixed synthetic envelope apart from checked payloads."""
-    expected = fixture(with_annex)
+    expected = fixture(with_annex, short_period=short_period)
     editable = {f"{{{F}}}Att01n"}
     if with_annex:
         editable.add(f"{{{F}}}Att16")
@@ -212,7 +214,9 @@ def exact_fixture_json(raw):
     return json.loads(raw, object_pairs_hook=unique_members)
 
 
-def capture_doc(raw, calculated=False):
+def capture_doc(raw, calculated=False, *, short_period=False):
+    if calculated and short_period:
+        raise ValueError("Do not apply full-year calculations to a shortened-period probe")
     data = exact_fixture_json(raw)
     label, revision, amounts = (
         ("MYBIZ_DDD_FICTIONAL_CALCULATION_2026", 4, CALCULATED_FIELDS) if calculated
@@ -226,7 +230,7 @@ def capture_doc(raw, calculated=False):
             or data["amounts"] != amounts:
         raise ValueError("Only the expected rollback fixture is supported")
 
-    doc = fixture(False)
+    doc = fixture(False, short_period=short_period)
     part = at(doc, "d:body/d:DDD_DDD/d:Att01n")
     for e in part:
         field = xml.QName(e).localname
@@ -239,9 +243,9 @@ def capture_doc(raw, calculated=False):
     return doc
 
 
-def verify_capture_document(schema, doc, expected):
+def verify_capture_document(schema, doc, expected, *, short_period=False):
     schema.assertValid(doc)
-    verify_probe_envelope(doc)
+    verify_probe_envelope(doc, short_period=short_period)
     verify_part_vi(doc, expected)
 
 
@@ -330,11 +334,14 @@ def rehearse_local_download(schema, calculated_raw, annex_raw=None, annex_fragme
         else:
             verify_annex_document(schema, candidate)
 
+    return round_trip(doc, verify, "MYBIZ-SYNTHETIC-DO-NOT-FILE-DDD-DDD-2026.xml")
+
+
+def round_trip(doc, verify, filename):
     verify(doc)
     payload = xml.tostring(doc, encoding="UTF-8", xml_declaration=True)
     if not payload.startswith(b"<?xml ") or payload.startswith(b"\xef\xbb\xbf"):
         raise ValueError("The synthetic file must be UTF-8 XML without leading bytes")
-    filename = "MYBIZ-SYNTHETIC-DO-NOT-FILE-DDD-DDD-2026.xml"
     headers = {
         "Content-Type": "application/xml; charset=UTF-8",
         "Content-Disposition": f'attachment; filename="{filename}"',
@@ -458,6 +465,28 @@ def run_checks(schema):
 
     valid_capture = {"fixture": "MYBIZ_DDD_FICTIONAL_REVIEW_2026", "revision": 2, "amounts": CAPTURE_FIELDS}
     test.assertEqual(check_capture(schema, json.dumps(valid_capture)), CAPTURE_FIELDS)
+
+    # Prove the later synthetic start survives transport without borrowing the
+    # full-year arithmetic or claiming that the authority accepts this return.
+    short = capture_doc(json.dumps(valid_capture), short_period=True)
+
+    def verify_short(candidate):
+        verify_capture_document(schema, candidate, CAPTURE_FIELDS, short_period=True)
+        test.assertEqual(at(candidate, "d:body/d:DDD_DDD/d:PeriodStart").text, "2026-02-01T00:00:00")
+        test.assertEqual(at(candidate, "d:body/d:DDD_DDD/d:PeriodEnd").text, "2026-12-31T00:00:00")
+
+    round_trip(short, verify_short, "MYBIZ-SYNTHETIC-DO-NOT-FILE-SHORT-2026.xml")
+    with test.assertRaises(ValueError):
+        verify_capture_document(schema, short, CAPTURE_FIELDS)
+    full = capture_doc(json.dumps(valid_capture))
+    with test.assertRaises(ValueError):
+        verify_short(full)
+    for field, altered in (("PeriodStart", "2026-02-02T00:00:00"), ("PeriodEnd", "2026-12-30T00:00:00")):
+        wrong = capture_doc(json.dumps(valid_capture), short_period=True)
+        at(wrong, "d:body/d:DDD_DDD/d:" + field).text = altered
+        schema.assertValid(wrong)
+        with test.assertRaises(ValueError):
+            verify_short(wrong)
     for wrong in (
         {**valid_capture, "revision": True}, {**valid_capture, "revision": 3},
         {**valid_capture, "taxpayer": "Do not accept identities"},
@@ -474,6 +503,8 @@ def run_checks(schema):
     valid_calculated = {"fixture": "MYBIZ_DDD_FICTIONAL_CALCULATION_2026", "revision": 4,
                         "amounts": CALCULATED_FIELDS, "annex16": "NONE"}
     test.assertEqual(check_capture(schema, json.dumps(valid_calculated), calculated=True), CALCULATED_FIELDS)
+    with test.assertRaises(ValueError):
+        capture_doc(json.dumps(valid_calculated), calculated=True, short_period=True)
     for wrong_amounts in ({**CALCULATED_FIELDS, "E840": "228.00"},
                           {**CALCULATED_FIELDS, "E780": "729.00"},
                           {**CALCULATED_FIELDS, "E830": "917.00"}):

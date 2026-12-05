@@ -258,6 +258,14 @@ another; the estimate does not change the DDD-DDD field mapping. Today the short
 can download a production return. This checklist does not establish a
 registration date, a reporting period or a tax rate for any owner.
 
+The offline schema rehearsal now round-trips a separate, fixed synthetic
+interval (1 February to 31 December 2026), with reviewed input fields only.
+The same structural schema also accepts changed dates; the rehearsal rejects
+those bytes against the exact expected interval after downloading. The regular-year
+fixture rejects the shortened interval, and its calculated values cannot be
+used in the shortened probe. This tests serialization and transport only, not
+partial-year filing policy, calculations, acceptance or export availability.
+
 ### Manual XML download status
 
 The bilingual annual workflow shows the selected tax year, whether export rules
