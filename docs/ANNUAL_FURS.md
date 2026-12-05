@@ -227,8 +227,10 @@ verified rules and schema. The working form now shows a later start already
 recorded in the obligations calendar for the selected year. The owner can copy
 it into the start field without changing the end, figures or separate assessment
 period. A mismatched start cannot be marked reviewed; the shortened first year
-itself is still draft-only. Prior revisions are not changed. Invoice evidence
-outside the exact period still needs separate validation. An initial DD-IPDO
+itself is still draft-only. Prior revisions are not changed. The working form flags issue and service dates outside the
+selected dates, both while choosing an invoice and after it is added. A
+flag does not drop the document, change the total or assign tax recognition;
+it calls out evidence to check independently before filing. An initial DD-IPDO
 estimate is planning data, not an
 assessed advance or a cash payment; none of those three numbers may substitute
 for another. Today the shorter period remains draft-only, and neither case

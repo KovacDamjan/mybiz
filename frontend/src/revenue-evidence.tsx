@@ -12,6 +12,7 @@ const copies={
  external:'Dodaj zunanjo postavko',ref:'Oznaka dokumenta',amount:'Znesek (EUR)',note:'Vir ali pojasnilo',remove:'Odstrani postavko',total:'Seštevek izbrane podlage',
  use:'Prenesi seštevek v vnos prihodkov',help:'Pred označitvijo pregleda se mora seštevek ujemati s potrjenim zneskom. Negativen znesek zunanje postavke uporabi le z ustreznim pojasnilom.',
  empty:'Ni izbranih postavk. Če imaš že usklajen zunanji seštevek, ga lahko vneseš z virom v zgornje polje.',next:'Naprej',prev:'Nazaj',limit:'Največ 120 postavk na pregled.',
+ before:'Pred začetkom obdobja',after:'Po koncu obdobja',
  none:'–'},
  en:{title:'Revenue reconciliation evidence',intro:'Choose which booked invoices to include and add external evidence if needed. Issue and service dates help find a record; they do not assign it to a tax year.',
  sources:'Find booked invoices',find:'Search by buyer or number',noSources:'No booked invoices match.',loading:'Loading…',fail:'Could not load booked invoices.',
@@ -19,6 +20,7 @@ const copies={
  external:'Add external item',ref:'Document reference',amount:'Amount (EUR)',note:'Source or explanation',remove:'Remove item',total:'Total selected evidence',
  use:'Use total in revenue field',help:'Before marking inputs reviewed, the total must match confirmed revenue. Explain any negative external amount.',
  empty:'No items selected. If you already have a reconciled total from elsewhere, enter it above with its source.',next:'Next',prev:'Previous',limit:'Up to 120 items per review.',
+ before:'Before the period starts',after:'After the period ends',
  none:'–'}
 };
 
@@ -41,7 +43,8 @@ function display(value:string,locale:Locale){
  return locale==='sl'?sign+normalized+','+fraction+' €':sign+'€'+normalized+'.'+fraction;
 }
 
-export function RevenueEvidence({root,locale,readonly,items,onChange,onUseTotal}:{root:string;locale:Locale;readonly:boolean;
+export function RevenueEvidence({root,locale,readonly,items,periodStart,periodEnd,onChange,onUseTotal}:{root:string;locale:Locale;readonly:boolean;
+ periodStart:string|null;periodEnd:string|null;
  items:RevenueItem[];onChange:(items:RevenueItem[])=>void;onUseTotal:(total:string)=>void}){
  const t=copies[locale], [expanded,setExpanded]=useState(false),[search,setSearch]=useState(''),[page,setPage]=useState(0);
  const [data,setData]=useState<{rows:Source[];hasNext:boolean}>({rows:[],hasNext:false});
@@ -59,6 +62,18 @@ export function RevenueEvidence({root,locale,readonly,items,onChange,onUseTotal}
    .finally(()=>{if(!abort.signal.aborted)setLoading(false)}),150);
   return()=>{clearTimeout(time);abort.abort()};
  },[root,expanded,readonly,search,page,rev]);
+ function invoiceDates(row:Pick<RevenueItem,'issuedOn'|'serviceOn'>){
+  const direction=(date:string|null)=>!date||!periodStart||!periodEnd||periodStart>periodEnd?null:
+   date<periodStart?'before':date>periodEnd?'after':null;
+  const issued=direction(row.issuedOn), service=direction(row.serviceOn);
+  return <>
+   <small>{t.issued}: {row.issuedOn}{row.serviceOn?' · '+t.service+': '+row.serviceOn:''}</small>
+   {(issued||service)&&<small className="revenue-period-note" data-outside-period>
+    {issued&&<span>{t.issued}: {t[issued]}</span>}
+    {service&&<span>{t.service}: {t[service]}</span>}
+   </small>}
+  </>;
+ }
  function patch(i:number,update:Partial<RevenueItem>){onChange(items.map((entry,j)=>i===j?{...entry,...update}:entry))}
  function include(source:Source){
   if(items.length>=120||items.some(x=>x.invoiceId===source.id))return;
@@ -81,7 +96,7 @@ export function RevenueEvidence({root,locale,readonly,items,onChange,onUseTotal}
    {loading?<p role="status">{t.loading}</p>:error?<><p role="alert">{t.fail}</p><button className="secondary-button" type="button" onClick={()=>retry(x=>x+1)}>{t.retry}</button></>
     :data.rows.length?<ul className="finance-history">{data.rows.map(x=>{
      const has=items.some(i=>i.invoiceId===x.id);
-     return <li key={x.id}><div><strong>{x.reference} · {x.buyer}</strong><small>{t.issued}: {x.issuedOn}{x.serviceOn?' · '+t.service+': '+x.serviceOn:''}</small></div>
+     return <li key={x.id}><div><strong>{x.reference} · {x.buyer}</strong>{invoiceDates(x)}</div>
       <div><strong>{display(x.amount,locale)}</strong><button className="secondary-button" type="button" disabled={has||items.length>=120}
        onClick={()=>include(x)}>{has?t.included:t.add}</button></div></li>
     })}</ul>:<p>{t.noSources}</p>}
@@ -95,7 +110,7 @@ export function RevenueEvidence({root,locale,readonly,items,onChange,onUseTotal}
    <h3>{t.analysis}</h3>
    <ol className="revenue-items">{items.map((item,i)=><li className="asset-picker" key={item.invoiceId??i} data-evidence={item.kind}>
     {item.kind==='ISSUED_INVOICE'?<><strong>{item.reference} · {display(item.amount,locale)}</strong>
-     <small>{t.issued}: {item.issuedOn}{item.serviceOn?' · '+t.service+': '+item.serviceOn:''}</small></>
+     {invoiceDates(item)}</>
      :<div className="finance-fields">
       <label>{t.ref}<input id={'revenue-ref-'+i} value={item.reference} required maxLength={100} onChange={e=>patch(i,{reference:e.target.value})}/></label>
       <label>{t.amount}<input id={'revenue-amount-'+i} value={item.amount} required inputMode="decimal" maxLength={26} onChange={e=>patch(i,{amount:e.target.value})}/></label>

@@ -522,7 +522,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
        </div></>}
       </div>
      <RevenueEvidence key={year+':'+(revision??'latest')} root={root+year} locale={locale} readonly={readonly}
-      items={draft.revenueItems??[]} onChange={items=>patch({revenueItems:items})}
+      items={draft.revenueItems??[]} periodStart={draft.periodStart} periodEnd={draft.periodEnd} onChange={items=>patch({revenueItems:items})}
       onUseTotal={total=>patch({accountingRevenue:total})}/>
      <AnnualDisclosure locale={locale} value={draft.disclosure} onChange={disclosure=>patch({disclosure})}/>
      <div className="tax-cluster"><h3>{t.reconciliation}</h3><p>{t.zero}</p>

@@ -1,4 +1,5 @@
 """Browser acceptance of immutable invoice details; only after the disposable fixture."""
+from datetime import date, timedelta
 import json
 import os
 import shutil
@@ -191,6 +192,51 @@ with subprocess.Popen([driver,f"--port={port}"],stdout=subprocess.DEVNULL) as pr
         eventually(lambda: js("return document.querySelector('#receivable-snapshot [data-receivable=outstanding]')?.textContent==='1,55 €';"))
         click("#receivable-snapshot a[href='#finance']")
         eventually(lambda: js("return !!document.querySelector('#finance')?.offsetWidth;"))
+        # The authenticated booked invoice is also a candidate for the annual review.
+        # Mark dates outside the edited interval without deciding recognition or dropping the evidence.
+        selected_date = js("""return new Intl.DateTimeFormat('sv-SE',{
+            timeZone:'Europe/Ljubljana',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());""")
+        issue_day = date.fromisoformat(selected_date)
+        year = issue_day.year
+        year_start, year_end = f"{year}-01-01", f"{year}-12-31"
+        click("nav a[href='#tax-review']")
+        select_locale("en")
+        eventually(lambda: js("return !!document.querySelector('#tax-period-start')?.offsetWidth;"))
+        def set_text(selector, value):
+            js("""const e=document.querySelector(arguments[0]);
+              Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,arguments[1]);
+              e.dispatchEvent(new Event('input',{bubbles:true}));
+              e.dispatchEvent(new Event('change',{bubbles:true}));""",selector,value)
+        if js("return document.querySelector('#tax-year').value;")!=str(year):
+            set_text("#tax-year",str(year))
+            click("#tax-review .report-controls button[type=submit]")
+            eventually(lambda: js("return document.querySelector('#tax-period-end')?.max.startsWith(arguments[0]);",str(year)))
+        set_text("#tax-period-start",year_start)
+        set_text("#tax-period-end",year_end)
+        click("#revenue-evidence [aria-expanded=false]")
+        eventually(lambda: js("""return [...document.querySelectorAll('#revenue-evidence .finance-history li')]
+            .some(li=>li.textContent.includes('Sample frozen buyer'));"""))
+        assert js("return !document.querySelector('#revenue-evidence [data-outside-period]');")
+        # At the year boundary use the previous-day case rather than leaving the tax year.
+        before = selected_date!=year_end
+        selector, shorter, original = (
+            ("#tax-period-start",str(issue_day+timedelta(days=1)),year_start) if before else
+            ("#tax-period-end",str(issue_day-timedelta(days=1)),year_end))
+        set_text(selector,shorter)
+        english = "Before the period starts" if before else "After the period ends"
+        slovenian = "Pred začetkom obdobja" if before else "Po koncu obdobja"
+        eventually(lambda: js("return document.querySelector('#revenue-evidence .finance-history [data-outside-period]')?.textContent.includes(arguments[0]);",english))
+        click("#revenue-evidence .finance-history li button")
+        assert js("""return !!document.querySelector('li[data-evidence=ISSUED_INVOICE] [data-outside-period]')
+            && document.querySelector('[data-evidence-total]').textContent==='€1.55';""")
+        select_locale("sl")
+        assert js("""const spans=[...document.querySelectorAll('li[data-evidence=ISSUED_INVOICE] [data-outside-period] span')];
+            return spans.length===2 && spans.every(span=>span.textContent.includes(arguments[0]));""",slovenian)
+        set_text(selector,original)
+        assert js("""return !document.querySelector('#revenue-evidence [data-outside-period]')
+            && document.querySelector('[data-evidence-total]').textContent==='1,55 €'
+            && document.documentElement.scrollWidth<=document.documentElement.clientWidth;""")
+        print("Annual revenue evidence: flags immutable invoice dates outside the draft period without dropping the evidence or changing totals, bilingual at 390px.")
         print("Receivable summary: booked invoice, exact partial allocation, reversal, and denial across organizations.")
         print("Booked invoice: authenticated frozen details, scoped JSON, literal text, SL desktop and EN 390px partner navigation.")
     finally:
