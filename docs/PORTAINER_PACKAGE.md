@@ -39,6 +39,26 @@ preverjeni z istim Compose in istimi slikami prek zasebnega GHCR, brez
 ročnega nalaganja slik ali dopolnjevanja pravil požarnega zidu na NAS-u.
 CI z uspešnimi testi, a brez shranjenega paketa, sam po sebi ne potrjuje predaje.
 
+### Lokalna priprava kandidata za preverjanje
+
+Za laboratorijski pregled uporabi `python3 scripts/build-portainer-candidate.py MANIFEST.json NOVA_MAPA`.
+Manifest ima tri ključe: `candidate`, `previous` in `observed_latest`.
+Prvi dve vrednosti vsebujeta `commit`, `ci_run_id`, `platform: linux/amd64`
+in `images` z nespremenljivimi referencami GHCR za `db`, `backend` in
+`frontend`. `observed_latest` zabeleži, na kateri nespremenljivi referenci
+sta ob preverjanju kazali oznaki `:latest` aplikacijskih slik. To sta
+rezultata predhodnega, overjenega preverjanja registra, ne nastavitev, ki
+bi jih skripta uveljavila. V manifest ne zapisuj poverilnic.
+
+Nastanejo manifest, kontrolne vsote, en vodnik s pripadajočimi skriptami
+ter trije Compose: za preverjanje s pripetimi slikami, osnutek za redno
+posodobitev z `:latest` in vrnitev s pripetimi prejšnjimi slikami.
+Redna posodobitev ohrani `mybiz_data`; za izrecno obnovo na ločen volumen
+ga lahko preusmeri samo rollback Compose. Sprememba digesta PostgreSQL
+zahteva ločen migracijski postopek. Skripta ne preverja GHCR, ne nalaga
+slik, ne objavlja paketa in ne odobri namestitve. Pred predajo še vedno
+veljajo vsi preizkusi iz zgornjega seznama.
+
 ## Kaj vsebuje laboratorijski paket s slikami v arhivu
 
 - `BUILD.info` navaja točen Git commit in arhitekturo. Synology DS425+

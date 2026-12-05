@@ -21,6 +21,8 @@ jobs:
         test_issuance: ['true', 'false']
     steps:
       - uses: actions/checkout@v4
+      - name: Validate offline Synology handoff candidates
+        run: python3 scripts/test-portainer-candidate.py
       - name: Prepare disposable second-factor encryption key
         run: |
           key="$(openssl rand -base64 32)"
