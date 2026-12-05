@@ -231,9 +231,10 @@ itself is still draft-only. Prior revisions are not changed. The working form fl
 selected dates, both while choosing an invoice and after it is added. A
 flag does not drop the document, change the total or assign tax recognition;
 it calls out evidence to check independently before filing. An initial DD-IPDO
-estimate is planning data, not an
-assessed advance or a cash payment; none of those three numbers may substitute
-for another. Today the shorter period remains draft-only, and neither case
+estimate can be recorded with an explicit amount and source in the working
+review. It is planning data only, stored and printed separately from
+assessed advances or payments. None of those three amounts substitutes for
+another; the estimate does not change the DDD-DDD field mapping. Today the shorter period remains draft-only, and neither case
 can download a production return. This checklist does not establish a
 registration date, a reporting period or a tax rate for any owner.
 

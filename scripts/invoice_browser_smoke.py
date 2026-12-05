@@ -917,6 +917,13 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelector('.tax-blockers').textContent.includes('evidence period');")
             click("#tax-advance-copy-period")
             assert js("return document.querySelector('#tax-advance-periodStart').value==='2027-01-01' && document.querySelector('#tax-advance-periodEnd').value==='2027-12-31';")
+            click("#tax-initial-estimate")
+            type_text("#tax-initial-estimate-amount","67,89")
+            click("#tax-inputs button[value=draft]")
+            eventually(lambda: js("return document.querySelector('#tax-review [role=alert]')?.textContent.includes('amount and source of the initial estimate');"))
+            assert js("return document.activeElement.id==='tax-initial-estimate-source' && document.querySelector('#tax-initial-estimate-amount').value==='67,89';")
+            type_text("#tax-initial-estimate-source","Synthetic startup estimate, not the assessment")
+
             click("#tax-inputs button[value=draft]")
             eventually(lambda: js("return document.querySelector('#tax-review .feedback.success')?.textContent==='Draft saved.';"))
             replace_text("#tax-year", "2024")
@@ -928,9 +935,13 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 && document.querySelector('#tax-advance-periodStart').value==='2027-01-01'
                 && document.querySelector('#tax-advancesAssessed').value==='0.00'
                 && document.querySelector('#tax-advancesPaid').value==='12.20'
+                && document.querySelector('#tax-initial-estimate-amount').value==='67.89'
+                && document.querySelector('#tax-initial-estimate-source').value==='Synthetic startup estimate, not the assessment'
                 && !document.querySelector('#tax-review .feedback.success');"""))
             assert js("return !!document.querySelector('#tax-ddd-map [data-ddd-unmapped]') && !document.querySelector('#tax-ddd-map [data-ddd-field]');")
             assert js("return !document.querySelector('#tax-calendar-start');")
+            verify_tax_print("en","Working annual review printout · 2027","Revision 1 · Draft",
+                "Not an official tax return. Do not file.",["67.89 EUR","0.00 EUR","12.20 EUR","Initial advance estimate"],[])
             replace_text("#tax-year", "2026")
             click("#tax-review .report-controls button")
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2026-02-01';"))
@@ -945,6 +956,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Letni obračun FURS';"))
             assert js("""return document.querySelector('label:has(#tax-advance-evidence)').textContent.includes('podlago za odmerjene')
                 && document.querySelector('#tax-advance-source').value==='Synthetic 2027 assessed-advance evidence';""")
+            assert js("return document.querySelector('label:has(#tax-initial-estimate-amount)').textContent.includes('Začetna ocena akontacije') && document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             # The later archive workflow links to the reviewed 2024 fixture.
             call("POST",find("#tax-year")+"/clear",{})
             type_text("#tax-year", "2024")

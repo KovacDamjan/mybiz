@@ -163,5 +163,24 @@ def verify_tax_review(req, base, api, other_org):
     assert saved_final["inputs"]["advancesAssessed"] == "0.00" and saved_final["inputs"]["advancesPaid"] == "12.50"
     assert saved_final["status"] == "INPUTS_REVIEWED" and not saved_final["filingAvailable"]
     assert req(own+"?revision=1") == saved_partial and req(root+"?revision=2") == original_legacy
+    assert saved_final["inputs"].get("initialAdvanceEstimate") is None
+    estimate={"amount":"50.10","source":"Synthetic DD-IPDO reference"}
+    for invalid in ({"amount":"-0.01"},{"amount":"5.001"},{"amount":None},{"source":" "},{"source":"z"*401}):
+        req(own+"/revisions/"+str(uuid4()),400,"PUT",
+            advance_case(advance,version=2,initialAdvanceEstimate={**estimate,**invalid}),csrf=True)
+    req(own+"/revisions/"+str(uuid4()),422,"PUT",
+        advance_case(advance,version=2,advancesAssessed=None,initialAdvanceEstimate=estimate),csrf=True)
+    with_estimate=req(own+"/revisions/"+str(uuid4()),200,"PUT",
+        advance_case(advance,version=2,initialAdvanceEstimate=estimate),csrf=True)
+    assert with_estimate["inputs"]["initialAdvanceEstimate"] == estimate
+    assert with_estimate["inputs"]["advancesAssessed"] == "0.00" and with_estimate["inputs"]["advancesPaid"] == "12.50"
+    assert with_estimate["status"] == "INPUTS_REVIEWED" and not with_estimate["filingAvailable"]
+    zero_estimate=req(own+"/revisions/"+str(uuid4()),200,"PUT",
+        advance_case(advance,version=3,initialAdvanceEstimate={**estimate,"amount":"0"}),csrf=True)
+    assert zero_estimate["inputs"]["initialAdvanceEstimate"]["amount"] == "0.00"
+    removed=req(own+"/revisions/"+str(uuid4()),200,"PUT",
+        advance_case(advance,version=4,initialAdvanceEstimate=None),csrf=True)
+    assert removed["inputs"]["initialAdvanceEstimate"] is None
+    assert req(own+"?revision=3") == with_estimate and req(own+"?revision=2") == saved_final
     req(own+"/xml",404)
     print("Annual tax review: verified scopes, Annex 16, exact independent directions, legacy net, immutable revisions and no filing")

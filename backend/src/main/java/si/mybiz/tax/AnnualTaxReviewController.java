@@ -43,7 +43,8 @@ public class AnnualTaxReviewController {
     public record Input(int schemaVersion,LocalDate periodStart,LocalDate periodEnd,Regime regime,Insurance insurance,
         String accountingRevenue,String revenueSource,String adjustment,String adjustmentSource,
         String advancesAssessed,String advancesPaid,String contributionsRecorded,String reconciliationSource,List<RevenueItem> revenueItems,
-        AnnualDisclosure.Input disclosure,DirectionalAdjustment directionalAdjustment,AdvanceEvidence advanceEvidence) {
+        AnnualDisclosure.Input disclosure,DirectionalAdjustment directionalAdjustment,AdvanceEvidence advanceEvidence,
+        InitialAdvanceEstimate initialAdvanceEstimate) {
         // Old revisions and callers carry only the net memo. Never infer the
         // gross amounts from that memo, even if its value is zero.
         public Input(int schemaVersion,LocalDate periodStart,LocalDate periodEnd,Regime regime,Insurance insurance,
@@ -52,11 +53,12 @@ public class AnnualTaxReviewController {
                 List<RevenueItem> revenueItems,AnnualDisclosure.Input disclosure) {
             this(schemaVersion,periodStart,periodEnd,regime,insurance,accountingRevenue,revenueSource,adjustment,
                 adjustmentSource,advancesAssessed,advancesPaid,contributionsRecorded,reconciliationSource,
-                revenueItems,disclosure,null,null);
+                revenueItems,disclosure,null,null,null);
         }
     }
     public record DirectionalAdjustment(String decreases,String increases,String source) {}
     public record AdvanceEvidence(LocalDate periodStart,LocalDate periodEnd,String source) {}
+    public record InitialAdvanceEstimate(String amount,String source) {}
     public record Save(Integer expectedRevision,Boolean reviewed,Input inputs) {}
     public record Review(int year,int revision,Status status,Input inputs,List<String> reviewBlockers,boolean filingAvailable,
                          String recordedAt,String evidenceTotal,AnnualDisclosure.Totals disclosureTotals,LocalDate calendarStart) {
@@ -186,7 +188,8 @@ public class AnnualTaxReviewController {
             money(v.accountingRevenue(),false),field(v.revenueSource()),money(v.adjustment(),true),field(v.adjustmentSource()),
             money(v.advancesAssessed(),false),money(v.advancesPaid(),false),money(v.contributionsRecorded(),false),
             field(v.reconciliationSource()),normalizeItems(org,year,v.revenueItems()),AnnualDisclosure.normalize(v.disclosure()),
-            normalizeDirectional(v.directionalAdjustment()),normalizeAdvanceEvidence(year,v.advanceEvidence()));
+            normalizeDirectional(v.directionalAdjustment()),normalizeAdvanceEvidence(year,v.advanceEvidence()),
+            normalizeEstimate(v.initialAdvanceEstimate()));
     }
 
     private Input readInputs(String value) {
@@ -195,7 +198,7 @@ public class AnnualTaxReviewController {
         return new Input(input.schemaVersion(),input.periodStart(),input.periodEnd(),input.regime(),input.insurance(),
             input.accountingRevenue(),input.revenueSource(),input.adjustment(),input.adjustmentSource(),
             input.advancesAssessed(),input.advancesPaid(),input.contributionsRecorded(),input.reconciliationSource(),
-            List.of(),input.disclosure(),input.directionalAdjustment(),input.advanceEvidence());
+            List.of(),input.disclosure(),input.directionalAdjustment(),input.advanceEvidence(),input.initialAdvanceEstimate());
     }
 
     private List<RevenueItem> normalizeItems(UUID org,int year,List<RevenueItem> items) {
@@ -273,6 +276,13 @@ public class AnnualTaxReviewController {
     private static DirectionalAdjustment normalizeDirectional(DirectionalAdjustment value) {
         if(value==null)return null;
         return new DirectionalAdjustment(money(value.decreases(),false),money(value.increases(),false),field(value.source()));
+    }
+
+    private static InitialAdvanceEstimate normalizeEstimate(InitialAdvanceEstimate value) {
+        if(value==null)return null;
+        String amount=money(value.amount(),false),source=field(value.source());
+        if(amount==null||source.isBlank())throw bad();
+        return new InitialAdvanceEstimate(amount,source);
     }
 
     private static AdvanceEvidence normalizeAdvanceEvidence(int year,AdvanceEvidence value) {

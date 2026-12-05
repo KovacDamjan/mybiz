@@ -129,7 +129,10 @@ class Ddd2026ReviewedInputsTest {
             var frozen=Ddd2026ReviewedInputs.capture(controller.read(owner,org,2026,2).getBody());
             assertEquals(FIELDS,frozen.amounts());
             var zero=new DirectionalAdjustment("0.00","0.00","Both zero, explicitly checked in the synthetic file");
-            controller.save(owner,org,2026,UUID.randomUUID(),new Save(3,true,input(zero,ASSESSED,"500.00","917.00","14400.00")));
+            var noDisclosure=new AnnualDisclosure.Input(AnnualDisclosure.Choice.NONE,"Synthetic evidence: no Annex 16 rows",List.of());
+            var estimate=new InitialAdvanceEstimate("125.40","Synthetic initial DD-IPDO estimate");
+            controller.save(owner,org,2026,UUID.randomUUID(),new Save(3,true,
+                input(zero,ASSESSED,"500.00","917.00","14400.00",noDisclosure,estimate)));
             var saved=controller.read(owner,org,2026,4).getBody();
             var common=Ddd2026ReviewedInputs.capture(saved);
             assertEquals(4,common.revision());
@@ -144,6 +147,8 @@ class Ddd2026ReviewedInputsTest {
             var calculated=Ddd2026ReconciliationFixture.candidate(evidence);
             assertEquals(EXPECTED_CALCULATED,calculated);
             assertFalse(calculated.containsValue("917.00"));
+            assertEquals(estimate,saved.inputs().initialAdvanceEstimate());
+            assertFalse(calculated.containsValue(estimate.amount()));
             var declared=new AnnualDisclosure.Input(AnnualDisclosure.Choice.DECLARED,"",ANNEX_ROWS);
             controller.save(owner,org,2026,UUID.randomUUID(),new Save(4,true,input(zero,ASSESSED,"500.00","917.00","14400.00",declared)));
             var annex=controller.read(owner,org,2026,5).getBody();
@@ -216,8 +221,12 @@ class Ddd2026ReviewedInputsTest {
     }
     private static Input input(DirectionalAdjustment split,AdvanceEvidence advances,String assessed,String paid,String revenue,
             AnnualDisclosure.Input disclosure) {
+        return input(split,advances,assessed,paid,revenue,disclosure,null);
+    }
+    private static Input input(DirectionalAdjustment split,AdvanceEvidence advances,String assessed,String paid,String revenue,
+            AnnualDisclosure.Input disclosure,InitialAdvanceEstimate estimate) {
         return new Input(1,FROM,THROUGH,Regime.NORMIRANI,Insurance.PART_TIME,revenue,"Synthetic accounting record",
-                "0.00","Synthetic net note",assessed,paid,"0.00","Synthetic cash reconciliation",List.of(),disclosure,split,advances);
+                "0.00","Synthetic net note",assessed,paid,"0.00","Synthetic cash reconciliation",List.of(),disclosure,split,advances,estimate);
     }
     private static Review review(Status status,Input input,int year,int revision) {
         return new Review(year,revision,status,input,List.of(),false,STAMP,null,null);

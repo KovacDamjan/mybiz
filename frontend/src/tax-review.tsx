@@ -11,10 +11,11 @@ type Regime='UNCONFIRMED'|'NORMIRANI'|'OTHER';
 type Insurance='UNCONFIRMED'|'PART_TIME'|'OTHER_OR_CHANGED';
 type Status='DRAFT'|'INPUTS_REVIEWED';
 type AdvanceEvidence={periodStart:string|null;periodEnd:string|null;source:string};
+type InitialAdvanceEstimate={amount:string|null;source:string};
 type DirectionalAdjustment={decreases:string|null;increases:string|null;source:string};
 type Inputs={schemaVersion:1;periodStart:string|null;periodEnd:string|null;regime:Regime;insurance:Insurance;
  accountingRevenue:string|null;revenueSource:string;adjustment:string|null;adjustmentSource:string;advancesAssessed:string|null;
- advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string;revenueItems?:RevenueItem[];disclosure?:Disclosure|null;directionalAdjustment?:DirectionalAdjustment|null;advanceEvidence?:AdvanceEvidence|null};
+ advancesPaid:string|null;contributionsRecorded:string|null;reconciliationSource:string;revenueItems?:RevenueItem[];disclosure?:Disclosure|null;directionalAdjustment?:DirectionalAdjustment|null;advanceEvidence?:AdvanceEvidence|null;initialAdvanceEstimate?:InitialAdvanceEstimate|null};
 type Review={year:number;revision:number;status:Status;inputs:Inputs;reviewBlockers:string[];filingAvailable:boolean;recordedAt:string|null;calendarStart?:string|null};
 type History={items:{revision:number;status:Status;recordedAt:string}[];nextBefore:number|null};
 const copies={
@@ -28,6 +29,9 @@ const copies={
  ASSESSED_EVIDENCE_INCOMPLETE:'Vnesi odmerjeni znesek, obdobje podlage in vir.',
  ASSESSED_EVIDENCE_PERIOD_MISMATCH:'Obdobje odmerjenih akontacij se ne ujema z obdobjem pregleda.',
  assessed:'Odmerjene akontacije (EUR)',paid:'Plačane akontacije (EUR)',contributions:'Evidentirani prispevki (EUR)',reconcileSource:'Vir in opomba k akontacijam in prispevkom',
+ initialEstimate:'Dodaj začetno oceno iz DD-IPDO',initialEstimateAmount:'Začetna ocena akontacije (EUR)',initialEstimateSource:'Vir začetne ocene',
+ initialEstimateHelp:'Samo za evidenco. Ocena ne nadomesti odmerjene ali plačane akontacije.',
+ initialEstimateInvalid:'Vnesi znesek in vir začetne ocene ali odstrani to polje.',
  zero:'Če podatki kažejo nič, vpiši 0. Prazno polje pomeni, da podatek še ni vnesen.',
  noticeTitle:'Delovni pregled, ne uradni obračun',notice:'MyBiz tu ne obračuna davka, ne izdela XML-ja in ne odda obrazca. Oznaka »Podatki pregledani« ni potrditev FURS-a.',
  readiness:'Kaj še manjka',complete:'Vsi zahtevani podatki za ta delovni pregled so vneseni.',history:'Zgodovina različic',noHistory:'Ni še shranjene različice.',
@@ -59,6 +63,9 @@ const copies={
  ASSESSED_EVIDENCE_INCOMPLETE:'Enter the assessed amount, the evidence period and its source.',
  ASSESSED_EVIDENCE_PERIOD_MISMATCH:'The assessed-advance period does not match the review period.',
  assessed:'Assessed tax advances (EUR)',paid:'Paid tax advances (EUR)',contributions:'Recorded contributions (EUR)',reconcileSource:'Source and note for advances and contributions',
+ initialEstimate:'Add initial DD-IPDO estimate',initialEstimateAmount:'Initial advance estimate (EUR)',initialEstimateSource:'Source of initial estimate',
+ initialEstimateHelp:'For reference only. The estimate does not replace assessed or paid advances.',
+ initialEstimateInvalid:'Enter the amount and source of the initial estimate, or remove it.',
  zero:'Enter 0 if the records show zero. Leave a field blank only when the amount is not known.',
  noticeTitle:'Working review, not an official return',notice:'MyBiz does not calculate tax, generate XML or submit a return here. “Inputs reviewed” is not FURS approval.',
  readiness:'What is missing',complete:'All required inputs for this working review are present.',history:'Revision history',noHistory:'No saved revision yet.',
@@ -144,6 +151,7 @@ const amountPairs=[
  ['revenueAmount',(x:Inputs)=>x.accountingRevenue],['adjustment',(x:Inputs)=>x.adjustment],
  ['decreases',(x:Inputs)=>x.directionalAdjustment?.decreases??null],
  ['increases',(x:Inputs)=>x.directionalAdjustment?.increases??null],
+ ['initialEstimateAmount',(x:Inputs)=>x.initialAdvanceEstimate?.amount??null],
  ['assessed',(x:Inputs)=>x.advancesAssessed],['paid',(x:Inputs)=>x.advancesPaid],
  ['contributions',(x:Inputs)=>x.contributionsRecorded]
 ] as const;
@@ -392,6 +400,17 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
   const reviewed=submitter?.value==='reviewed';
   if(reviewed&&!ack)return;
   const inputs={...draft};
+  if(draft.initialAdvanceEstimate){
+   const estimate=draft.initialAdvanceEstimate;
+   let amount:string|null=null;
+   try{amount=normalized(estimate.amount,false)}catch{/* Invalid amounts are handled below. */}
+   if(amount===null||!estimate.source.trim()){
+    setNotice({key:'initialEstimateInvalid',error:true});
+    document.getElementById(amount===null?'tax-initial-estimate-amount':'tax-initial-estimate-source')?.focus();
+    return;
+   }
+   inputs.initialAdvanceEstimate={amount,source:estimate.source};
+  }
   try{
    for(const key of moneyKeys)inputs[key]=normalized(draft[key],key==='adjustment');
    inputs.revenueItems=(draft.revenueItems??[]).map(x=>x.kind==='EXTERNAL'?{...x,amount:normalized(x.amount,true)??''}:x);
@@ -443,7 +462,9 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
     [t.directionSource,show(v.directionalAdjustment?.source)],[t.adjustment,euro(v.adjustment)],[t.adjustmentSource,show(v.adjustmentSource)]]},
    {title:t.reconciliation,rows:[[t.assessed,euro(v.advancesAssessed)],[t.paid,euro(v.advancesPaid)],
     [t.contributions,euro(v.contributionsRecorded)],[t.reconcileSource,show(v.reconciliationSource)],
-    [t.advanceEvidence,span(v.advanceEvidence?.periodStart,v.advanceEvidence?.periodEnd)],[t.advanceSource,show(v.advanceEvidence?.source)]]},
+    [t.advanceEvidence,span(v.advanceEvidence?.periodStart,v.advanceEvidence?.periodEnd)],[t.advanceSource,show(v.advanceEvidence?.source)],
+    ...(v.initialAdvanceEstimate?[[t.initialEstimateAmount,euro(v.initialAdvanceEstimate.amount)] as [string,string],
+      [t.initialEstimateSource,show(v.initialAdvanceEstimate.source)] as [string,string]]:[])]},
    {title:pt.annex,rows:[[pt.annex,annex?.choice==='DECLARED'?pt.annexDeclared+': '+annex.entries.length:
       annex?.choice==='NONE'?pt.annexNone:pt.missing]]}
   ];
@@ -542,6 +563,18 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
        <label className="expense-wide">{t.advanceSource}<textarea id="tax-advance-source" maxLength={400} rows={2}
          value={draft.advanceEvidence.source} onChange={e=>patch({advanceEvidence:{...draft.advanceEvidence!,source:e.target.value}})}/></label>
       </div></>}
+      <label className="tax-confirm"><input id="tax-initial-estimate" type="checkbox" checked={!!draft.initialAdvanceEstimate}
+       onChange={e=>patch({initialAdvanceEstimate:e.target.checked?{amount:null,source:''}:null})}/>{t.initialEstimate}</label>
+      {draft.initialAdvanceEstimate&&<><p>{t.initialEstimateHelp}</p>
+       <div className="finance-fields">
+        <label>{t.initialEstimateAmount}<input id="tax-initial-estimate-amount" inputMode="decimal" maxLength={26}
+         value={draft.initialAdvanceEstimate.amount??''}
+         onChange={e=>patch({initialAdvanceEstimate:{...draft.initialAdvanceEstimate!,amount:e.target.value}})}/></label>
+        <label className="expense-wide">{t.initialEstimateSource}<textarea id="tax-initial-estimate-source" maxLength={400} rows={2}
+         value={draft.initialAdvanceEstimate.source}
+         onChange={e=>patch({initialAdvanceEstimate:{...draft.initialAdvanceEstimate!,source:e.target.value}})}/></label>
+       </div>
+      </>}
      </div>
      {editable&&<div className="tax-cluster">
       <label className="tax-confirm"><input id="tax-confirm" type="checkbox" checked={ack} disabled={check.length>0} onChange={e=>setAck(e.target.checked)}/>{t.confirm}</label>
