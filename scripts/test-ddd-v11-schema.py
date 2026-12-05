@@ -305,9 +305,18 @@ def verify_annex_document(schema, doc):
         raise ValueError("Restated Annex 16 rows or totals differ")
 
 
-def rehearse_local_download(schema, calculated_raw, annex_raw=None):
+def rehearse_local_download(schema, calculated_raw, annex_raw=None, annex_fragment=None):
     """Round-trip the exact synthetic file bytes, never writing a release artifact."""
     doc = capture_doc(calculated_raw, calculated=True) if annex_raw is None else build_annex_capture(annex_raw, calculated_raw)
+    if annex_fragment is not None:
+        if annex_raw is None or not annex_fragment.startswith(b"<Att16 ") or len(annex_fragment) > 4096:
+            raise ValueError("Unexpected Java Annex fragment")
+        fragment = parse_without_doctype(annex_fragment, parser())
+        original = at(doc, "d:body/d:DDD_DDD/d:Att16")
+        if xml.tostring(fragment, method="c14n", exclusive=True) != xml.tostring(original, method="c14n", exclusive=True):
+            raise ValueError("Java Annex serialization differs from independently restated synthetic values")
+        original.getparent().replace(original, fragment)
+
 
     def verify(candidate):
         if annex_raw is None:
@@ -417,6 +426,14 @@ def run_checks(schema):
         schema.assertValid(doc)
     at(doc, period).text = "2026-01-01T00:00:00"
 
+    label = at(doc, "d:body/d:DDD_DDD/d:Att16/d:Table/d:RowData/d:RelatedPersonName")
+    label.text = "Ž" * 92 + "😂"
+    schema.assertValid(parse_without_doctype(xml.tostring(doc), parser()))
+    label.text += "A"
+    with test.assertRaises(xml.DocumentInvalid):
+        schema.assertValid(parse_without_doctype(xml.tostring(doc), parser()))
+    label.text = "MYBIZ FICTIONAL COUNTERPARTY"
+
     at(doc, "d:body/d:DDD_DDD/d:Att16/d:Table/d:RowData/d:RelationType").text = "D"
     with test.assertRaises(xml.DocumentInvalid):
         schema.assertValid(doc)
@@ -514,7 +531,10 @@ if __name__ == "__main__":
     args.add_argument("--captured-fixture", type=Path, help="exact synthetic handoff from the rollback-only Java test")
     args.add_argument("--calculated-fixture", type=Path, help="exact synthetic calculation from the rollback-only Java test")
     args.add_argument("--annex-fixture", type=Path, help="exact fictional Annex 16 from the rollback-only Java test")
+    args.add_argument("--annex-fragment", type=Path, help="Java-serialized Annex 16 from the same rollback-only test")
     config = args.parse_args()
+    if config.annex_fragment is not None and config.annex_fixture is None:
+        args.error("--annex-fragment requires --annex-fixture")
     schema = schema_from_cache(config.cache)
     run_checks(schema)
     if config.captured_fixture is not None:
@@ -529,6 +549,12 @@ if __name__ == "__main__":
         if config.calculated_fixture is None:
             args.error("--annex-fixture requires --calculated-fixture")
         with config.annex_fixture.open("rb") as annex, config.calculated_fixture.open("rb") as calculated:
-            rehearse_local_download(schema, calculated.read(1025), annex.read(1025))
+            fragment = None
+            if config.annex_fragment is not None:
+                with config.annex_fragment.open("rb") as source:
+                    fragment = source.read(4097)
+            rehearse_local_download(schema, calculated.read(1025), annex.read(1025), fragment)
+        if config.annex_fragment is not None:
+            print("DDD v11: Java Annex 16 matched the independent fixture and passed schema validation in the downloaded sample.")
         print("DDD v11: a temporary synthetic XML file round-tripped with exact Part VI and Annex 16; no file retained or uploaded.")
     print("DDD v11: synthetic structure, negative cases and offline dependency pin passed.")

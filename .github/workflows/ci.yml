@@ -142,7 +142,8 @@ jobs:
           /usr/bin/python3 scripts/test-ddd-v11-schema.py "$scratch/schemas" \
             --captured-fixture "$scratch/fixtures/ddd-2026-synthetic-inputs.json" \
             --calculated-fixture "$scratch/fixtures/ddd-2026-synthetic-calculation.json" \
-            --annex-fixture "$scratch/fixtures/ddd-2026-synthetic-annex16.json"
+            --annex-fixture "$scratch/fixtures/ddd-2026-synthetic-annex16.json" \
+            --annex-fragment "$scratch/fixtures/ddd-2026-synthetic-annex16.fragment.xml"
       - name: Verify concurrent invoice confirmation in an isolated database
         if: matrix.test_issuance == 'true'
         shell: bash

@@ -192,6 +192,23 @@ Historical and read-only revisions show the same checks as text. Completing
 the checklist only makes the working inputs ready for review; it does not
 unlock XML or certify a tax return.
 
+### Annex 16 wire component
+
+The 2026 rehearsal now serializes Annex 16 directly from its saved Java
+snapshot, separately from the taxpayer envelope or Part VI calculation. The
+[official v11 schema](https://edavki.durs.si/Documents/Schemas/DDD_DDD_11.xsd)
+limits a related person or employer's name to 93 Unicode characters. The
+serializer refuses longer names instead of truncating the saved evidence.
+It preserves the exact rows and recomputes category totals in cents, without
+copying working notes or source references. An explicit saved finding of
+“none” emits no fragment; an undetermined finding is not treated as “none”.
+
+The disposable PostgreSQL test feeds these bytes into the offline probe. The
+probe compares them with an independently assembled fixture, validates the
+assembled envelope against the pinned XSD and repeats validation after the
+temporary synthetic download. No app route, eDavki connection or filing
+authorization is attached to this component.
+
 ### Manual XML download status
 
 The bilingual annual workflow shows the selected tax year, whether export rules

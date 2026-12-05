@@ -65,6 +65,35 @@ class Ddd2026ReviewedInputsTest {
         }
     }
 
+    @Test void annexWireNeverTruncatesNamesOrCopiesWorkingEvidence() {
+        var base=data(BOTH,ASSESSED,"0.00","12.50");
+        assertTrue(DddV11AnnexFragment.fromReviewed(review(Status.INPUTS_REVIEWED,base,2026,2)).isEmpty());
+        assertThrows(IllegalArgumentException.class,()->DddV11AnnexFragment.fromReviewed(review(Status.DRAFT,base,2026,2)));
+        assertThrows(IllegalArgumentException.class,()->DddV11AnnexFragment.fromReviewed(review(Status.INPUTS_REVIEWED,base,2027,2)));
+        var missing=input(BOTH,ASSESSED,"0.00","12.50","14400.01",null);
+        assertThrows(IllegalArgumentException.class,()->DddV11AnnexFragment.fromReviewed(review(Status.INPUTS_REVIEWED,missing,2026,2)));
+        var emptyFinding=new AnnualDisclosure.Input(AnnualDisclosure.Choice.NONE,"",List.of());
+        var incomplete=input(BOTH,ASSESSED,"0.00","12.50","14400.01",emptyFinding);
+        assertThrows(IllegalArgumentException.class,()->DddV11AnnexFragment.fromReviewed(review(Status.INPUTS_REVIEWED,incomplete,2026,2)));
+        // 93 Unicode characters (quotes, accented and supplementary text included).
+        String name="Ž & <A> "+ "x".repeat(84)+"😂";
+        var row=new AnnualDisclosure.Entry(name,"10000001",AnnualDisclosure.Kind.A,"0.10","Do not copy source");
+        var declared=new AnnualDisclosure.Input(AnnualDisclosure.Choice.DECLARED,"",List.of(row));
+        var filled=input(BOTH,ASSESSED,"0.00","12.50","14400.01",declared);
+        var checked=review(Status.INPUTS_REVIEWED,filled,2026,2);
+        var bytes=DddV11AnnexFragment.fromReviewed(checked).orElseThrow();
+        String xml=new String(bytes,java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(xml.contains("Ž &amp; &lt;A&gt; "+"x".repeat(84)+"😂"));
+        assertTrue(xml.contains("<E10Sum>0.10</E10Sum>"));
+        assertFalse(xml.contains("Do not copy source"));
+        assertFalse(xml.contains("Envelope"));
+        assertArrayEquals(bytes,DddV11AnnexFragment.fromReviewed(checked).orElseThrow());
+        var longer=new AnnualDisclosure.Entry(name+"y","10000001",AnnualDisclosure.Kind.A,"0.10","Source");
+        var invalid=new AnnualDisclosure.Input(AnnualDisclosure.Choice.DECLARED,"",List.of(longer));
+        var invalidReview=review(Status.INPUTS_REVIEWED,input(BOTH,ASSESSED,"0.00","12.50","14400.01",invalid),2026,2);
+        assertThrows(IllegalArgumentException.class,()->DddV11AnnexFragment.fromReviewed(invalidReview));
+    }
+
     // Enabled only by the smoke harness against its explicitly designated scratch installation.
     @Test @EnabledIfEnvironmentVariable(named="MYBIZ_DDD_REVIEW_DB_URL",matches=".+")
     void readsActualPersistedRevisionsThroughTheAnnualReviewController() throws IOException {
@@ -142,7 +171,11 @@ class Ddd2026ReviewedInputsTest {
                 "revision",none.revision(),"amounts",capture.calculated(),"annex16",none.inputs().disclosure().choice().name());
             Files.writeString(dir.resolve("ddd-2026-synthetic-calculation.json"),new ObjectMapper().writeValueAsString(noAnnexPayload),
                 java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE);
+            assertTrue(DddV11AnnexFragment.fromReviewed(none).isEmpty());
             var annex=capture.annex();
+            Files.write(dir.resolve("ddd-2026-synthetic-annex16.fragment.xml"),
+                DddV11AnnexFragment.fromReviewed(annex).orElseThrow(),
+                java.nio.file.StandardOpenOption.CREATE_NEW,java.nio.file.StandardOpenOption.WRITE);
             assertEquals(ANNEX_ROWS,annex.inputs().disclosure().entries());
             assertEquals(ANNEX_TOTALS,annex.disclosureTotals());
             var rows=annex.inputs().disclosure().entries().stream().map(row->Map.of(
