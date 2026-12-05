@@ -70,7 +70,7 @@ export function RevenueEvidence({root,locale,readonly,items,onChange,onUseTotal}
   onChange([...items,{kind:'EXTERNAL',invoiceId:null,reference:'',amount:'',note:'',issuedOn:null,serviceOn:null}]);
  }
  return <div id="revenue-evidence" className="tax-cluster">
-  <h3>{t.title}</h3><p>{t.intro}</p>
+  <h3 id="revenue-evidence-title" tabIndex={-1}>{t.title}</h3><p>{t.intro}</p>
   {!readonly&&<div className="asset-actions">
    <button className="secondary-button" type="button" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{t.sources}</button>
    <button className="secondary-button" type="button" disabled={items.length>=120} onClick={external}><Icon name="plus"/>{t.external}</button>

@@ -270,6 +270,29 @@ function indicators(year:number,v:Inputs):CopyKey[]{
  return result;
 }
 
+function reviewField(blocker:CopyKey,year:number,v:Inputs):string|undefined{
+ const blank=(value:string|null|undefined)=>!value?.trim();
+ const missingValue=(value:string|null|undefined)=>{try{return normalized(value??null,false)===null}catch{return true}};
+ switch(blocker){
+  case 'REGULAR_YEAR_REQUIRED':return v.periodStart!==year+'-01-01'?'tax-period-start':'tax-period-end';
+  case 'NORMIRANI_REQUIRED':return 'tax-regime';
+  case 'PART_TIME_REQUIRED':return 'tax-insurance';
+  case 'REVENUE_AND_SOURCE_REQUIRED':return blank(v.accountingRevenue)?'tax-accountingRevenue':'tax-revenueSource';
+  case 'REVENUE_ITEMS_MISMATCH':return 'revenue-evidence-title';
+  case 'ADJUSTMENT_SOURCE_REQUIRED':return 'tax-adjustmentSource';
+  case 'DIRECTIONAL_ADJUSTMENT_INCOMPLETE':return missingValue(v.directionalAdjustment?.decreases)?'tax-directional-decreases':
+    missingValue(v.directionalAdjustment?.increases)?'tax-directional-increases':'tax-directional-source';
+  case 'DIRECTIONAL_ADJUSTMENT_CONFLICT':return 'tax-adjustment';
+  case 'RECONCILIATION_REQUIRED':return blank(v.advancesAssessed)?'tax-advancesAssessed':blank(v.advancesPaid)?'tax-advancesPaid':
+    blank(v.contributionsRecorded)?'tax-contributionsRecorded':'tax-reconciliationSource';
+  case 'ASSESSED_EVIDENCE_INCOMPLETE':return blank(v.advancesAssessed)?'tax-advancesAssessed':
+    blank(v.advanceEvidence?.periodStart)?'tax-advance-periodStart':blank(v.advanceEvidence?.periodEnd)?'tax-advance-periodEnd':'tax-advance-source';
+  case 'ASSESSED_EVIDENCE_PERIOD_MISMATCH':return v.advanceEvidence?.periodStart!==v.periodStart?'tax-advance-periodStart':'tax-advance-periodEnd';
+  case 'DISCLOSURE_REQUIRED':return v.disclosure?.choice==='NONE'?'tax-disclosure-none-source':
+    v.disclosure?.entries.length?'annual-disclosure-title':v.disclosure?.choice==='DECLARED'?'tax-disclosure-add':'tax-disclosure-choice';
+ }
+}
+
 export type TaxReviewNavigation={openYear:(year:number)=>boolean};
 export function TaxReview({org,locale,canWrite,active,navigation}:{
  org:string;locale:Locale;canWrite:boolean;active:boolean;navigation:Ref<TaxReviewNavigation>
@@ -442,6 +465,16 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
      aria-describedby={dirty?'tax-print-unsaved':undefined} onClick={printSaved}>{pt.open}</button>
      {dirty&&<p id="tax-print-unsaved">{pt.savedOnly}</p>}</div>}
     {revision!==null&&<p className="credit-test-note">{t.past}</p>}
+    <section className="tax-readiness" aria-labelledby="tax-readiness-title">
+     <h3 id="tax-readiness-title">{t.readiness}</h3>
+     {check.length?<ul className="tax-blockers">{check.map(k=>{
+      const target=editable?reviewField(k,year,draft):undefined;
+      return <li key={k}>{target?<button type="button" className="secondary-button tax-blocker-link" disabled={busy}
+       data-review-blocker={k} onClick={()=>document.getElementById(target)?.focus()}>
+       <span>{t[k]}</span><Icon name="arrow" size={16}/>
+      </button>:t[k]}</li>;
+     })}</ul>:<p>{t.complete}</p>}
+    </section>
     <fieldset className="document-fields" disabled={busy||readonly}>
      <div className="finance-fields">
       <label>{t.start}<input id="tax-period-start" type="date" min={year+'-01-01'} max={year+'-12-31'} value={draft.periodStart??''}
@@ -498,9 +531,6 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
    </form>
    <div className="tax-rail">
     <DddDownloadStatus year={year} locale={locale} dirty={dirty} historical={revision!==null} reviewed={loaded.status==='INPUTS_REVIEWED'}/>
-    <div className="paper-card"><header className="paper-heading"><h2>{t.readiness}</h2></header>
-     {check.length?<ul className="tax-blockers">{check.map(k=><li key={k}>{t[k]}</li>)}</ul>:<p>{t.complete}</p>}
-    </div>
     <DddFieldMap year={year} inputs={draft} dirty={dirty} revision={loaded.revision} locale={locale}/>
     <div className="paper-card"><header className="paper-heading"><h2>{t.history}</h2></header>
      {active&&!dirty&&!busy&&loaded.revision>1&&<TaxAmountComparison key={year+':'+loaded.revision} root={root} saved={loaded} locale={locale}/>}

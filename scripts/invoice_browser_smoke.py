@@ -778,6 +778,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                         && !card.querySelector('a,button,form,[download]');
                 """, state,title,str(year),availability)
             assert_ddd_download("historical", "DDD-DDD download (XML)", 2024, "does not have a verified export")
+            assert js("return document.querySelectorAll('.tax-readiness li').length>0 && !document.querySelector('.tax-readiness li button');")
             def verify_tax_print(locale, title, revision, warning, required, missing):
                 original = call("GET", root + "/window")
                 prior = set(call("GET", root + "/window/handles"))
@@ -852,7 +853,17 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert_ddd_download("draft", "Prenos DDD-DDD (XML)", 2026, "še preverjamo pravila")
             assert js("return document.querySelectorAll('#tax-ddd-map [data-ddd-field]').length===4;")
             assert js("return document.querySelector('#tax-ddd-map [data-ddd-field=\"2\"] dd').textContent==='Ni vneseno';")
+            revenue_blocker="[data-review-blocker='REVENUE_AND_SOURCE_REQUIRED']"
+            click(revenue_blocker)
+            assert js("return document.activeElement.id==='tax-accountingRevenue' && location.hash==='#tax-review';")
             type_text("#tax-accountingRevenue", "680,20")
+            type_text(revenue_blocker, "\ue007")
+            assert js("return document.activeElement.id==='tax-revenueSource' && document.querySelector('#tax-accountingRevenue').value==='680,20';")
+            disclosure_blocker="[data-review-blocker='DISCLOSURE_REQUIRED']"
+            click(disclosure_blocker)
+            assert js("return document.activeElement.id==='tax-disclosure-choice';")
+            click("[data-review-blocker='RECONCILIATION_REQUIRED']")
+            assert js("return document.activeElement.id==='tax-advancesAssessed';")
             type_text("#tax-adjustment", "-5")
             type_text("#tax-advancesPaid", "12,20")
             assert_ddd_download("unsaved", "Prenos DDD-DDD (XML)", 2026, "še preverjamo pravila")
@@ -861,6 +872,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             type_text("#tax-directional-decreases", "5")
             type_text("#tax-directional-increases", "0")
             type_text("#tax-directional-source", "Synthetic 2026 adjustment evidence")
+            assert js("return !document.querySelector('[data-review-blocker=DIRECTIONAL_ADJUSTMENT_INCOMPLETE]');")
             type_text("#tax-advancesAssessed", "0")
             assert js("""return [...document.querySelectorAll('#tax-ddd-map dd')].map(e=>e.textContent).join('|')==='680,20 EUR|5,00 EUR|0,00 EUR|0,00 EUR'
                     && document.querySelector('#tax-ddd-map').textContent.includes('Neshranjeni vnosi')

@@ -56,7 +56,7 @@ export function AnnualDisclosure({locale,value,onChange}:{locale:Locale;value:Di
  if(ready)for(const row of entries)if(row.kind)totals[row.kind]+=cents(row.amount)!;
  const format=(n:bigint)=>(locale==='sl'?wire(n).replace('.',','):wire(n))+' EUR';
  return <section className="tax-cluster" aria-labelledby="annual-disclosure-title">
-   <span className="eyebrow">{t.annex}</span><h3 id="annual-disclosure-title">{t.title}</h3><p>{t.hint}</p>
+   <span className="eyebrow">{t.annex}</span><h3 id="annual-disclosure-title" tabIndex={-1}>{t.title}</h3><p>{t.hint}</p>
    <div className="finance-fields"><label className="expense-wide">{t.choice}<select id="tax-disclosure-choice"
     disabled={entries.length>0} value={value?.choice??''} onChange={e=>{
      const choice=e.target.value;if(!choice)onChange(null);

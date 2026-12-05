@@ -183,6 +183,15 @@ calculated, copied from the structural example or set to zero. This
 deliberately incomplete sample is **not** an importable filing and no XML
 file is written. Do not send it to beta or production eDavki.
 
+### Review checklist
+
+“What is missing” appears above the form. Current editable reviews link each
+outstanding item to the relevant field or section; keyboard navigation focuses
+it without saving, changing the tax year, or leaving any unsaved inputs behind.
+Historical and read-only revisions show the same checks as text. Completing
+the checklist only makes the working inputs ready for review; it does not
+unlock XML or certify a tax return.
+
 ### Manual XML download status
 
 The bilingual annual workflow shows the selected tax year, whether export rules

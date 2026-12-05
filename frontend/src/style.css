@@ -339,6 +339,14 @@ button.icon-button:disabled{opacity:.42}
 
 .tax-blockers{padding-inline-start:1.2rem;margin:0;font-size:.81rem}
 .tax-blockers li+li{margin-top:5px}
+.tax-readiness{border:1px solid var(--line);border-radius:12px;padding:12px;margin:12px 0}
+.tax-readiness h3{margin:0 0 8px;font-size:.95rem}
+.tax-readiness p{margin:0;font-size:.83rem;color:var(--muted)}
+.tax-readiness .tax-blockers:has(.tax-blocker-link){list-style:none;padding-inline-start:0}
+.tax-readiness .tax-blocker-link{width:100%;display:flex;justify-content:space-between;align-items:center;text-align:start;gap:8px;white-space:normal}
+.tax-blocker-link svg{flex:none}
+#revenue-evidence-title:focus,#annual-disclosure-title:focus{outline:2px solid currentColor;outline-offset:3px}
+#tax-inputs :is(input,select,textarea,button,h3){scroll-margin-block:72px}
 .tax-history{list-style:none;padding:0;display:grid;gap:5px;margin:0}
 .tax-history .document-row{grid-template-columns:minmax(0,1fr) minmax(0,42%);font-size:.78rem}
 .tax-history .document-row span{display:grid;gap:2px;min-width:0}
