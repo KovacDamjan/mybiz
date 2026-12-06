@@ -79,8 +79,10 @@ def verify_tax_review(req, base, api, other_org):
     assert all(r == draft for r in saved)
     assert draft["revision"] == 1 and draft["status"] == "DRAFT" and not draft["filingAvailable"]
     assert set(draft["reviewBlockers"]) == {"REGULAR_YEAR_REQUIRED", "REVENUE_AND_SOURCE_REQUIRED"}
-    req(key, 409, "PUT", {**partial, "inputs": {**partial["inputs"], "accountingRevenue": "1"}}, csrf=True)
-    req(new(), 409, "PUT", full, csrf=True)
+    req(key, 409, "PUT", {**partial, "inputs": {**partial["inputs"], "accountingRevenue": "1"}}, csrf=True,
+        expected_error_headers={"Cache-Control": "no-store", "X-MyBiz-Review-Conflict": "REQUEST_ID_REUSED"})
+    req(new(), 409, "PUT", full, csrf=True,
+        expected_error_headers={"Cache-Control": "no-store", "X-MyBiz-Review-Conflict": "STALE_REVISION"})
     complete = {**disclosed([first,second,third]), "expectedRevision": 1}
     review_key = new()
     reviewed = req(review_key, 200, "PUT", complete, csrf=True)

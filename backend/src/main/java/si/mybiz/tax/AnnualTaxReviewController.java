@@ -126,13 +126,14 @@ public class AnnualTaxReviewController {
         var calendarStart=laterStart(org,year);
         var previous=find(org,year,"request_id=?",requestId);
         if(previous!=null){
-            if(previous.revision()!=request.expectedRevision()+1||previous.status()!=mode||!inputs.equals(previous.inputs()))throw conflict();
+            if(previous.revision()!=request.expectedRevision()+1||previous.status()!=mode||!inputs.equals(previous.inputs()))
+                return conflict("REQUEST_ID_REUSED");
             return privateResponse(result(year,previous,calendarStart));
         }
         if(request.reviewed()&&!blockers(year,inputs,calendarStart).isEmpty())throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT);
         var current=latest(org,year);
-        if((current==null?0:current.revision())!=request.expectedRevision())throw conflict();
-        if(request.reviewed()&&duplicateReviewed(org,year,inputs.revenueItems()))throw conflict();
+        if((current==null?0:current.revision())!=request.expectedRevision())return conflict("STALE_REVISION");
+        if(request.reviewed()&&duplicateReviewed(org,year,inputs.revenueItems()))return conflict("REVENUE_ALREADY_REVIEWED");
         int version=request.expectedRevision()+1;
         var actor=db.queryForObject("select id from users where username=?",UUID.class,user.getName());
         db.update("""
@@ -342,5 +343,8 @@ public class AnnualTaxReviewController {
     private static <T> ResponseEntity<T> privateResponse(T value){return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(value);}
     private static ResponseStatusException bad(){return new ResponseStatusException(HttpStatus.BAD_REQUEST);}
     private static ResponseStatusException missing(){return new ResponseStatusException(HttpStatus.NOT_FOUND);}
-    private static ResponseStatusException conflict(){return new ResponseStatusException(HttpStatus.CONFLICT);}
+    private static ResponseEntity<Review> conflict(String code){
+        return ResponseEntity.status(HttpStatus.CONFLICT).cacheControl(CacheControl.noStore())
+            .header("X-MyBiz-Review-Conflict",code).build();
+    }
 }

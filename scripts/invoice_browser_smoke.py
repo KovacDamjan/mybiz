@@ -987,6 +987,42 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                     && result.querySelector('tbody td').textContent==='Not entered'
                     && !result.textContent.includes('Synthetic Annex finding')
                     && !document.querySelector('#tax-ddd-download a,#tax-ddd-download button');""")
+            replace_text("#tax-advancesPaid", "99,90")
+            other_save = call("POST", root + "/execute/async", {"args": [], "script": """
+                const done=arguments[arguments.length-1];
+                (async()=>{
+                    const auth=await (await fetch('/api/v1/auth/me')).json();
+                    const token=await (await fetch('/api/v1/auth/csrf')).json();
+                    const path='/api/v1/organizations/'+auth.organizations[0].id+'/tax/annual-review/2027';
+                    const saved=await (await fetch(path,{cache:'no-store'})).json();
+                    if(saved.revision!==2)throw Error('wrong fixture revision');
+                    const r=await fetch(path+'/revisions/'+crypto.randomUUID(),{
+                        method:'PUT',headers:{'Content-Type':'application/json',[token.headerName]:token.token},
+                        body:JSON.stringify({expectedRevision:saved.revision,reviewed:false,
+                            inputs:{...saved.inputs,revenueSource:'Synthetic other tab source'}})
+                    });
+                    return r.ok?(await r.json()).revision:r.status;
+                })().then(done,e=>done(String(e)));
+            """})
+            assert other_save == 3, other_save
+            click("#tax-inputs button[value=draft]")
+            eventually(lambda: js("""return document.querySelector('#tax-save-conflict')?.textContent.includes('A newer revision')
+                && document.activeElement.id==='tax-save-conflict';"""))
+            assert js("""return document.querySelector('#tax-advancesPaid').value==='99,90'
+                && document.querySelector('#tax-ddd-download [data-ddd-preparation]').dataset.dddPreparation==='unsaved';""")
+            click("#locale option[value='sl']")
+            eventually(lambda: js("return document.querySelector('#tax-save-conflict')?.textContent.includes('shranjena novejša različica');"))
+            js("window.mybizTestConfirm=window.confirm;window.confirm=()=>false;")
+            click("#tax-open-newer-review")
+            assert js("return document.querySelector('#tax-advancesPaid').value==='99,90' && !!document.querySelector('#tax-save-conflict');")
+            js("window.confirm=()=>true;")
+            click("#tax-open-newer-review")
+            eventually(lambda: js("""return document.querySelector('#tax-revenueSource')?.value==='Synthetic other tab source'
+                && document.querySelector('#tax-advancesPaid').value==='12.20' && !document.querySelector('#tax-save-conflict');"""))
+            js("window.confirm=window.mybizTestConfirm;delete window.mybizTestConfirm;")
+            click("#locale option[value='en']")
+            eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Annual FURS review';"))
+            print("Browser annual review conflict passed: newer saved revision, bilingual warning, cancelled reload and explicit reload.")
             replace_text("#tax-year", "2026")
             click("#tax-review .report-controls button")
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2026-02-01';"))

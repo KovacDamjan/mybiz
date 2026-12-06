@@ -19,7 +19,8 @@ http = urllib.request.build_opener(
 )
 
 
-def req(path, expected=200, method="GET", body=None, csrf=False, form=False, csv_body=False, extra_headers=None):
+def req(path, expected=200, method="GET", body=None, csrf=False, form=False, csv_body=False, extra_headers=None,
+        expected_error_headers=None):
     headers = dict(extra_headers or {})
     if csrf:
         token = req("/api/v1/auth/csrf")
@@ -52,6 +53,10 @@ def req(path, expected=200, method="GET", body=None, csrf=False, form=False, csv
                 return data
     except urllib.error.HTTPError as error:
         status, data = error.code, error.read()
+        if expected_error_headers:
+            assert not data, (path, status)
+            for name, value in expected_error_headers.items():
+                assert error.headers.get(name) == value, (path, name, error.headers.get(name))
     assert status in (expected if isinstance(expected, tuple) else (expected,)), (method, path, status, expected, data[:200])
     return json.loads(data) if status == 200 and data else None
 

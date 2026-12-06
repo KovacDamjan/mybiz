@@ -32,7 +32,7 @@ tax-recognized revenue, or populate those lines in a return.
 
 The [reconciliation aid](REVENUE_RECONCILIATION.md) can retain selected booked invoices and manual external evidence in a revision. The entered accounting revenue remains explicit and must match its evidence total when individual items are present.
 
-The owner can save an incomplete draft, including a partial year or a different regime, but those cases cannot be marked reviewed. To mark inputs reviewed, the supported regular-year profile and sources must be present and explicitly confirmed. Every save creates an append-only version; concurrent stale writes are rejected and older revisions are read-only. This is a local review, not evidence that the tax profile or figures have been accepted by FURS.
+The owner can save an incomplete draft, including a partial year or a different regime, but those cases cannot be marked reviewed. To mark inputs reviewed, the supported regular-year profile and sources must be present and explicitly confirmed. Every save creates an append-only version; concurrent stale writes are rejected and older revisions are read-only. A stale save leaves the current edits open and offers to load the latest version only after explicit discard confirmation. The save response distinguishes that conflict from an invoice already reviewed under a different year or a reused save request, without reporting another year's records. This is a local review, not evidence that the tax profile or figures have been accepted by FURS.
 
 ## Annex 16 working evidence
 

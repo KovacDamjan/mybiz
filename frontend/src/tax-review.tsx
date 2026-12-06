@@ -40,6 +40,9 @@ const copies={
  confirm:'Preveril sem obdobje, zneske in njihove vire.',saved:'Osnutek je shranjen.',reviewed:'Podatki so shranjeni kot pregledani.',
  loading:'Nalagam …',retry:'Poskusi znova',error:'Podatkov ni bilo mogoče naložiti ali shraniti.',
  conflict:'Različica se je spremenila ali je izbrani račun že v pregledu drugega leta. Preveri zadnjo različico in izbrane račune.',invalid:'Preveri obdobje in zneske. Zneski naj imajo največ dve decimalki.',
+ staleRevision:'Med urejanjem je bila shranjena novejša različica. Tvoji neshranjeni vnosi so še odprti.',
+ revenueConflict:'Izbrani račun je že v pregledani različici drugega leta. Preveri izbrane račune. Tvoji vnosi so še odprti.',
+ reusedRequest:'Ta zahteva za shranjevanje je bila že uporabljena. Tvoji vnosi so še odprti. Poskusi znova.',
  blocked:'Preden označiš podatke kot pregledane, dopolni manjkajoča polja.',discard:'Želiš zavreči neshranjene spremembe?',
  periodFromCalendar:'Začetek iz koledarja obveznosti',useCalendarStart:'Uporabi ta datum',
  calendarStartHint:'Datum je iz tvojega vnosa v koledarju. Krajše prvo leto lahko shraniš kot osnutek, ne kot pregledano za izvoz.',
@@ -74,6 +77,9 @@ const copies={
  confirm:'I checked the period, figures and their sources.',saved:'Draft saved.',reviewed:'Inputs saved as reviewed.',
  loading:'Loading…',retry:'Retry',error:'Could not load or save the inputs.',
  conflict:'The revision changed, or a selected invoice is already in a different reviewed year. Check your revision and selected invoices.',invalid:'Check the period and amounts. Use no more than two decimals.',
+ staleRevision:'A newer revision was saved while you were editing. Your unsaved inputs are still open.',
+ revenueConflict:'A selected invoice is already in a reviewed revision for a different year. Check the selected invoices. Your inputs are still open.',
+ reusedRequest:'This save request was already used. Your inputs are still open. Try saving again.',
  blocked:'Complete the missing inputs before marking them reviewed.',discard:'Discard your unsaved changes?',
  periodFromCalendar:'Start from the obligations calendar',useCalendarStart:'Use this date',
  calendarStartHint:'This date comes from your calendar entry. You can save a shorter first year as a draft, but not mark it reviewed for export.',
@@ -356,6 +362,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
  const [reload,setReload]=useState(0),[pastPages,setPastPages]=useState<number[]>([]);
  const [history,setHistory]=useState<History|null>(null),[historyError,setHistoryError]=useState(false);
  const [notice,setNotice]=useState<{key:CopyKey;error?:boolean}|null>(null);
+ const conflictAlert=useRef<HTMLParagraphElement>(null);
  const [printError,setPrintError]=useState(false);
  const [archiveDirty,setArchiveDirty]=useState(false);
  const pending=useRef<{signature:string;id:string}|null>(null);
@@ -391,6 +398,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
    heading.current?.focus();
   }
  },[active]);
+ useEffect(()=>{if(active&&notice)conflictAlert.current?.focus()},[active,notice]);
  function leave(){return !dirty||window.confirm(t.discard)}
  function openRevision(value:number|null){
   if(busy||!leave())return;
@@ -461,18 +469,27 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
    const token=await csrf();
    const r=await fetch(root+year+'/revisions/'+id,{method:'PUT',cache:'no-store',
     headers:{[token.headerName]:token.token,'Content-Type':'application/json'},body});
+   if(r.status===409){
+    const code=r.headers.get('X-MyBiz-Review-Conflict');
+    if(code==='REQUEST_ID_REUSED')pending.current=null;
+    setNotice({error:true,key:code==='STALE_REVISION'?'staleRevision':code==='REVENUE_ALREADY_REVIEWED'?
+     'revenueConflict':code==='REQUEST_ID_REUSED'?'reusedRequest':'conflict'});
+    return;
+   }
    if(!r.ok)throw Error(String(r.status));
    const result:Review=await r.json();setLoaded(result);setDraft(result.inputs);setDirty(false);setAck(false);setPastPages([]);
    pending.current=null;setNotice({key:reviewed?'reviewed':'saved'});
   }catch(error){
    const code=(error as Error).message;
-   setNotice({error:true,key:code==='409'?'conflict':code==='422'?'blocked':code==='400'?'invalid':'error'});
+   setNotice({error:true,key:code==='422'?'blocked':code==='400'?'invalid':'error'});
   }finally{setBusy(false)}
  }
  const valid=loaded?.year===year&&!!draft&&!loading;
  const readonly=revision!==null||!canWrite;
  const check=valid&&draft?(dirty?indicators(year,draft,loaded?.calendarStart):loaded!.reviewBlockers as CopyKey[]):[];
  const editable=valid&&!readonly;
+ const canOpenNewer=notice?.key==='staleRevision'||notice?.key==='conflict';
+ const reviewConflict=canOpenNewer||notice?.key==='revenueConflict'||notice?.key==='reusedRequest';
  const calendarStart=loaded?.calendarStart;
  const calendarFits=!calendarStart||!draft?.periodEnd||draft.periodEnd>=calendarStart;
  const formatHistory=(stamp:string)=>new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{timeZone:'Europe/Ljubljana',
@@ -517,7 +534,13 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
     {invalidYear&&<p id="tax-year-error" className="feedback error" role="alert">{t.yearError}</p>}</form>
    <button type="button" className="secondary-button" onClick={()=>document.getElementById('tax-filing-archive')?.focus()}>{t.archiveLink}</button></div>
   <aside className="report-notice"><strong>{t.noticeTitle}</strong><p>{t.notice}</p></aside>
-  {notice&&<p className={'feedback '+(notice.error?'error':'success')} role={notice.error?'alert':'status'}>{t[notice.key]}</p>}
+  {notice&&<div>
+   <p className={'feedback '+(notice.error?'error':'success')} role={notice.error?'alert':'status'}
+    id={reviewConflict?'tax-save-conflict':undefined} tabIndex={reviewConflict?-1:undefined}
+    ref={reviewConflict?conflictAlert:undefined}>{t[notice.key]}</p>
+   {canOpenNewer&&<button id="tax-open-newer-review" className="secondary-button" type="button" disabled={busy}
+    onClick={()=>openRevision(null)}>{t.latest}</button>}
+  </div>}
   {printError&&<p className="feedback error" role="alert">{pt.blocked}</p>}
   {loadError?<div className="feedback error"><p role="alert">{t.error}</p>
    <button className="secondary-button" type="button" onClick={()=>openRevision(null)}>{t.retry}</button></div>
@@ -625,7 +648,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
        <span><strong>{t.revision} {x.revision}</strong><small>{formatHistory(x.recordedAt)}</small></span><span>{t[x.status]}</span></button></li>)}
      </ul>:<p>{t.noHistory}</p>}
      <div className="document-pagination">
-      {revision!==null||notice?.key==='conflict'?<button className="secondary-button" type="button" disabled={busy} onClick={()=>openRevision(null)}>{t.latest}</button>:null}
+      {revision!==null?<button className="secondary-button" type="button" disabled={busy} onClick={()=>openRevision(null)}>{t.latest}</button>:null}
       {pastPages.length>0&&<button className="secondary-button" type="button" onClick={()=>setPastPages(p=>p.slice(0,-1))}>{t.newer}</button>}
       {history?.nextBefore&&<button className="secondary-button" type="button" onClick={()=>setPastPages(p=>[...p,history.nextBefore!])}>{t.older}</button>}
      </div>
