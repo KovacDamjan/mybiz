@@ -99,8 +99,11 @@ the original authenticator opens the restored copy over HTTPS, verifies
 protected records, and leaves all recovery codes unused. The protected archive
 check reopens both an original UTF-8 synthetic receipt and a BOM-marked UTF-16
 synthetic return copy, checking their unchanged bytes through HTTPS and denial
-without authentication. The original source copy also remains usable. No
-recovery codes or seeds enter the package.
+without authentication. The TLS probe also confirms that logout revokes
+access to both files with the same prior session, without a redirect or an
+attachment response. The original source copy remains usable; no recovery
+codes, seeds or session cookies enter the package. The 2027 official XML
+route stays unavailable in this rehearsal.
 
 For a real recovery, keep the same `MYBIZ_TOTP_KEY` in separately protected
 configuration. Do not generate a new key just because this is a fresh

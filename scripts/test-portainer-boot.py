@@ -24,6 +24,15 @@ http = urllib.request.build_opener(urllib.request.ProxyHandler({}), urllib.reque
                                   urllib.request.HTTPCookieProcessor(jar))
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+without_cookie_jar = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+    urllib.request.HTTPSHandler(context=ctx), NoRedirect())
+
+
 def request(path, expected=200, method="GET", data=None, csrf=False, form=False):
     headers = {}
     if csrf:
@@ -76,10 +85,21 @@ def verify_archive(entry):
             assert "no-store" in response.headers["Cache-Control"]
             assert int(response.headers["Content-Length"]) == len(data)
             assert response.read(len(data)+1) == data
+
+
+def verify_archive_denied(entry, cookie_header=None):
+    for slot, (name, data) in ARCHIVED_XML.items():
+        endpoint = f"{origin}{entry}/files/{slot}"
+        msg = urllib.request.Request(endpoint, headers={"Cookie": cookie_header} if cookie_header else {})
         try:
-            urllib.request.urlopen(endpoint, timeout=10, context=ctx)
+            without_cookie_jar.open(msg, timeout=10).close()
         except urllib.error.HTTPError as error:
-            assert error.code == 401, error.code
+            with error:
+                assert error.code == 401, (slot, error.code)
+                assert not error.headers.get("Content-Disposition"), slot
+                assert error.headers.get_content_type() != "application/octet-stream", slot
+                body = error.read(65537)
+                assert len(body) <= 65536 and name.encode() not in body and data not in body, slot
         else:
             raise AssertionError(f"Synthetic {slot} unexpectedly available without owner login")
 
@@ -143,6 +163,7 @@ tax = api+"/tax/annual-review/2025"
 archive = api+"/tax/filing-archive/2025"
 plan = api+"/reports/annual/targets/2026"
 request(tax+"/xml",404)
+request(api+"/tax/annual-review/2027/xml",404)
 if mode in ("create", "upgrade-create"):
     partner, draft = str(uuid4()), str(uuid4())
     request(api+"/partners/"+partner, 200, "PUT", {"name":"CI synthetic only", "kind":"CUSTOMER",
@@ -179,7 +200,6 @@ if mode in ("create", "upgrade-create"):
         {"expectedRevision":1,"reviewed":False,"inputs":{**inputs,"accountingRevenue":"14000.00"}},csrf=True)
     assert later["revision"]==2 and later["status"]=="DRAFT"
     assert request(tax+"?revision=1")==review
-    verify_archive(entry)
     Path(path).write_text(json.dumps({"draft":stored,"review":review,"later":later,"filing":invalid,"filingId":filing_id,"target":target}))
 else:
     expected = json.loads(Path(path).read_text())
@@ -205,8 +225,15 @@ else:
     assert_review(request(tax),expected["later"])
     entry = archive+"/"+expected["filingId"]
     assert request(entry)==expected["filing"]
-    verify_archive(entry)
+verify_archive(entry)
+verify_archive_denied(entry)
+# Verify server-side logout, not merely removal of the local test cookie.
+archive_url = urllib.request.Request(f"{origin}{entry}/files/RECEIPT")
+jar.add_cookie_header(archive_url)
+old_cookie = archive_url.get_header("Cookie")
+assert old_cookie and "JSESSIONID=" in old_cookie
 request("/api/v1/auth/logout",204,"POST",csrf=True)
 request("/api/v1/auth/me",401)
-print(f"Package {mode}: HTTPS owner, invoice draft, annual target, review history and two exact protected synthetic XML files."
+verify_archive_denied(entry, old_cookie)
+print(f"Package {mode}: HTTPS owner, invoice draft, annual target, review history, two exact protected synthetic XML files and session revocation."
       + (" Original authenticator worked; all recovery codes remain unused." if factor else ""))
