@@ -222,7 +222,9 @@ public class TaxFilingArchiveController {
             for(int i=pos;i<file.length&&i<256;i++){
                 int c=Byte.toUnsignedInt(file[i]);
                 if(!space(c)){
-                    if(c=='<'&&i+1<file.length)return Format.XML;
+                    // An unmarked UTF-16LE '<' also begins with 0x3c, but the
+                    // following zero byte cannot belong to a UTF-8 XML opener.
+                    if(c=='<'&&i+1<file.length&&file[i+1]!=0)return Format.XML;
                     throw unsupported();
                 }
             }

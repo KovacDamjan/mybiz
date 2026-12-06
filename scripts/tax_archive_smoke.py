@@ -85,13 +85,18 @@ def verify_tax_archive(req, http, base, api, other_org):
     uploaded = upload(document, "filed.pdf", large, 200)
     assert len(uploaded["files"]) == 2
     assert next(f for f in uploaded["files"] if f["slot"] == "RETURN_COPY")["size"] == len(large)
-    for endpoint, data, name in [(receipt, XML, "sample_signed.xml"), (document, large, "filed.pdf")]:
+    def check_attachment(endpoint, data, name):
         with http.open(base + endpoint, timeout=10) as result:
             assert result.headers.get_content_type() == "application/octet-stream"
             assert result.headers["Content-Disposition"] == f'attachment; filename="{name}"'
             assert result.headers["X-Content-Type-Options"] == "nosniff"
+            assert "sandbox; default-src 'none'" in result.headers.get_all("Content-Security-Policy", [])
             assert "no-store" in result.headers["Cache-Control"]
+            assert int(result.headers["Content-Length"]) == len(data)
             assert result.read() == data
+
+    check_attachment(receipt, XML, "sample_signed.xml")
+    check_attachment(document, large, "filed.pdf")
     req(absent + "/" + archive_id + "/files/RECEIPT", 403)
     req(api + "/tax/filing-archive/2024/" + archive_id + "/files/RECEIPT", 404)
     try:
@@ -106,6 +111,24 @@ def verify_tax_archive(req, http, base, api, other_org):
     req(repair, 400, "PUT", {**correction, "filedOn": "2025-03-06"}, csrf=True)
     req(repair, 400, "PUT", {**correction, "priorId": str(uuid4())}, csrf=True)
     assert req(repair, 200, "PUT", correction, csrf=True)["prior_reference"] == "EDP-SAMPLE-13"
+
+    # A saved original is opaque: XML BOM, byte order, non-ASCII text and
+    # CRLF must survive both upload and download without transcoding.
+    receipt_text = '<?xml version="1.0" encoding="UTF-16"?>\r\n<Receipt>Številka – 1</Receipt>\r\n'
+    for suffix, codec, bom in [("LE", "utf-16-le", b"\xff\xfe"), ("BE", "utf-16-be", b"\xfe\xff")]:
+        local = root + "/" + str(uuid4())
+        slot = local + "/files/RECEIPT"
+        name = f"receipt_{suffix.lower()}.xml"
+        data = bom + receipt_text.encode(codec)
+        req(local, 200, "PUT", {**body, "edpReference": f"EDP-UTF16-{suffix}"}, csrf=True)
+        upload(slot, name, data[2:], 415)  # Without a BOM there is no UTF-16 format hint.
+        expected = {"slot":"RECEIPT", "file_name":name, "format":"XML",
+                    "sha256":hashlib.sha256(data).hexdigest(), "size":len(data)}
+        saved_encoding = upload(slot, name, data, 200)
+        assert saved_encoding["files"] == [expected]
+        assert upload(slot, name, data, 200) == saved_encoding
+        upload(slot, name, data + "\r\n".encode(codec), 409)
+        check_attachment(slot, data, name)
     req(path + "/invalidate", 400, "PUT", {"reason": ""}, csrf=True)
     invalid = req(path + "/invalidate", 200, "PUT", {"reason": "Synthetic invalid entry"}, csrf=True)
     assert invalid["invalid_reason"] == "Synthetic invalid entry" and len(invalid["files"]) == 2
@@ -121,4 +144,4 @@ def verify_tax_archive(req, http, base, api, other_org):
         {**correction, "edpReference": "EDP-SAMPLE-16"}, csrf=True)
     assert req(root + "/" + str(uuid4()), 200, "PUT", body, csrf=True)["invalid_reason"] is None
     assert req(api + "/tax/filing-archive/2024")["rows"] == []
-    print("Tax archive passed: local and correction references, review linkage, exact bytes and checksums, guarded uploads/downloads, and immutable invalidation")
+    print("Tax archive passed: local and correction references, review linkage, exact UTF-8/UTF-16 bytes and checksums, guarded uploads/downloads, and immutable invalidation")
