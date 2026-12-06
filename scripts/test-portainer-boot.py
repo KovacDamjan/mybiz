@@ -42,34 +42,46 @@ def request(path, expected=200, method="GET", data=None, csrf=False, form=False)
     return json.loads(body) if status == 200 and body else None
 
 
-RECEIPT = b'<?xml version="1.0" encoding="UTF-8"?><SyntheticReceipt>Do not file</SyntheticReceipt>\n'
-RECEIPT_NAME = "ci-synthetic-receipt.xml"
+ARCHIVED_XML = {
+    "RECEIPT": ("ci-synthetic-receipt.xml",
+        b'<?xml version="1.0" encoding="UTF-8"?><SyntheticReceipt>Do not file</SyntheticReceipt>\n'),
+    "RETURN_COPY": ("ci-synthetic-return.xml", b"\xfe\xff" +
+        ('<?xml version="1.0" encoding="UTF-16"?>\r\n'
+         '<SyntheticReturn>Preizkus, ni za oddajo: Š</SyntheticReturn>\r\n').encode("utf-16-be")),
+}
 
 
-def upload_receipt(endpoint):
-    csrf = request("/api/v1/auth/csrf")
-    msg = urllib.request.Request(origin+endpoint+"?name="+RECEIPT_NAME, RECEIPT,
-        {"Content-Type":"application/octet-stream",csrf["headerName"]:csrf["token"]}, method="PUT")
-    with http.open(msg, timeout=10) as response:
-        assert response.status == 200
-        meta = json.load(response)["files"]
-    assert meta == [{"slot":"RECEIPT","file_name":RECEIPT_NAME,"format":"XML",
-                     "sha256":sha256(RECEIPT).hexdigest(),"size":len(RECEIPT)}], meta
+def upload_archive(entry):
+    expected = {}
+    for slot, (name, data) in ARCHIVED_XML.items():
+        csrf = request("/api/v1/auth/csrf")
+        msg = urllib.request.Request(f"{origin}{entry}/files/{slot}?name={name}", data,
+            {"Content-Type":"application/octet-stream",csrf["headerName"]:csrf["token"]}, method="PUT")
+        with http.open(msg, timeout=10) as response:
+            assert response.status == 200
+            meta = json.load(response)["files"]
+        expected[slot] = {"slot":slot,"file_name":name,"format":"XML",
+                          "sha256":sha256(data).hexdigest(),"size":len(data)}
+        assert len(meta) == len(expected) and {item["slot"]:item for item in meta} == expected, meta
 
 
-def verify_receipt(endpoint):
-    with http.open(origin+endpoint, timeout=10) as response:
-        assert response.status == 200
-        assert response.headers["Content-Disposition"] == f'attachment; filename="{RECEIPT_NAME}"'
-        assert response.headers["X-Content-Type-Options"] == "nosniff"
-        assert "no-store" in response.headers["Cache-Control"]
-        assert response.read(len(RECEIPT)+1) == RECEIPT
-    try:
-        urllib.request.urlopen(origin+endpoint, timeout=10, context=ctx)
-    except urllib.error.HTTPError as error:
-        assert error.code == 401, error.code
-    else:
-        raise AssertionError("Synthetic receipt unexpectedly available without owner login")
+def verify_archive(entry):
+    for slot, (name, data) in ARCHIVED_XML.items():
+        endpoint = f"{origin}{entry}/files/{slot}"
+        with http.open(endpoint, timeout=10) as response:
+            assert response.status == 200
+            assert response.headers.get_content_type() == "application/octet-stream"
+            assert response.headers["Content-Disposition"] == f'attachment; filename="{name}"'
+            assert response.headers["X-Content-Type-Options"] == "nosniff"
+            assert "no-store" in response.headers["Cache-Control"]
+            assert int(response.headers["Content-Length"]) == len(data)
+            assert response.read(len(data)+1) == data
+        try:
+            urllib.request.urlopen(endpoint, timeout=10, context=ctx)
+        except urllib.error.HTTPError as error:
+            assert error.code == 401, error.code
+        else:
+            raise AssertionError(f"Synthetic {slot} unexpectedly available without owner login")
 
 
 def current_code(seed, offset):
@@ -157,18 +169,17 @@ if mode in ("create", "upgrade-create"):
     assert review["inputs"]["advancesAssessed"]=="0.00" and review["inputs"]["advancesPaid"]=="12.20"
     filing_id = str(uuid4())
     entry = archive+"/"+filing_id
-    receipt = entry+"/files/RECEIPT"
     body = {"kind":"ORIGINAL","edpReference":"EDP-CI-SYNTHETIC-01","filedOn":"2026-03-07",
             "reviewRevision":1,"note":"Synthetic local archive, not submitted"}
     request(entry,200,"PUT",body,csrf=True)
-    upload_receipt(receipt)
+    upload_archive(entry)
     invalid = request(entry+"/invalidate",200,"PUT",{"reason":"Synthetic invalidation"},csrf=True)
     assert invalid["invalid_reason"]=="Synthetic invalidation" and invalid["review_revision"]==1
     later = request(tax+"/revisions/"+str(uuid4()),200,"PUT",
         {"expectedRevision":1,"reviewed":False,"inputs":{**inputs,"accountingRevenue":"14000.00"}},csrf=True)
     assert later["revision"]==2 and later["status"]=="DRAFT"
     assert request(tax+"?revision=1")==review
-    verify_receipt(receipt)
+    verify_archive(entry)
     Path(path).write_text(json.dumps({"draft":stored,"review":review,"later":later,"filing":invalid,"filingId":filing_id,"target":target}))
 else:
     expected = json.loads(Path(path).read_text())
@@ -194,8 +205,8 @@ else:
     assert_review(request(tax),expected["later"])
     entry = archive+"/"+expected["filingId"]
     assert request(entry)==expected["filing"]
-    verify_receipt(entry+"/files/RECEIPT")
+    verify_archive(entry)
 request("/api/v1/auth/logout",204,"POST",csrf=True)
 request("/api/v1/auth/me",401)
-print(f"Package {mode}: HTTPS owner, invoice draft, annual target, review history and exact protected synthetic receipt."
+print(f"Package {mode}: HTTPS owner, invoice draft, annual target, review history and two exact protected synthetic XML files."
       + (" Original authenticator worked; all recovery codes remain unused." if factor else ""))

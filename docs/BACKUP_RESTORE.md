@@ -96,8 +96,11 @@ factor before backup. The restored copy rejects password-only access and
 rejects the original authenticator code when the app is started with a
 different encryption key. With the original `MYBIZ_TOTP_KEY` back in place,
 the original authenticator opens the restored copy over HTTPS, verifies
-protected records, and leaves all recovery codes unused. The original source
-copy also remains usable. No recovery codes or seeds enter the package.
+protected records, and leaves all recovery codes unused. The protected archive
+check reopens both an original UTF-8 synthetic receipt and a BOM-marked UTF-16
+synthetic return copy, checking their unchanged bytes through HTTPS and denial
+without authentication. The original source copy also remains usable. No
+recovery codes or seeds enter the package.
 
 For a real recovery, keep the same `MYBIZ_TOTP_KEY` in separately protected
 configuration. Do not generate a new key just because this is a fresh
@@ -112,6 +115,6 @@ isolated PostgreSQL volume and current proxy, with no exposed application
 ports, no bootstrap credentials on restart and no NAS connection. The test
 checks the former absence of the annual target table, the applied V28
 migration, and the same authenticated draft, annual review history and exact
-protected receipt bytes after startup. It then verifies that the new target
+protected archive bytes after startup. It then verifies that the new target
 can be saved and reopened. This covers one representative application
 upgrade; it is not evidence that an actual Synology has been upgraded.
