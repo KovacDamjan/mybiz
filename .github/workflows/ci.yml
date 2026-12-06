@@ -58,6 +58,8 @@ jobs:
           MYBIZ_RECURRING_DRAFTS: "false"
       - name: Verify the DDD rehearsal is excluded from the packaged backend
         shell: bash
+        env:
+          DB_PASSWORD: ci-ephemeral-only
         run: |
           scratch="$(mktemp -d "${RUNNER_TEMP:?}/mybiz-backend-jar.XXXXXXXX")"
           trap 'rm -rf -- "$scratch"' EXIT
