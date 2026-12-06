@@ -273,13 +273,23 @@ class BookedInvoicePdfTest {
 
             var selection=new AnnualTaxReviewController.RevenueItem(AnnualTaxReviewController.RevenueKind.ISSUED_INVOICE,
                 draft,"Not authoritative","999.99","Synthetic reviewed source",null,null);
-            var previousYear=saveEvidence(evidence,owner,org,priorService.getYear(),selection,true);
+            var previousYear=saveEvidence(evidence,owner,org,priorService.getYear(),selection,true).getBody();
+            assertNotNull(previousYear);
             assertEquals("10.00",previousYear.evidenceTotal());
             assertEquals(bookedItem.reference(),previousYear.inputs().revenueItems().getFirst().reference());
             assertEquals(bookedItem.serviceOn(),previousYear.inputs().revenueItems().getFirst().serviceOn());
-            assertEquals(HttpStatus.CONFLICT,assertThrows(ResponseStatusException.class,
-                ()->saveEvidence(evidence,owner,org,today.getYear(),selection,true)).getStatusCode());
-            var laterDraft=saveEvidence(evidence,owner,org,today.getYear(),selection,false);
+            var duplicate=saveEvidence(evidence,owner,org,today.getYear(),selection,true);
+            assertEquals(HttpStatus.CONFLICT,duplicate.getStatusCode());
+            assertEquals("REVENUE_ALREADY_REVIEWED",duplicate.getHeaders().getFirst("X-MyBiz-Review-Conflict"));
+            assertEquals("no-store",duplicate.getHeaders().getCacheControl());
+            assertNull(duplicate.getBody());
+            var afterConflict=evidence.read(owner,org,today.getYear(),null).getBody();
+            assertNotNull(afterConflict);
+            assertEquals(0,afterConflict.revision());
+            assertEquals(previousYear,evidence.read(owner,org,priorService.getYear(),null).getBody());
+            var laterDraft=saveEvidence(evidence,owner,org,today.getYear(),selection,false).getBody();
+            assertNotNull(laterDraft);
+            assertEquals(1,laterDraft.revision());
             assertEquals(AnnualTaxReviewController.Status.DRAFT,laterDraft.status());
             assertEquals("10.00",laterDraft.evidenceTotal());
             var payments=new PaymentReceiptsController(db,access,new TestInvoiceIssuance(db,false));
@@ -436,13 +446,14 @@ class BookedInvoicePdfTest {
         assertEquals(0L,db.queryForObject("select count(*) from annual_tax_review_revisions where organization_id=?",Long.class,org));
     }
 
-    private static AnnualTaxReviewController.Review saveEvidence(AnnualTaxReviewController controller,Principal owner,UUID org,
+    private static org.springframework.http.ResponseEntity<AnnualTaxReviewController.Review> saveEvidence(
+            AnnualTaxReviewController controller,Principal owner,UUID org,
             int year,AnnualTaxReviewController.RevenueItem item,boolean reviewed) {
         var input=new AnnualTaxReviewController.Input(1,LocalDate.of(year,1,1),LocalDate.of(year,12,31),
             AnnualTaxReviewController.Regime.NORMIRANI,AnnualTaxReviewController.Insurance.PART_TIME,
             "10.00","Synthetic reconciled invoices",null,"","0","0","0","Synthetic confirmed inputs",java.util.List.of(item),
             new si.mybiz.tax.AnnualDisclosure.Input(si.mybiz.tax.AnnualDisclosure.Choice.NONE,"Synthetic disclosure review",java.util.List.of()));
-        return controller.save(owner,org,year,UUID.randomUUID(),new AnnualTaxReviewController.Save(0,reviewed,input)).getBody();
+        return controller.save(owner,org,year,UUID.randomUUID(),new AnnualTaxReviewController.Save(0,reviewed,input));
     }
 
     private static byte[] fixtureLogo() {
