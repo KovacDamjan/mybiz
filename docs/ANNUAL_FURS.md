@@ -210,6 +210,11 @@ and without Annex 16. The amount from an initial estimate or a payment
 receipt cannot replace the saved assessed amount. There is no app export
 endpoint and no assumption about 2027 or actual annual settlement.
 
+Both v11 components are test sources. CI opens the actual Docker backend JAR
+in both test-issuance settings and checks that the working annual-review
+controller is present but no DDD rehearsal classes are packaged. This is
+a packaging guard, not a substitute for portal import acceptance.
+
 ### Annex 16 wire component
 
 The 2026 rehearsal now serializes Annex 16 directly from its saved Java

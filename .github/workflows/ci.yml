@@ -56,6 +56,13 @@ jobs:
           MYBIZ_SECURE_COOKIE: "false"
           MYBIZ_TEST_ISSUANCE: ${{ matrix.test_issuance }}
           MYBIZ_RECURRING_DRAFTS: "false"
+      - name: Verify the DDD rehearsal is excluded from the packaged backend
+        shell: bash
+        run: |
+          scratch="$(mktemp -d "${RUNNER_TEMP:?}/mybiz-backend-jar.XXXXXXXX")"
+          trap 'rm -rf -- "$scratch"' EXIT
+          docker compose cp backend:/app/app.jar "$scratch/app.jar"
+          python3 scripts/check-no-ddd-export-in-runtime.py "$scratch/app.jar"
       - name: Smoke test
         run: |
           curl --fail --retry 30 --retry-all-errors --retry-delay 3 http://127.0.0.1:8088/health
