@@ -705,8 +705,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#tax-review .report-controls button")
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2024-01-01';"))
             assert js("return document.querySelector('#tax-accountingRevenue').value==='' && document.querySelector('#tax-inputs button[value=reviewed]').disabled;")
-            click("#tax-regime option[value=NORMIRANI]")
-            click("#tax-insurance option[value=PART_TIME]")
+            click("#tax-insurance option[value=OTHER_OR_CHANGED]")
             type_text("#tax-accountingRevenue", "680,20")
             type_text("#tax-revenueSource", "Sample reconciled revenue")
             for bad_year in ("2e3", "02024", "9999"):
@@ -735,6 +734,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
 
             click("#tax-inputs button[value=draft]")
             eventually(lambda: js("return document.querySelector('#tax-review .feedback.success')?.textContent==='Draft saved.';"))
+            click("#tax-regime option[value=NORMIRANI]")
+            click("#tax-insurance option[value=PART_TIME]")
             type_text("#tax-advancesAssessed", "0")
             type_text("#tax-advancesPaid", "12,20")
             assert js("""return document.querySelector('#tax-print-open').disabled
@@ -823,17 +824,22 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelector('#tax-disclosure-total').textContent==='10,25 EUR' && document.querySelector('[data-disclosure=id]').value==='10000001';")
             assert js("return document.querySelector('#tax-directional-increases').value==='0.30' && document.querySelector('#tax-directional-decreases').value==='0.30' && document.querySelector('label:has(#tax-directional-decreases)').textContent.includes('Zmanjšanja');")
             click("#tax-compare-open")
-            eventually(lambda: js("return document.querySelectorAll('#tax-compare-result tbody tr').length===7;"))
+            eventually(lambda: js("return document.querySelectorAll('#tax-compare-result tbody tr').length===9;"))
             assert js("""const col=(key)=>[...document.querySelectorAll('[data-tax-change="'+key+'"] td')].map(e=>e.textContent).join('|');
                 return col('assessed')==='Ni vneseno|0,00 EUR' && col('paid')==='Ni vneseno|12,20 EUR'
                     && col('increases')==='Ni vneseno|0,30 EUR' && !document.querySelector('[data-tax-change=revenueAmount]')
                     && col('annexFinding')==='Ni vneseno|Vnosi v pregledu: 1'
+                    && col('regime')==='Še ni potrjeno|Dejanski prihodki in normirani odhodki'
+                    && col('insurance')==='Drugačen ali spremenjen status|Popoldanski s.p.'
                     && !document.querySelector('#tax-compare-result').textContent.includes('10000001');""")
             click("#locale option[value='en']")
             eventually(lambda: js("return document.querySelector('[data-tax-change=assessed] td').textContent==='Not entered';"))
             assert js("""return document.querySelector('#tax-compare-result thead').textContent.includes('Revision 1')
                 && document.querySelector('[data-tax-change=annexFinding] th').textContent==='Annex 16 finding'
-                && document.querySelector('[data-tax-change=annexFinding] td:last-child').textContent==='Entries in review: 1';""")
+                && document.querySelector('[data-tax-change=annexFinding] td:last-child').textContent==='Entries in review: 1'
+                && document.querySelector('[data-tax-change=regime] th').textContent==='Tax regime'
+                && document.querySelector('[data-tax-change=regime] td').textContent==='Not confirmed'
+                && document.querySelector('[data-tax-change=insurance] td:last-child').textContent==='Part-time sole proprietor';""")
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('[data-tax-change=assessed] td').textContent==='Ni vneseno';"))
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")

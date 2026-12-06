@@ -280,11 +280,12 @@ Neither reviewing inputs nor opening a historical revision unlocks an XML file.
 There is no download action until verified support is wired on the server. The
 owner, not MyBiz, will import the file manually.
 
-### Comparing saved dates, amounts and the Annex 16 finding
+### Comparing the saved tax profile, dates, amounts and Annex 16
 
 The FURS history compares a saved revision with its predecessor in the same
-year. It shows changed period dates, with the return period separate from the
-advance assessment evidence period, and changed amounts. Blank and explicit
+year. It shows changes to the saved tax regime and insurance status in the
+selected language, without inferring which status legally applies. It also
+shows changed periods (return and advance evidence separately) and amounts. Blank and explicit
 zero remain distinct; equivalent decimal formats count as equal. It also
 shows when the saved Annex 16 finding or declared entry count changed;
 an explicit finding of no such revenue is not the same as a missing finding.

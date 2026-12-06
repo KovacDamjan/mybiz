@@ -150,12 +150,12 @@ const comparisonCopy={
   dates:{periodStart:'Začetek obračuna',periodEnd:'Konec obračuna',assessmentStart:'Začetek obdobja odmere akontacije',assessmentEnd:'Konec obdobja odmere akontacije'},
   annex:'Ugotovitev za Prilogo 16',annexNone:'Brez takih prihodkov',annexDeclared:'Vnosi v pregledu',
   none:'Med shranjenima različicama se prikazani podatki niso spremenili.',missing:'Ni vneseno',
-  note:'Primerjava prikazuje spremenjene datume, zneske in povzetek Priloge 16. Ne primerja posameznih vnosov ali virov in ne izračuna davka.'},
+  note:'Primerjava prikazuje spremenjen davčni profil, datume, zneske in povzetek Priloge 16. Ne primerja posameznih vnosov ali virov in ne izračuna davka.'},
  en:{open:'Compare with previous revision',close:'Close comparison',field:'Field',
   dates:{periodStart:'Return period start',periodEnd:'Return period end',assessmentStart:'Advance assessment period start',assessmentEnd:'Advance assessment period end'},
   annex:'Annex 16 finding',annexNone:'No such revenue',annexDeclared:'Entries in review',
   none:'None of the displayed fields changed between the saved revisions.',missing:'Not entered',
-  note:'Shows changed dates, amounts and the Annex 16 summary. This does not compare individual entries or evidence, or calculate tax.'}
+  note:'Shows changes to the tax profile, dates, amounts and the Annex 16 summary. This does not compare individual entries or evidence, or calculate tax.'}
 };
 const amountPairs=[
  ['revenueAmount',(x:Inputs)=>x.accountingRevenue],['adjustment',(x:Inputs)=>x.adjustment],
@@ -171,6 +171,11 @@ const datePairs=[
  ['assessmentStart',(x:Inputs)=>x.advanceEvidence?.periodStart??null],
  ['assessmentEnd',(x:Inputs)=>x.advanceEvidence?.periodEnd??null]
 ] as const;
+
+const profileLabels={
+ UNCONFIRMED:'unknown',NORMIRANI:'norm',OTHER:'other',PART_TIME:'part',OTHER_OR_CHANGED:'otherInsurance'
+} as const satisfies Record<Regime|Insurance,keyof typeof copies.en>;
+const profilePairs=['regime','insurance'] as const;
 
 function canonicalSavedAmount(value:string|null){
  const n=normalized(value,true);
@@ -193,7 +198,8 @@ function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;loc
  const [open,setOpen]=useState(false),[request,retry]=useState(0);
  type Line=({
   kind:'amount';label:typeof amountPairs[number][0]
- }|{kind:'date';label:typeof datePairs[number][0]}|{kind:'annex';label:'annexFinding'})&{before:string|null;after:string|null};
+ }|{kind:'date';label:typeof datePairs[number][0]}|{kind:'annex';label:'annexFinding'})&{before:string|null;after:string|null}
+  |{kind:'profile';label:typeof profilePairs[number];before:Regime|Insurance;after:Regime|Insurance};
  const [result,setResult]=useState<{request:number;rows:Line[]|null}|null>(null);
  useEffect(()=>{
   if(!open)return;
@@ -204,6 +210,7 @@ function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;loc
     const prior=await r.json() as Review;
     if(prior.year!==saved.year||prior.revision!==previous)throw Error('Different revision');
     const rows:Line[]=[
+     ...profilePairs.map(label=>({kind:'profile' as const,label,before:prior.inputs[label],after:saved.inputs[label]})),
      ...datePairs.map(([label,read])=>({kind:'date' as const,label,before:read(prior.inputs),after:read(saved.inputs)})),
      ...amountPairs.map(([label,read])=>({kind:'amount' as const,label,before:canonicalSavedAmount(read(prior.inputs)),
       after:canonicalSavedAmount(read(saved.inputs))})),
@@ -215,7 +222,9 @@ function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;loc
  },[root,saved,previous,open,request]);
  const current=result?.request===request?result:null;
  const dateDisplay=new Intl.DateTimeFormat(locale==='sl'?'sl-SI':'en-GB',{timeZone:'UTC',dateStyle:'medium'});
- function display(kind:Line['kind'],value:string|null){
+ function display(row:Line,side:'before'|'after'){
+  if(row.kind==='profile')return t[profileLabels[row[side]]??'unknown'];
+  const {kind}=row,value=row[side];
   if(value===null)return c.missing;
   if(kind==='amount')return (locale==='sl'?value.replace('.',','):value)+' EUR';
   if(kind==='annex')return value==='NONE'?c.annexNone:c.annexDeclared+': '+value;
@@ -233,7 +242,7 @@ function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;loc
     <thead><tr><th scope="col">{c.field}</th><th scope="col">{t.revision} {previous}</th><th scope="col">{t.revision} {saved.revision}</th></tr></thead>
     <tbody>{current.rows.map(row=><tr data-tax-change={row.label} key={row.label}>
      <th scope="row">{row.kind==='date'?c.dates[row.label]:row.kind==='annex'?c.annex:t[row.label]}</th>
-     <td>{display(row.kind,row.before)}</td><td>{display(row.kind,row.after)}</td>
+     <td>{display(row,'before')}</td><td>{display(row,'after')}</td>
     </tr>)}</tbody>
    </table>}
    </>}
