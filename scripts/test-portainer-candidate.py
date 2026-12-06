@@ -104,5 +104,54 @@ class ReleaseCandidateTests(unittest.TestCase):
             self.assertEqual(before, file_bytes())
 
 
+    def test_existing_candidate_requires_exact_tree_and_independent_source(self):
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            manifest, out = folder / "evidence.json", folder / "candidate"
+            original = json.dumps(fixture())
+            manifest.write_text(original)
+            command = [sys.executable, SCRIPT, manifest, out]
+            subprocess.run(command, capture_output=True, check=True)
+
+            def verify(ok):
+                result = subprocess.run(command + ["--verify"], capture_output=True)
+                self.assertEqual(result.returncode == 0, ok, result.stderr)
+                return result
+
+            self.assertIn(b"registry access and deployment were not checked", verify(True).stdout)
+            extra = out / ".env"
+            extra.write_text("NOT_A_SECRET=synthetic")
+            verify(False)
+            extra.unlink()
+            target = out / "scripts" / "verify-restore.sh"
+            bytes_before = target.read_bytes()
+            target.unlink()
+            verify(False)
+            same_bytes = folder / "same-bytes"
+            same_bytes.write_bytes(bytes_before)
+            target.symlink_to(same_bytes)
+            verify(False)
+            target.unlink()
+            target.write_bytes(bytes_before)
+
+            # A matching checksum written into the candidate is not enough.
+            checksums = out / "SHA256SUMS"
+            checksum_before = checksums.read_text()
+            changed = bytes_before + b"\n# Unreviewed\n"
+            target.write_bytes(changed)
+            checksums.write_text(checksum_before.replace(sha256(bytes_before).hexdigest(),
+                                                         sha256(changed).hexdigest()))
+            verify(False)
+            target.write_bytes(bytes_before)
+            checksums.write_text(checksum_before)
+
+            changed_evidence = fixture()
+            changed_evidence["candidate"]["ci_run_id"] += 1
+            manifest.write_text(json.dumps(changed_evidence))
+            verify(False)
+            manifest.write_text(original)
+            verify(True)
+
+
 if __name__ == "__main__":
     unittest.main()

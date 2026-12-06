@@ -59,6 +59,14 @@ zahteva ločen migracijski postopek. Skripta ne preverja GHCR, ne nalaga
 slik, ne objavlja paketa in ne odobri namestitve. Pred predajo še vedno
 veljajo vsi preizkusi iz zgornjega seznama.
 
+Za ponovni lokalni pregled razširjene mape uporabi
+`python3 scripts/build-portainer-candidate.py MANIFEST.json MAPA --verify`
+iz iste preverjene Git različice z ločeno shranjenim izvirnim manifestom.
+Preverjanje obnovi pričakovano vsebino iz teh virov, ne zaupa kontrolnim
+vsotam iz preverjane mape in zavrne manjkajoče ali dodatne datoteke,
+simbolne povezave in spremenjeno vsebino. Uspeh ne potrdi trenutnega
+stanja registra ali dovoli namestitve.
+
 ## Kaj vsebuje laboratorijski paket s slikami v arhivu
 
 - `BUILD.info` navaja točen Git commit in arhitekturo. Synology DS425+

@@ -109,10 +109,37 @@ def make_files(raw, template=None, guide=None):
     return files
 
 
+def verify_files(root, expected):
+    """Match the exact generated tree and bytes, without trusting its own checksum file."""
+    if root.is_symlink() or not root.is_dir():
+        raise ValueError("Expected a candidate directory, not a symlink")
+    directories = {root: set()}
+    for name in expected:
+        path = root / name
+        directories.setdefault(path.parent, set()).add(path.name)
+        parent = path.parent
+        while parent != root:
+            directories.setdefault(parent.parent, set()).add(parent.name)
+            parent = parent.parent
+    for directory, names in directories.items():
+        if directory.is_symlink() or not directory.is_dir():
+            raise ValueError(f"Expected a real directory: {directory.name}")
+        if {path.name for path in directory.iterdir()} != names:
+            raise ValueError(f"Unexpected or missing candidate entries in {directory.name}")
+    for name, payload in expected.items():
+        path = root / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Expected a regular file: {name}")
+        with path.open("rb") as candidate:
+            if candidate.read(len(payload) + 1) != payload:
+                raise ValueError(f"Candidate differs from the checked source and evidence: {name}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("manifest", type=Path, help="Local candidate/previous image evidence, without credentials")
-    p.add_argument("output", type=Path, help="A new private directory")
+    p.add_argument("output", type=Path, help="New candidate directory, or existing directory with --verify")
+    p.add_argument("--verify", action="store_true", help="Compare the existing directory with this local checkout and evidence")
     args = p.parse_args()
     try:
         with args.manifest.open("rb") as source:
@@ -120,6 +147,10 @@ def main():
         if len(raw) > 16384:
             raise ValueError("Manifest is too large")
         files = make_files(raw)
+        if args.verify:
+            verify_files(args.output, files)
+            print("Offline candidate matches this checkout and evidence; registry access and deployment were not checked.")
+            return
         args.output.mkdir(mode=0o700)
         for name, payload in files.items():
             path = args.output / name
@@ -127,7 +158,7 @@ def main():
             with path.open("xb") as target:
                 target.write(payload)
     except (ValueError, OSError) as exc:
-        p.exit(1, f"Candidate not prepared: {exc}\n")
+        p.exit(1, f"Candidate check failed: {exc}\n" if args.verify else f"Candidate not prepared: {exc}\n")
     print("Prepared offline candidate only; registry access and deployment were not checked.")
 
 
