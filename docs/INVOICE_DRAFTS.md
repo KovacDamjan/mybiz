@@ -18,6 +18,14 @@ For the future production profile, verify requirements against the effective [ZD
 
 Open a test-issued draft and choose the PDF download. The current UI language selects Slovenian or English labels and date/decimal formatting. All pages show the TEST number and warn that the document is not a valid invoice. The PDF is generated only from the stored snapshot, is restricted to members of the owning organization and is served without browser caching. Catalog changes, customer renames and profile edits cannot change the issued content.
 
+The synthetic browser regression adds a service from the catalog at 390 px,
+overrides its description and unit price on the invoice, then changes the
+catalog price on desktop. Reopening the invoice keeps the saved line and
+total, and a new invoice picks up the new price. With TEST mode enabled,
+the exercise also issues a marked TEST document and verifies the reopened
+Slovenian and English PDF; with TEST disabled it stays a draft. Repeat this
+against the exact final package before handoff.
+
 PDF generation uses [Apache PDFBox 3.0.8 (Apache License 2.0)](https://pdfbox.apache.org/download.html). The bundled development font is a subset of [DejaVu Sans 2.37](https://dejavu-fonts.github.io/) provided under the [DejaVu/Bitstream Vera terms](https://dejavu-fonts.github.io/License.html), included with the font. The subset covers Latin (including Slovenian), Greek and Cyrillic; unsupported glyphs render as visible replacement characters instead of breaking the download. This does not yet include a production template, PDF archive, payment QR or delivery.
 
 ## Pre-issue readiness (read only)

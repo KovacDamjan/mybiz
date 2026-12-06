@@ -1132,6 +1132,87 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#locale option[value='en']")
             print("Browser catalog history passed: duplicate starts unsaved with exact price, rejects existing code, filters archive and localizes history on 390px")
 
+            # Exercise the actual catalog picker both before and after repricing.
+            def new_from_catalog(expected_price):
+                click("#invoice-drafts .sales-hero button")
+                click(f"//form[@id='invoice-drafts-editor']//select[@required]/option[normalize-space(.)='{buyer}']", "xpath")
+                click("//form[@id='invoice-drafts-editor']//div[contains(@class,'line-add')]//option[contains(.,'MOBILE-CSV ·')]", "xpath")
+                click("#invoice-drafts-editor .line-card:first-child button[aria-label=Remove]")
+                chosen = "#invoice-drafts-editor .line-card label:has(input[step='0.0001']):nth-child(3) input"
+                eventually(lambda: js("return document.querySelectorAll('#invoice-drafts-editor .line-card').length===1 && document.querySelector(arguments[0])?.value===arguments[1];",chosen,expected_price))
+                return chosen
+
+            def pdf_from_selected_invoice():
+                reply = call("POST", root+"/execute/async", {"script": """
+                    const done=arguments[arguments.length-1];
+                    const href=document.querySelector('#invoice-drafts a[download]').href;
+                    fetch(href).then(async response=>{
+                        const bytes=new Uint8Array(await response.arrayBuffer());
+                        let data=''; for(const octet of bytes)data+=String.fromCharCode(octet);
+                        done([response.status,response.headers.get('content-disposition'),btoa(data)]);
+                    }).catch(e=>done([String(e)]));
+                """, "args":[]})
+                assert reply[0]==200 and reply[1].startswith('attachment; filename="TEST-'), reply[:2]
+                pdf = base64.b64decode(reply[2], validate=True)
+                assert pdf.startswith(b"%PDF-")
+                return pdf
+
+            click("nav a[href='#invoice-drafts']")
+            price_field=new_from_catalog("10.1234")
+            replace_text(price_field,"13.46")
+            override_name="One-time quoted service override"
+            replace_text("#invoice-drafts-editor .line-card textarea",override_name)
+            click("#invoice-drafts button[form=invoice-drafts-editor]")
+            eventually(lambda: js("return document.querySelector('#invoice-drafts .feedback.success')?.textContent==='Draft saved.';"))
+            catalog_invoice=js("return document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]').dataset.documentId;")
+            catalog_saved=read_invoice(catalog_invoice)
+            assert catalog_saved["lines"][0]["product_id"] and catalog_saved["lines"][0]["description"]==override_name
+            assert catalog_saved["total"]=="13.46" and catalog_saved["lines"][0]["price"]=="13.4600", catalog_saved
+            if rehearsal:
+                click("//section[@id='invoice-drafts']//button[normalize-space(.)='Issue a test invoice']", "xpath")
+                assert "test number" in call("GET", root+"/alert/text")
+                call("POST", root+"/alert/accept", {})
+                eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale=en');"))
+                pdf_from_selected_invoice()
+            else:
+                assert js("return ![...document.querySelectorAll('#invoice-drafts button')].some(b=>b.textContent.trim()==='Issue a test invoice');")
+
+            call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
+            click("nav a[href='#catalog']")
+            click("#catalog-status-filter option[value=all]")
+            click("//li[@data-product-code='MOBILE-CSV']//button[normalize-space(.)='Edit']", "xpath")
+            assert js("return document.querySelector('#catalog-price').value==='10.1234';")
+            replace_text("#catalog-price","22.50")
+            click("#catalog-editor button[type=submit]")
+            eventually(lambda: js("""return document.querySelector("li[data-product-code=MOBILE-CSV] .catalog-meta")?.textContent.includes("22.50 EUR");"""))
+            click("nav a[href='#invoice-drafts']")
+            click(f"#invoice-drafts [data-document-id='{catalog_invoice}']")
+            if rehearsal:
+                eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale=en');"))
+                assert js("return document.querySelector('#invoice-drafts .issued-status').textContent.includes('TEST-') && !document.querySelector('#invoice-drafts-editor');")
+                for lang, amount in [('en','13.46'),('sl','13,46')]:
+                    click(f"#locale option[value='{lang}']")
+                    eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale='+arguments[0]);",lang))
+                    pdf=pdf_from_selected_invoice()
+                    if shutil.which("pdftotext"):
+                        content=subprocess.check_output(["pdftotext","-","-"],input=pdf).decode()
+                        assert override_name in content and amount in content and not ('22.50' in content or '22,50' in content), content
+                click("#locale option[value='en']")
+            else:
+                eventually(lambda: js("return document.querySelector('#invoice-drafts-editor .line-card textarea')?.value===arguments[0];",override_name))
+            frozen=read_invoice(catalog_invoice)
+            assert frozen["total"]==catalog_saved["total"] and frozen["lines"]==catalog_saved["lines"]
+            new_from_catalog("22.5")
+            assert js("return document.documentElement.clientWidth>900;")
+            # Leave the unsaved comparison draft only after explicit discard.
+            click(f"#invoice-drafts [data-document-id='{catalog_invoice}']")
+            call("POST", root+"/alert/accept", {})
+            eventually(lambda: js("return document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]')?.dataset.documentId===arguments[0];",catalog_invoice))
+            call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride","params":{
+                "width":390,"height":844,"deviceScaleFactor":2,"mobile":True,
+            }})
+            print("Browser catalog-to-invoice passed: mobile line override, desktop catalog update, frozen saved line and current new-draft price.")
+
             click("nav a[href='#tax-review']")
             click("#locale option[value='en']")
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Annual FURS review';"))
