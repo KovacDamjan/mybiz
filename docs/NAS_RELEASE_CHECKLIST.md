@@ -1,6 +1,6 @@
 # MyBiz: pogoji za prvo namestitev na Synology
 
-**Stanje 4. 12. 2026: razvojna različica, še ne za poslovno uporabo.**
+**Stanje 6. 12. 2026: razvojna različica, še ne za poslovno uporabo.**
 Cilj je ena namestitev v Portainerju, en lastnik, ena trajna baza in dostop
 prek zasebnega HTTPS. Lastnik namestitev izvede sam. Preizkusi z vzorčnimi
 podatki, obnovitev in preizkus uvoza v eDavke ne zahtevajo drugega strežniškega
@@ -16,6 +16,22 @@ okolja na Synologyju.
 
 [Seznam zahtev in dokazil](ACCEPTANCE.md) ostaja merilo za celotno izdajo;
 ta tabela opredeljuje zaporedje zaključnih preverjanj in ne oži obsega.
+
+## Odločitveni pogoji za predajo
+
+- **Izdaja računov:** vzorčni PDF in transakcijski preizkusi ne dokazujejo
+  skladnosti izdanega računa. Pred vklopom mora biti za podprti domači režim
+  potrjen celoten postopek izdaje in popravka; ustreznost UPN preverimo tudi
+  z bančnim bralnikom in fizičnim izpisom. Brez preizkusnega plačila.
+- **DDD-DDD:** za leto 2027 ta izdaja ne ponuja uradnega XML-ja. Pred vklopom
+  potrebujemo veljavna pravila, shemo za to leto, neodvisne številčne primere
+  in dokaz uspešnega ročnega uvoza sintetičnega primera v uradnem testnem
+  okolju. Iz aplikacije se datoteka samo prenese; oddaje ni.
+- **Portainer:** razvojni ZIP in uspešen CI nista objava. Pred predajo
+  preverimo trajni zasebni prenos, digest obeh izdanih slik, kam kažeta
+  `:latest` in pripeta slika PostgreSQL, ter ponovimo svežo postavitev,
+  nadgradnjo in obnovo s točnim izdajnim manifestom. Preizkusi ne posegajo
+  v lastnikov NAS. Do takrat ne uporabimo pravih podatkov.
 
 ## Preizkus uporabnikovega postopka tik pred predajo
 
@@ -49,6 +65,15 @@ je bil preizkušen v laboratoriju na istem omrežju 172.26.0.0/16, z istim
 trajnim volumnom in brez ročnih pravil za komunikacijo med vsebniki.
 Lastnikova prijava in ponovni zagon na dejanskem NAS-u še nista potrjena.
 Pilot uporablja samo izmišljene podatke in ni paket za poslovno izdajo. [Preizkus trenutnih razvojnih slik](https://github.com/KovacDamjan/mybiz/actions/runs/47491561817) je v isti postavitvi potrdil zasebni HTTPS, ohranitev vzorčnih podatkov po ponovni postavitvi in nedostopnost baze ter API-ja neposredno z omrežja. Slike niso bile objavljene in NAS ni bil spremenjen.
+
+[CI 6. 12.](https://github.com/KovacDamjan/mybiz/actions/runs/47652148328)
+je v obeh načinih preveril izbrano storitev iz šifranta z ročno ceno,
+nespremenjeno shranjeno postavko po spremembi cene storitve in novo ceno
+v naslednjem osnutku. Preizkus je uporabil mobilno širino brskalnika in
+namizni prikaz, ne fizičnega telefona. V preizkusnem načinu je preveril še
+obe jezikovni različici vzorčnega PDF-ja. CI je preveril tudi zasebni HTTPS,
+nadgradnjo z V27 na istem volumnu in obnovo; to ni potrditev slik v GHCR ali
+namestitve na Synologyju.
 
 Preizkus paketa pred in po vrnitvi ponovno odpre vzorčni davčni dosje prek
 HTTPS: preveri starejši pregled, zadnji osnutek, razveljavitev lokalnega
