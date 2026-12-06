@@ -21,11 +21,19 @@ The backup is readable only by the operator by default, but **not encrypted by t
 
 ## Rehearse a restore safely
 
-Run outside the NAS on a trusted Docker host with the `postgres:17-alpine` image already present:
+Run outside the NAS on a trusted Docker host. For release verification, use
+the exact database image from the matching release manifest, already loaded
+on that host. For example, pass the trusted GHCR reference including its
+`@sha256:…` digest, or the exact local image ID:
 
 ```sh
-sh scripts/verify-restore.sh <trusted-backup-directory>
+sh scripts/verify-restore.sh <trusted-backup-directory> --image <verified-db-image-pin>
 ```
+
+Without `--image`, the generic rehearsal uses the locally available
+`postgres:17-alpine`. That is not evidence that the exact release image was
+tested. Both paths resolve an immutable local image ID, refuse to pull and
+check the server's PostgreSQL major before streaming the archive.
 
 These scripts refuse remote Docker contexts to avoid streaming confidential data off-host. The restore check also refuses a damaged archive before using Docker. It creates its own temporary PostgreSQL 17 container with no network, published ports, host-mounted storage or NAS secrets, restores into its fresh database and then removes it and its temporary volume. It has **no option to restore into an existing database**. Use only a dump you trust: PostgreSQL restores database definitions, not only plain records. Returned summaries include schema history and counters, and the check recomputes the original bytes' SHA-256 for every expense and tax attachment. A live app is not started in the isolated container.
 

@@ -13,7 +13,8 @@ trap 'exit 1' HUP INT TERM
 docker exec -i "$source" psql -X -q -w -U mybiz -d mybiz -v ON_ERROR_STOP=1 -At \
     < "$script_dir/check-restored-database.sql" > "$scratch/source.txt"
 bundle=$(sh "$script_dir/backup-database.sh" "$source" "$scratch/bundles")
-sh "$script_dir/verify-restore.sh" "$bundle" > "$scratch/restored.txt"
+db_image=$(docker inspect --format '{{.Image}}' "$source")
+sh "$script_dir/verify-restore.sh" "$bundle" --image "$db_image" > "$scratch/restored.txt"
 # The critical fixtures must actually exist, not merely agree on an empty set.
 grep -Eq '^expense_files=[1-9][0-9]*:' "$scratch/source.txt"
 grep -Eq '^tax_files=[1-9][0-9]*:' "$scratch/source.txt"
