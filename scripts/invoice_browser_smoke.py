@@ -1178,6 +1178,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 assert js("return ![...document.querySelectorAll('#invoice-drafts button')].some(b=>b.textContent.trim()==='Issue a test invoice');")
 
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
+            eventually(lambda: js("return document.documentElement.clientWidth>900;"))
             click("nav a[href='#catalog']")
             click("#catalog-status-filter option[value=all]")
             click("//li[@data-product-code='MOBILE-CSV']//button[normalize-space(.)='Edit']", "xpath")
@@ -1186,7 +1187,25 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#catalog-editor button[type=submit]")
             eventually(lambda: js("""return document.querySelector("li[data-product-code=MOBILE-CSV] .catalog-meta")?.textContent.includes("22.50 EUR");"""))
             click("nav a[href='#invoice-drafts']")
-            click(f"#invoice-drafts [data-document-id='{catalog_invoice}']")
+
+            def open_catalog_invoice():
+                # The document list has its own scrollport; presence alone does not
+                # mean the browser can interact with this row after navigation.
+                selector = f"#invoice-drafts button[data-document-id='{catalog_invoice}']"
+
+                def row_can_be_clicked():
+                    return js("""
+                        const row=document.querySelector(arguments[0]);
+                        if(!row || row.disabled || !row.getClientRects().length) return false;
+                        row.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
+                        const {left,top,width,height}=row.getBoundingClientRect();
+                        return row.contains(document.elementFromPoint(left+width/2,top+height/2));
+                    """, selector)
+
+                eventually(row_can_be_clicked)
+                click(selector)
+
+            open_catalog_invoice()
             if rehearsal:
                 eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale=en');"))
                 assert js("return document.querySelector('#invoice-drafts .issued-status').textContent.includes('TEST-') && !document.querySelector('#invoice-drafts-editor');")
@@ -1203,9 +1222,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             frozen=read_invoice(catalog_invoice)
             assert frozen["total"]==catalog_saved["total"] and frozen["lines"]==catalog_saved["lines"]
             new_from_catalog("22.5")
-            assert js("return document.documentElement.clientWidth>900;")
             # Leave the unsaved comparison draft only after explicit discard.
-            click(f"#invoice-drafts [data-document-id='{catalog_invoice}']")
+            open_catalog_invoice()
             call("POST", root+"/alert/accept", {})
             eventually(lambda: js("return document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]')?.dataset.documentId===arguments[0];",catalog_invoice))
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride","params":{
