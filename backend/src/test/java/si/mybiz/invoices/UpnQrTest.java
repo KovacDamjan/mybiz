@@ -31,7 +31,7 @@ class UpnQrTest {
         +"SCVE\nPlačilo storitve 2026-42\n13.12.2026\nSI83000000000000097\nSI002026-42\nČrt Žagar s.p.\n"
         +"Šolska 1\n3320 Velenje\n167\n";
 
-    private ObjectNode snapshot() {
+    private static ObjectNode snapshot() {
         return (ObjectNode)JSON.readTree("""
             {"schemaVersion":1,"mode":"OFFICIAL","vatStatus":"SI_SMALL_BUSINESS_EXEMPT","vatAttestationId":5,
              "currency":"EUR","paymentMethod":"BANK_TRANSFER","issuedOn":"2026-12-03","serviceDate":"2026-12-02",
@@ -116,12 +116,14 @@ class UpnQrTest {
                     sl?"Znesek: 120,05 EUR":"Amount: 120.05 EUR",sl?"Rok: 13. 12. 2026":"Due: 2026-12-13",
                     sl?"NE PLAČUJ":"DO NOT PAY"))
                     assertTrue(text.contains(field),field);
+                assertQuietSquare(pdf.getPage(pdf.getNumberOfPages()-1));
                 var raster=new PDFRenderer(pdf);
                 for(float dpi:new float[]{300,600}){
                     var image=raster.renderImageWithDPI(pdf.getNumberOfPages()-1,dpi);
                     var result=new QRCodeReader().decode(bitmap(image),
                         java.util.Map.of(com.google.zxing.DecodeHintType.TRY_HARDER,true));
                     assertEquals(EXPECTED,result.getText());
+                    if(dpi==600)assertPrintedGeometry(image,result.getResultPoints());
                 }
             }
         }
@@ -189,6 +191,53 @@ class UpnQrTest {
         assertEquals("Plačilo storitve 2026-42",captured.purpose());
         assertEquals(java.time.LocalDate.of(2026,12,13),captured.due());
         assertEquals(EXPECTED,new Decoder().decode(matrix(UpnQr.encode(captured))).getText());
+    }
+
+    private static void assertQuietSquare(PDPage page) throws Exception {
+        var tokens=new org.apache.pdfbox.pdfparser.PDFStreamParser(page).parse();
+        int squares=0;
+        for(int i=4;i<tokens.size()-1;i++){
+            if(tokens.get(i) instanceof org.apache.pdfbox.contentstream.operator.Operator rectangle
+                && "re".equals(rectangle.getName())
+                && tokens.get(i+1) instanceof org.apache.pdfbox.contentstream.operator.Operator fill
+                && "f".equals(fill.getName())
+                && tokens.get(i-2) instanceof org.apache.pdfbox.cos.COSNumber width
+                && tokens.get(i-1) instanceof org.apache.pdfbox.cos.COSNumber height
+                && Math.abs(width.floatValue()-102)<0.001 && Math.abs(height.floatValue()-102)<0.001)squares++;
+        }
+        // (77 + 4 + 4) modules × 1.2 pt, including the complete white square.
+        assertEquals(1,squares);
+    }
+
+    private static void assertPrintedGeometry(BufferedImage image,com.google.zxing.ResultPoint[] markers) throws Exception {
+        // At actual size, 1.2 pt modules (0.42333 mm) span ten pixels at 600 dpi.
+        // Measure the rendered invoice from its finder patterns, not renderer coordinates.
+        assertTrue(markers.length>=3);
+        var bottomLeft=markers[0];
+        var topLeft=markers[1];
+        var topRight=markers[2];
+        assertEquals(700,topRight.getX()-topLeft.getX(),1.1);
+        assertEquals(700,bottomLeft.getY()-topLeft.getY(),1.1);
+        assertEquals(topLeft.getX(),bottomLeft.getX(),1.1);
+        assertEquals(topLeft.getY(),topRight.getY(),1.1);
+        // The vector check covers the exact outer bounds. Allow two raster pixels
+        // for the estimated origin and renderer's subpixel edge rounding.
+        float left=topLeft.getX()-35,top=topLeft.getY()-35;
+        float right=left+770,bottom=top+770;
+        int fromX=(int)Math.ceil(left-38),toX=(int)Math.floor(right+38);
+        int fromY=(int)Math.ceil(top-38),toY=(int)Math.floor(bottom+38);
+        assertTrue(fromX>=0 && fromY>=0 && toX<image.getWidth() && toY<image.getHeight());
+        for(int y=fromY;y<=toY;y++)for(int x=fromX;x<=toX;x++){
+            boolean inQuietBand=x<left-1 || x>right+1 || y<top-1 || y>bottom+1;
+            if(inQuietBand && (image.getRGB(x,y)&0xffffff)!=0xffffff)
+                fail("Required quiet band is not white at "+x+","+y);
+        }
+        // Sample each module at its center for the known checksum-only fixture.
+        var expected=matrix(UpnQr.fromBookedSnapshot(snapshot()));
+        for(int row=0;row<77;row++)for(int col=0;col<77;col++){
+            int color=image.getRGB(Math.round(left+col*10+5),Math.round(top+row*10+5))&0xffffff;
+            assertEquals(expected[row][col]?0:0xffffff,color);
+        }
     }
 
     private static boolean[][] matrix(com.google.zxing.qrcode.encoder.QRCode qr) {

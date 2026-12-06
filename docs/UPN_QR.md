@@ -15,7 +15,13 @@ In a separate complete **invoice-layout proof**, the payment panel follows the
 invoice content and stays together if the document spans pages. Recipient, IBAN,
 reference, exact amount, purpose and due date are formatted from the same
 validated object that is encoded. The test extracts the printed fields in both
-languages and decodes each rasterized proof at 300 and 600 dpi. This proof accepts
+languages and decodes each rasterized proof at 300 and 600 dpi. At 600 dpi
+the test measures ten pixels per module from the rendered finder patterns
+and checks the white quiet band and every module center before accepting the
+synthetic layout. The vector square is also checked at its exact 102-point
+size, allowing only edge rounding in the raster check. It uses the actual-size module geometry from [ZBS §5.1](https://www.zbs-giz.si/wp-content/uploads/2021/10/EN_Tehnicni_standard_UPN_QR.pdf#page=8);
+these software raster checks are not a physical print or bank-reader test.
+This proof accepts
 only the fictitious fixture IBAN, carries a do-not-pay warning and has no API,
 preview/download route or payment side effects. Early raster trials at 144/150 dpi did not decode reliably in the test reader. Before release, verify both on-screen and actual-size print behavior with representative bank readers, including the final invoice layout, using authorized non-live test data. Review current no-form guidance, validate the actual beneficiary account and exact registered name and approved SI00 reference scheme, and verify that the human-readable payment instructions match the encoded values. Do not send funds or infer acceptance from a decoder or a checksum.
 
