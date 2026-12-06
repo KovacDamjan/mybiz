@@ -11,6 +11,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from zipfile import ZipFile
 
 
 SCRIPT = Path(__file__).with_name("build-portainer-candidate.py")
@@ -151,6 +152,44 @@ class ReleaseCandidateTests(unittest.TestCase):
             verify(False)
             manifest.write_text(original)
             verify(True)
+
+
+    def test_candidate_zip_is_reproducible_private_and_verified_without_extraction(self):
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            manifest, first, second = folder / "evidence.json", folder / "first.zip", folder / "second.zip"
+            raw = json.dumps(fixture())
+            manifest.write_text(raw)
+
+            def run(path, *flags, ok=True):
+                result = subprocess.run([sys.executable, SCRIPT, manifest, path, "--zip", *flags],
+                                        capture_output=True)
+                self.assertEqual(result.returncode == 0, ok, result.stderr)
+
+            run(first)
+            run(second)
+            original = first.read_bytes()
+            self.assertEqual(second.read_bytes(), original)
+            self.assertEqual(first.stat().st_mode & 0o777, 0o600)
+            with ZipFile(first) as archive:
+                files = build(raw)
+                self.assertEqual(archive.namelist(), sorted(files))
+                self.assertEqual({name: archive.read(name) for name in archive.namelist()}, files)
+
+            run(first, "--verify")
+            run(first, ok=False)
+            self.assertEqual(first.read_bytes(), original)
+
+            # A different valid ZIP location may contain the same files,
+            # but unknown trailing bytes are not part of this package.
+            first.write_bytes(original + b"unexpected")
+            run(first, "--verify", ok=False)
+            self.assertEqual(first.read_bytes(), original + b"unexpected")
+            link = folder / "link.zip"
+            link.symlink_to(second)
+            run(link, "--verify", ok=False)
+            self.assertEqual(sorted(p.name for p in folder.iterdir()),
+                             ["evidence.json", "first.zip", "link.zip", "second.zip"])
 
 
 if __name__ == "__main__":

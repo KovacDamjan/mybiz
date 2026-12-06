@@ -67,6 +67,13 @@ vsotam iz preverjane mape in zavrne manjkajoče ali dodatne datoteke,
 simbolne povezave in spremenjeno vsebino. Uspeh ne potrdi trenutnega
 stanja registra ali dovoli namestitve.
 
+Za zasebni prenos kandidata lahko namesto mape pripraviš eno datoteko z
+`python3 scripts/build-portainer-candidate.py MANIFEST.json KANDIDAT.zip --zip`.
+Pred razširitvijo jo preveri z istim ukazom in dodatkom `--verify`.
+Preverjanje primerja celoten arhiv z izvirnimi dokazili, ne razširja
+datotek in ne spremeni arhiva. To je še vedno razvojni kandidat,
+ne končni paket za namestitev.
+
 ## Kaj vsebuje laboratorijski paket s slikami v arhivu
 
 - `BUILD.info` navaja točen Git commit in arhitekturo. Synology DS425+

@@ -3,9 +3,12 @@
 
 import argparse
 from hashlib import sha256
+from io import BytesIO
 import json
+import os
 from pathlib import Path
 import re
+from zipfile import ZIP_STORED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -135,11 +138,39 @@ def verify_files(root, expected):
                 raise ValueError(f"Candidate differs from the checked source and evidence: {name}")
 
 
+def archive_bytes(files):
+    """Fixed order, metadata and byte storage for a portable offline candidate."""
+    buffer = BytesIO()
+    with ZipFile(buffer, "w", compression=ZIP_STORED) as archive:
+        for name, payload in sorted(files.items()):
+            entry = ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            entry.create_system = 3
+            entry.external_attr = 0o100600 << 16
+            archive.writestr(entry, payload)
+    return buffer.getvalue()
+
+
+def write_or_verify_archive(path, expected, *, verify):
+    if path.suffix.lower() != ".zip":
+        raise ValueError("The offline candidate archive must have a .zip extension")
+    if verify:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Expected a candidate ZIP file, not a symlink")
+        with path.open("rb") as candidate:
+            if candidate.read(len(expected) + 1) != expected:
+                raise ValueError("ZIP differs from the checked source and evidence")
+    else:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        with os.fdopen(fd, "wb") as target:
+            target.write(expected)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("manifest", type=Path, help="Local candidate/previous image evidence, without credentials")
-    p.add_argument("output", type=Path, help="New candidate directory, or existing directory with --verify")
-    p.add_argument("--verify", action="store_true", help="Compare the existing directory with this local checkout and evidence")
+    p.add_argument("output", type=Path, help="Candidate directory, or a ZIP path with --zip (existing only with --verify)")
+    p.add_argument("--verify", action="store_true", help="Compare with this local checkout and evidence")
+    p.add_argument("--zip", action="store_true", help="Write or verify one offline candidate ZIP instead of a directory")
     args = p.parse_args()
     try:
         with args.manifest.open("rb") as source:
@@ -147,19 +178,21 @@ def main():
         if len(raw) > 16384:
             raise ValueError("Manifest is too large")
         files = make_files(raw)
-        if args.verify:
+        if args.zip:
+            write_or_verify_archive(args.output, archive_bytes(files), verify=args.verify)
+        elif args.verify:
             verify_files(args.output, files)
-            print("Offline candidate matches this checkout and evidence; registry access and deployment were not checked.")
-            return
-        args.output.mkdir(mode=0o700)
-        for name, payload in files.items():
-            path = args.output / name
-            path.parent.mkdir(exist_ok=True, mode=0o700)
-            with path.open("xb") as target:
-                target.write(payload)
+        else:
+            args.output.mkdir(mode=0o700)
+            for name, payload in files.items():
+                path = args.output / name
+                path.parent.mkdir(exist_ok=True, mode=0o700)
+                with path.open("xb") as target:
+                    target.write(payload)
     except (ValueError, OSError) as exc:
         p.exit(1, f"Candidate check failed: {exc}\n" if args.verify else f"Candidate not prepared: {exc}\n")
-    print("Prepared offline candidate only; registry access and deployment were not checked.")
+    action = "Offline candidate matches this checkout and evidence" if args.verify else "Prepared offline candidate only"
+    print(f"{action}; registry access and deployment were not checked.")
 
 
 if __name__ == "__main__":
