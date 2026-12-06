@@ -59,6 +59,9 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
  </div>;
  return <dialog ref={ref} className="official-review" aria-labelledby="official-review-title" onCancel={e=>{e.preventDefault();onClose()}}>
   <header><h3 id="official-review-title" ref={heading} tabIndex={-1}>{t.title}</h3><p role="status">{t.notice}</p></header>
+  <p id="official-review-delivery-limit">{locale==='sl'
+   ?'Predogled ne preverja statusa kupca. Proračunskemu uporabniku moraš poslati e-račun, ki ga MyBiz še ne izdaja.'
+   :'This review does not verify the customer’s status. Budget users require a structured e-invoice, which MyBiz does not yet issue.'}</p>
   <div className="official-parties">{party(t.seller,data.seller)}{party(t.buyer,data.buyer)}</div>
   <dl><dt>{t.issue}</dt><dd>{data.issuedOn}</dd><dt>{t.service}</dt><dd>{data.serviceDate}</dd><dt>{t.due}</dt><dd>{data.dueDate}</dd>
    <dt>{t.payment}</dt><dd>{t.transfer} · IBAN {data.seller.iban}</dd><dt>{t.vat}</dt><dd>{t.exempt}</dd></dl>

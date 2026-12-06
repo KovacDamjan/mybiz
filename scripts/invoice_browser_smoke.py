@@ -76,13 +76,14 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             def type_text(selector, value):
                 call("POST", find(selector) + "/value", {"text": value})
 
-            def verify_dialog(title, notice, amount):
+            def verify_dialog(title, notice, amount, delivery_limit=None):
                 def dialog_contents():
                     return js("""
                         const d=document.querySelector('dialog[open]');
                         return d && ({
                             label:document.getElementById(d.getAttribute('aria-labelledby')).textContent,
                             text:d.innerText, focused:document.activeElement.id,
+                            deliveryLimit:d.querySelector('#official-review-delivery-limit')?.textContent,
                             fits:d.getBoundingClientRect().width <= document.documentElement.clientWidth && d.scrollWidth <= d.clientWidth + 1,
                             buttons:[...d.querySelectorAll('button')].map(b=>b.textContent)
                         });
@@ -90,6 +91,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 details = eventually(dialog_contents)
                 assert details["label"] == title, details
                 assert notice in details["text"] and amount in details["text"], details
+                if delivery_limit is not None:
+                    assert details["deliveryLimit"] == delivery_limit, details
                 assert "SI56191000000123438" in details["text"] and buyer in details["text"], details
                 assert details["focused"] == "official-review-title" and details["fits"], details
                 assert len(details["buttons"]) == (3 if rehearsal else 1), details
@@ -195,7 +198,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#invoice-drafts').closest('[hidden]')===null;"))
             click(f"#invoice-drafts button[data-document-id='{draft_id}']")
             click("#invoice-drafts button[aria-haspopup=dialog]")
-            verify_dialog("Končni predogled računa", "Račun ni izdan", "1,55 EUR")
+            verify_dialog("Končni predogled računa", "Račun ni izdan", "1,55 EUR",
+                "Predogled ne preverja statusa kupca. Proračunskemu uporabniku moraš poslati e-račun, ki ga MyBiz še ne izdaja.")
             call("POST", find("dialog[open] h3") + "/value", {"text": "\ue00c"})
             def dismissed_and_focused():
                 return js("return !document.querySelector('dialog[open]') && document.activeElement.matches('button[aria-haspopup=dialog]');")
@@ -207,7 +211,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#locale option[value=en]")
             eventually(lambda: js("return document.documentElement.clientWidth === 390 && document.documentElement.lang === 'en';"))
             click("#invoice-drafts button[aria-haspopup=dialog]")
-            verify_dialog("Final invoice review", "This invoice has not been issued", "1.55 EUR")
+            verify_dialog("Final invoice review", "This invoice has not been issued", "1.55 EUR",
+                "This review does not verify the customer’s status. Budget users require a structured e-invoice, which MyBiz does not yet issue.")
             if rehearsal:
                 assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
                 js("""const original=window.fetch;
