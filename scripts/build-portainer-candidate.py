@@ -55,16 +55,22 @@ def validate_revision(data, label):
     return {role: pinned_repo(data["images"][role], role) for role in ROLES}
 
 
-def make_files(raw, template=None, guide=None):
+def make_files(raw, template=None, guide=None, *, first_install=False):
     evidence = json.loads(raw, object_pairs_hook=unique_json_fields)
     exact_object(evidence, ("candidate", "previous", "observed_latest"), "manifest")
     candidate, previous = evidence["candidate"], evidence["previous"]
     repos = validate_revision(candidate, "candidate")
-    validate_revision(previous, "previous")
-    if candidate["commit"] == previous["commit"]:
-        raise ValueError("Expected distinct candidate and rollback commits")
-    if candidate["images"]["db"].rsplit("@", 1)[1] != previous["images"]["db"].rsplit("@", 1)[1]:
-        raise ValueError("PostgreSQL change requires a separate migration package")
+    if first_install:
+        if previous is not None:
+            raise ValueError("First-install evidence must explicitly have no previous release")
+    else:
+        if previous is None:
+            raise ValueError("Upgrade requires a verified previous release; use --first-install only for an empty deployment")
+        validate_revision(previous, "previous")
+        if candidate["commit"] == previous["commit"]:
+            raise ValueError("Expected distinct candidate and rollback commits")
+        if candidate["images"]["db"].rsplit("@", 1)[1] != previous["images"]["db"].rsplit("@", 1)[1]:
+            raise ValueError("PostgreSQL change requires a separate migration package")
     latest = evidence["observed_latest"]
     exact_object(latest, APP_ROLES, "observed latest aliases")
     for role in APP_ROLES:
@@ -94,6 +100,7 @@ def make_files(raw, template=None, guide=None):
     deploy_images = {**candidate["images"], **{role: repos[role] + ":latest" for role in APP_ROLES}}
     manifest = {
         "scope": "offline-candidate-not-authorized",
+        "deployment_case": "empty-first-install" if first_install else "upgrade-with-rollback",
         "template_sha256": TEMPLATE_SHA256,
         "synology": {"subnet": "172.26.0.0/16", "http_target": "172.26.0.2:8080", "volume": "mybiz_data"},
         **evidence,
@@ -102,9 +109,10 @@ def make_files(raw, template=None, guide=None):
         "BUILD.json": (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"),
         "portainer.verify.compose.yml": compose(candidate["images"]),
         "portainer.latest.compose.yml": compose(deploy_images),
-        "portainer.rollback.compose.yml": compose(previous["images"], rollback=True),
         "BACKUP_RESTORE.md": GUIDE.read_bytes() if guide is None else guide,
     }
+    if not first_install:
+        files["portainer.rollback.compose.yml"] = compose(previous["images"], rollback=True)
     files.update({f"scripts/{name}": (ROOT / "scripts" / name).read_bytes() for name in BACKUP_TOOLS})
     files["SHA256SUMS"] = "".join(
         f"{sha256(payload).hexdigest()}  {name}\n" for name, payload in sorted(files.items())
@@ -171,13 +179,14 @@ def main():
     p.add_argument("output", type=Path, help="Candidate directory, or a ZIP path with --zip (existing only with --verify)")
     p.add_argument("--verify", action="store_true", help="Compare with this local checkout and evidence")
     p.add_argument("--zip", action="store_true", help="Write or verify one offline candidate ZIP instead of a directory")
+    p.add_argument("--first-install", action="store_true", help="Only an empty first deployment; no rollback to an older release")
     args = p.parse_args()
     try:
         with args.manifest.open("rb") as source:
             raw = source.read(16385)
         if len(raw) > 16384:
             raise ValueError("Manifest is too large")
-        files = make_files(raw)
+        files = make_files(raw, first_install=args.first_install)
         if args.zip:
             write_or_verify_archive(args.output, archive_bytes(files), verify=args.verify)
         elif args.verify:

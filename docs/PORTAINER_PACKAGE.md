@@ -59,6 +59,13 @@ zahteva ločen migracijski postopek. Skripta ne preverja GHCR, ne nalaga
 slik, ne objavlja paketa in ne odobri namestitve. Pred predajo še vedno
 veljajo vsi preizkusi iz zgornjega seznama.
 
+Če gre res za prvo postavitev brez obstoječe baze ali stacka, v manifestu
+nastavi `"previous": null` in pri izdelavi **in preverjanju** dodaj
+`--first-install`. Ta način ne ustvari Compose za vrnitev na prejšnjo
+izdajo. Obnovitev kopije na ločen volumen z istimi pripetimi slikami še
+vedno preizkusi pred predajo. Če je na NAS-u že pilot ali obstoječa baza
+`mybiz_data`, uporabi postopek nadgradnje s potrjeno prejšnjo različico.
+
 Za ponovni lokalni pregled razširjene mape uporabi
 `python3 scripts/build-portainer-candidate.py MANIFEST.json MAPA --verify`
 iz iste preverjene Git različice z ločeno shranjenim izvirnim manifestom.

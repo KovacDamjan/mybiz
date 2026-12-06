@@ -105,6 +105,37 @@ class ReleaseCandidateTests(unittest.TestCase):
             self.assertEqual(before, file_bytes())
 
 
+    def test_empty_first_install_requires_explicit_mode_and_has_no_rollback(self):
+        older = fixture()
+        data = {**older, "previous": None}
+        raw = json.dumps(data)
+        with self.assertRaisesRegex(ValueError, "Upgrade requires"):
+            build(raw)
+        with self.assertRaisesRegex(ValueError, "no previous release"):
+            build(json.dumps(older), first_install=True)
+
+        files = build(raw, first_install=True)
+        proof = json.loads(files["BUILD.json"])
+        self.assertIsNone(proof["previous"])
+        self.assertEqual(proof["deployment_case"], "empty-first-install")
+        self.assertNotIn("portainer.rollback.compose.yml", files)
+        self.assertNotIn(b"rollback.compose", files["SHA256SUMS"])
+        for name in ("verify", "latest"):
+            compose = files[f"portainer.{name}.compose.yml"]
+            self.assertIn(b"name: mybiz_data", compose)
+            self.assertIn(b"172.26.0.0/16", compose)
+
+        with TemporaryDirectory() as work:
+            folder = Path(work)
+            evidence, output = folder / "evidence.json", folder / "candidate.zip"
+            evidence.write_text(raw)
+            command = [sys.executable, SCRIPT, evidence, output, "--zip"]
+            self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+            self.assertFalse(output.exists())
+            subprocess.run(command + ["--first-install"], capture_output=True, check=True)
+            self.assertNotEqual(subprocess.run(command + ["--verify"], capture_output=True).returncode, 0)
+            subprocess.run(command + ["--verify", "--first-install"], capture_output=True, check=True)
+
     def test_existing_candidate_requires_exact_tree_and_independent_source(self):
         with TemporaryDirectory() as work:
             folder = Path(work)
