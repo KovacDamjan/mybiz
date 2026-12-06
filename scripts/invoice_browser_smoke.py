@@ -732,8 +732,34 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("//div[@id='revenue-evidence']//button[normalize-space(.)='Use total in revenue field']", "xpath")
             assert js("return document.querySelector('#tax-accountingRevenue').value==='680.20';")
 
+            # The first response is lost only after PostgreSQL commits.
+            # An unchanged retry must reuse the exact request and revision.
+            js("""const fetch=window.fetch;
+                window.mybizDddSaveAttempts=[];
+                window.mybizDddSaveFetch=fetch;
+                window.fetch=async (input,init)=>{
+                    if(typeof input!=='string' || init?.method!=='PUT' ||
+                        !/[/]tax[/]annual-review[/]2024[/]revisions[/]/.test(input))return fetch(input,init);
+                    const response=await fetch(input,init);
+                    const body=await response.clone().json();
+                    window.mybizDddSaveAttempts.push({url:input,body:init.body,status:response.status,revision:body.revision});
+                    if(window.mybizDddSaveAttempts.length===1 && response.ok)throw new TypeError('Synthetic lost save response');
+                    return response;
+                }; """)
+            click("#tax-inputs button[value=draft]")
+            eventually(lambda: js("""return document.querySelector('#tax-review .feedback.error')?.textContent
+                    .includes('Could not load or save the inputs.') && window.mybizDddSaveAttempts.length===1; """))
+            assert js("""return document.querySelector('#revenue-ref-0').value==='EVIDENCE-24'
+                && document.querySelector('#tax-accountingRevenue').value==='680.20'
+                && !document.querySelector('#tax-inputs button[value=draft]').disabled; """)
             click("#tax-inputs button[value=draft]")
             eventually(lambda: js("return document.querySelector('#tax-review .feedback.success')?.textContent==='Draft saved.';"))
+            assert js("""const [first,retry]=window.mybizDddSaveAttempts;
+                return window.mybizDddSaveAttempts.length===2 && first.url===retry.url && first.body===retry.body
+                    && first.status===200 && retry.status===200 && first.revision===1 && retry.revision===1; """)
+            eventually(lambda: js("return document.querySelectorAll('#tax-review .tax-history li').length===1;"))
+            js("window.fetch=window.mybizDddSaveFetch;delete window.mybizDddSaveFetch;delete window.mybizDddSaveAttempts;")
+            print("Browser annual review retry passed: lost response, exact request reuse, and one saved revision.")
             click("#tax-regime option[value=NORMIRANI]")
             click("#tax-insurance option[value=PART_TIME]")
             type_text("#tax-advancesAssessed", "0")
