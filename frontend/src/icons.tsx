@@ -25,5 +25,5 @@ export function Icon({name,size=18}:{name:keyof typeof paths;size?:number}){
 }
 
 export function Brand(){return <span className="brand"><svg aria-hidden="true" viewBox="0 0 32 32" width="36" height="36">
- <rect height="32" width="32" rx="9" fill="#c8f49f"/><path fill="none" stroke="#193329" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" d="M7.5 22V10l8.5 7.5 8.5-7.5v12M11.5 23.8h9"/>
+ <rect height="32" width="32" rx="9" fill="#cfe1ff"/><path fill="none" stroke="#19375f" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" d="M7.5 22V10l8.5 7.5 8.5-7.5v12M11.5 23.8h9"/>
  </svg><strong>MyBiz</strong></span>}

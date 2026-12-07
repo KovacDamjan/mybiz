@@ -31,7 +31,7 @@ class TestInvoicePdfTest {
 
     @Test void repeatsWarningAndInvoiceNumberOnEveryPage() throws Exception {
         var result=renderer.render(fixture(55),true);
-        assertEquals("TEST-2026-21-sl.pdf",result.filename());
+        assertEquals("TEST-2026-21_2026-12-03_Testni-kupec-Šumnik.pdf",result.filename());
         try(var doc=Loader.loadPDF(result.bytes())) {
             assertTrue(doc.getNumberOfPages()>2);
             var all=new PDFTextStripper().getText(doc);

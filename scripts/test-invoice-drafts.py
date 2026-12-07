@@ -717,3 +717,13 @@ req(editable_path,404)
 req(period_path+"?version=1",409,"DELETE",csrf=True)
 assert req(period_path+"/test-issuance")==range_snapshot
 print("Invoice worklist passed: separate lifecycle states, scoped draft deletion, locked test record")
+
+# Normal workspace excludes rehearsals; searching is tenant-scoped and spans server pages.
+assert all(not x["test_number"] for x in req(drafts+"?stage=WORK"))
+number=range_snapshot["number"]
+matching=req(drafts+"?stage=TEST&q="+urllib.parse.quote(number))
+assert [i["test_number"] for i in matching]==[number]
+assert not req(drafts+"?stage=WORK&q="+urllib.parse.quote(number))
+assert any(i["test_number"]==number for i in req(drafts+"?stage=TEST&q=period%20customer"))
+assert not req(drafts+"?stage=TEST&q=%25")
+print("Invoice lookup passed: exact invoice number, case-insensitive customer, literal search, and separate rehearsal workspace")

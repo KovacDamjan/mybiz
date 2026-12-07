@@ -23,6 +23,7 @@ class InvoicePrintLayoutTest {
     @Test void draftUsesTheInvoiceLayoutWithoutIssuanceOrPaymentDetails() throws Exception {
         for(boolean sl:new boolean[]{true,false}){
             var doc=renderer.renderDraft(ONE_LINE,sl);
+            assertEquals("Osnutek_2027-01-03_Vzorčno-podjetje-za-informacijske-rešitve-d-o-o.pdf",doc.filename());
             try(var pdf=Loader.loadPDF(doc.bytes())){
                 assertEquals(1,pdf.getNumberOfPages());
                 var text=new PDFTextStripper().getText(pdf);

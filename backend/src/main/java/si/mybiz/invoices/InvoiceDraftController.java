@@ -2,6 +2,7 @@ package si.mybiz.invoices;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.util.List;
@@ -93,7 +94,7 @@ public class InvoiceDraftController {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Invoice review changed");
         var result=pdf.renderReview(current.json(),"sl".equals(locale));
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore())
-            .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(result.filename()).build().toString())
+            .header(HttpHeaders.CONTENT_DISPOSITION,pdfAttachment(result.filename()))
             .body(result.bytes());
     }
 
@@ -173,7 +174,7 @@ public class InvoiceDraftController {
         if(data.version()!=version || data.issued())throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or was issued");
         var result=pdf.renderDraft(data.snapshot(),"sl".equals(locale));
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore())
-            .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(result.filename()).build().toString())
+            .header(HttpHeaders.CONTENT_DISPOSITION,pdfAttachment(result.filename()))
             .body(result.bytes());
     }
 
@@ -192,20 +193,22 @@ public class InvoiceDraftController {
         if (!"sl".equals(locale) && !"en".equals(locale)) throw bad();
         var result=pdf.render(issuance.readSnapshot(org,id,true), "sl".equals(locale));
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore())
-            .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment().filename(result.filename()).build().toString())
+            .header(HttpHeaders.CONTENT_DISPOSITION, pdfAttachment(result.filename()))
             .body(result.bytes());
     }
 
     @GetMapping
     public List<Map<String,Object>> list(Principal user, @PathVariable UUID org,
                                          @RequestParam(defaultValue="0") int page,
-                                         @RequestParam(required=false,defaultValue="") String stage) {
+                                         @RequestParam(required=false,defaultValue="") String stage,
+                                         @RequestParam(defaultValue="") String q) {
         access.require(user, org, false);
-        if (page < 0 || page > 1_000_000) throw bad();
+        if (page < 0 || page > 1_000_000 || q.length()>120) throw bad();
         if(!stage.isEmpty()){
             // Worklist views use the locked buyer/date/total rather than a subsequently edited master record.
             String condition=switch(stage){
                 case "ALL"->"true";
+                case "WORK"->"t.draft_id is null or i.draft_id is not null";
                 case "DRAFT"->"t.draft_id is null and i.draft_id is null";
                 case "TEST"->"t.draft_id is not null and i.draft_id is null";
                 case "ISSUED"->"i.draft_id is not null";
@@ -226,9 +229,12 @@ public class InvoiceDraftController {
                 from invoice_drafts d join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
                 left join test_invoice_issuances t on t.organization_id=d.organization_id and t.draft_id=d.id
                 left join official_invoices i on i.organization_id=d.organization_id and i.draft_id=d.id
-                where d.organization_id=? and %s
+                where d.organization_id=? and (%s)
+                  and position(lower(?) in lower(concat_ws(' ',
+                    coalesce(i.snapshot#>>'{buyer,name}',t.snapshot#>>'{buyer,name}',p.name),
+                    t.test_number,case when i.draft_id is not null then i.issue_year||'-'||i.sequence_number end)))>0
                 order by %s limit 25 offset ?
-                """.formatted(condition,order),org,page*25);
+                """.formatted(condition,order),org,q.strip(),page*25);
         }
         return db.queryForList("""
             select d.id,d.partner_id,p.name as partner_name,d.invoice_date::text as invoice_date,d.due_date::text as due_date,d.total::text as total,d.version,t.test_number
@@ -324,6 +330,12 @@ public class InvoiceDraftController {
         if(Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from official_invoices where organization_id=? and draft_id=?)",Boolean.class,org,id)))
             draft.put("official_issued",true);
         return draft;
+    }
+
+    private static String pdfAttachment(String filename){
+        var disposition=ContentDisposition.attachment();
+        if(filename.chars().allMatch(c->c<128))return disposition.filename(filename).build().toString();
+        return disposition.filename(filename,StandardCharsets.UTF_8).build().toString();
     }
 
     private static ResponseStatusException bad() {

@@ -81,6 +81,20 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             def open_workspace(route):
                 click(f".sidebar nav a[href='#{route}']")
 
+            def invoice_list(test=False, discard=False):
+                if js("return !!document.querySelector('#invoice-back-to-list')?.getClientRects().length;"):
+                    click("#invoice-back-to-list")
+                    if discard:
+                        call("POST",root+"/alert/accept",{})
+                eventually(lambda: js("return !!document.querySelector('#invoice-search')?.getClientRects().length;"))
+                if test:
+                    open_details(".invoice-extra-views")
+                stage="TEST" if test else "WORK"
+                selector=f"#invoice-drafts [data-invoice-stage={stage}]"
+                if not js("return document.querySelector(arguments[0])?.getAttribute('aria-pressed')==='true';",selector):
+                    click(selector)
+                eventually(lambda: js("return document.querySelector(arguments[0])?.getAttribute('aria-pressed')==='true';",selector))
+
             def type_text(selector, value):
                 call("POST", find(selector) + "/value", {"text": value})
 
@@ -115,7 +129,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 eventually(lambda: js("""const [theme,preference]=arguments;
                     return getComputedStyle(document.documentElement).colorScheme===theme &&
                         document.querySelector('#theme')?.value===preference &&
-                        getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim()===(theme==='dark'?'#102019':'#f3f5ef');
+                        getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim()===(theme==='dark'?'#111926':'#f6f5f2');
                 """,theme,preference))
             system_colors("dark")
             verify_theme("dark","system")
@@ -207,7 +221,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#invoice-drafts').closest('[hidden]')===null;"))
             click(f"#invoice-drafts button[data-document-id='{draft_id}']")
             open_details("#invoice-drafts .document-actions details")
-            click("#invoice-drafts button[aria-haspopup=dialog]")
+            click("#invoice-final-review")
             verify_dialog("Končni predogled računa", "Račun ni izdan", "1,55 EUR",
                 "Predogled ne preverja statusa kupca. Proračunskemu uporabniku moraš poslati e-račun, ki ga MyBiz še ne izdaja.")
             call("POST", find("dialog[open] h3") + "/value", {"text": "\ue00c"})
@@ -281,6 +295,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(dismissed_and_focused)
             print("Browser review passed: Slovenian desktop, English 390px, accessible label, Escape and focus return")
             if rehearsal:
+                invoice_list(test=True)
                 click(f"#invoice-drafts [data-document-id='{credit_source}']")
                 eventually(lambda: js("return document.querySelector('#invoice-delivery-current')?.textContent.includes('No entry recorded');"))
                 assert js("return document.querySelector('#invoice-delivery-form button').disabled && document.querySelector('#invoice-delivery').textContent.includes('neither sends');")
@@ -317,7 +332,6 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             original = credit_source if rehearsal else draft_id
             before = read_invoice(original)
             assert before["version"] == (1 if rehearsal else 2), before
-            count = js("return document.querySelectorAll('#invoice-drafts [data-document-id]').length;")
             eventually(lambda: js("return document.querySelector('#invoice-copy-draft')?.textContent==='Copy to new draft';"))
             click("#invoice-copy-draft")
             eventually(lambda: js("return !!document.querySelector('#invoice-copy-status') && !document.querySelector('#invoice-drafts .issued-status');"))
@@ -333,7 +347,6 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert state["dates"] == [state["today"],state["due"],""], state
             assert state["notes"] == "" and state["buyer"] == before["partner_id"] and not state["selected"], state
             assert js("return !document.querySelector('#invoice-delivery');")
-            assert js("return document.querySelectorAll('#invoice-drafts [data-document-id]').length;")==count
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('#invoice-copy-status').textContent.includes('še ni shranjena');"))
             click("#locale option[value='en']")
@@ -348,6 +361,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert all(line["product_id"] is None for line in cloned["lines"])
             assert cloned["document_discount"]==before["document_discount"] and cloned["total"]==before["total"]
             assert not cloned["test_issuance"] and not cloned["service_date"] and not cloned["notes"]
+            invoice_list()
             click(f"#invoice-drafts [data-document-id='{archived_copy_source}']")
             saved_button=json.dumps(f"[data-document-id='{archived_copy_source}']")
             eventually(lambda: js(f"return document.querySelector({saved_button})?.getAttribute('aria-pressed')==='true';"))
@@ -1152,7 +1166,9 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
 
             # Exercise the actual catalog picker both before and after repricing.
             def new_from_catalog(expected_price):
-                click("#invoice-drafts .sales-hero button")
+                invoice_list()
+                click("#invoice-drafts .sales-hero .primary-button")
+                assert js("return !!document.querySelector('#invoice-back-to-list') && !document.querySelector('#invoice-search') && !!document.querySelector('#invoice-issue');")
                 click(f"//form[@id='invoice-drafts-editor']//select[@required]/option[normalize-space(.)='{buyer}']", "xpath")
                 click("//select[@id='invoice-drafts-service']/option[contains(.,'Čas za storitev')]", "xpath")
                 chosen = "#invoice-drafts-editor .line-card label:has(input[step='0.0001']):nth-child(3) input"
@@ -1207,14 +1223,12 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert draft_pdf==[200,"application/pdf","Download draft PDF"],draft_pdf
             assert catalog_saved["lines"][0]["product_id"] and catalog_saved["lines"][0]["description"]==override_name
             assert catalog_saved["total"]=="13.46" and catalog_saved["lines"][0]["price"]=="13.4600", catalog_saved
-            click("#invoice-drafts .invoice-guide button.invoice-guide-action")
-            eventually(lambda: js("return !!document.querySelector('#invoice-drafts-preview');"))
             click("#invoice-view-draft-pdf")
             eventually(lambda: js("return document.querySelector('.invoice-pdf-dialog[open] iframe')?.getAttribute('src').startsWith('blob:');"))
             assert js("return !!document.querySelector('#invoice-drafts-editor') && !document.querySelector('#invoice-drafts .issued-status');")
             click(".invoice-pdf-dialog header button")
             eventually(lambda: js("return !document.querySelector('.invoice-pdf-dialog[open]');"))
-            click("//section[@id='invoice-drafts']//button[normalize-space(.)='Review and issue test invoice']", "xpath")
+            click("#invoice-issue")
             eventually(lambda: js("return !!document.querySelector('dialog[open] .official-rehearsal button[type=submit]');"))
             assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
             click(".official-rehearsal input")
@@ -1235,7 +1249,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("""return document.querySelector("li[data-product-code=MOBILE-CSV] .catalog-meta")?.textContent.includes("22.50 EUR");"""))
             click("nav a[href='#invoice-drafts']")
 
-            def open_catalog_invoice():
+            def open_catalog_invoice(discard=False):
+                invoice_list(test=True, discard=discard)
                 # The document list has its own scrollport; presence alone does not
                 # mean the browser can interact with this row after navigation.
                 selector = f"#invoice-drafts button[data-document-id='{catalog_invoice}']"
@@ -1267,8 +1282,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert frozen["total"]==catalog_saved["total"] and frozen["lines"]==catalog_saved["lines"]
             new_from_catalog("22.5")
             # Leave the unsaved comparison draft only after explicit discard.
-            open_catalog_invoice()
-            call("POST", root+"/alert/accept", {})
+            open_catalog_invoice(discard=True)
             eventually(lambda: js("return document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]')?.dataset.documentId===arguments[0];",catalog_invoice))
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride","params":{
                 "width":390,"height":844,"deviceScaleFactor":2,"mobile":True,

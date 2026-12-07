@@ -2,7 +2,7 @@ name: Verify the guided MyBiz workspace
 on:
   push:
     branches: [develop]
-    paths: [frontend/src/invoices.tsx, backend/src/main/java/si/mybiz/invoices/InvoiceDraftController.java, backend/src/main/java/si/mybiz/invoices/InvoiceVatSettings.java, frontend/src/invoice-vat.tsx, .github/workflows/nas-guided-workspace.yml, backend/src/main/java/si/mybiz/directory/FursDirectorySync.java, scripts/invoice_browser_smoke.py, backend/src/main/java/si/mybiz/invoices/InvoicePdfRenderer.java]
+    paths: [frontend/src/style.css, frontend/src/invoices.tsx, backend/src/main/java/si/mybiz/invoices/InvoiceDraftController.java, backend/src/main/java/si/mybiz/invoices/InvoiceVatSettings.java, frontend/src/invoice-vat.tsx, .github/workflows/nas-guided-workspace.yml, backend/src/main/java/si/mybiz/directory/FursDirectorySync.java, scripts/invoice_browser_smoke.py, backend/src/main/java/si/mybiz/invoices/InvoicePdfRenderer.java]
 permissions:
   contents: read
   packages: write

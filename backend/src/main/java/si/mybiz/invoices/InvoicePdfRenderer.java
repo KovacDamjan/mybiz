@@ -62,7 +62,8 @@ class InvoicePdfRenderer {
             throw new IllegalArgumentException("Only a saved unissued invoice draft can be rendered");
         var subtotal=new java.math.BigDecimal("0.00");
         for(var line:data.path("lines"))subtotal=subtotal.add(new java.math.BigDecimal(value(line,"amount")));
-        return render(data,"",sl?"osnutek-racuna":"invoice-draft",sl?DRAFT_SL:DRAFT_EN,sl,Kind.DRAFT,subtotal.toPlainString());
+        var pdf=render(data,"","draft",sl?DRAFT_SL:DRAFT_EN,sl,Kind.DRAFT,subtotal.toPlainString());
+        return new Document(namedInvoice("Osnutek",data,"draftDate"),pdf.bytes());
     }
 
     Document renderTest(String snapshot, boolean sl) throws IOException {
@@ -76,9 +77,11 @@ class InvoicePdfRenderer {
                 || !"SI_SMALL_BUSINESS_EXEMPT".equals(value(data,"vatStatus")))
                 throw new IllegalArgumentException("Only a supported reviewed test snapshot can be rendered");
             var subtotal=BookedInvoiceContent.verifiedSubtotal(data,issue);
-            return render(data,number,number,sl?SL:EN,sl,Kind.REVIEWED,subtotal.toPlainString());
+            var pdf=render(data,number,number,sl?SL:EN,sl,Kind.REVIEWED,subtotal.toPlainString());
+            return new Document(namedInvoice(number,data,"issuedOn"),pdf.bytes());
         }
-        return render(data,number,number,sl?SL:EN,sl,Kind.TEST,null);
+        var pdf=render(data,number,number,sl?SL:EN,sl,Kind.TEST,null);
+        return new Document(namedInvoice(number,data,"issuedOn"),pdf.bytes());
     }
 
     record BookedData(int year,long sequence,LocalDate issuedOn,long vatAttestationId,String snapshot) {}
@@ -140,6 +143,16 @@ class InvoicePdfRenderer {
 
     private Document render(JsonNode data,String number,String filename,Labels t,boolean sl,Kind kind,String subtotal) throws IOException {
         return render(data,number,filename,t,sl,kind,subtotal,null);
+    }
+
+    private static String namedInvoice(String reference,JsonNode data,String dateKey){
+        String date=value(data,dateKey);
+        if(!date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}"))date="";
+        String party=Normalizer.normalize(value(data.path("buyer"),"name"),Normalizer.Form.NFC)
+            .replaceAll("[^\\p{L}\\p{N}\\p{M}]+","-").replaceAll("(^-+|-+$)","");
+        if(party.codePointCount(0,party.length())>48)
+            party=party.substring(0,party.offsetByCodePoints(0,48)).replaceAll("-+$","");
+        return reference+(date.isBlank()?"":"_"+date)+(party.isBlank()?"":"_"+party)+".pdf";
     }
 
     private static String serviceLabel(JsonNode data,boolean sl) {
