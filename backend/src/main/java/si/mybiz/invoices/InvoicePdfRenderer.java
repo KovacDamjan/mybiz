@@ -43,7 +43,11 @@ class InvoicePdfRenderer {
         "Ponudnik","Kupec","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na ponudbo","Skupaj","Opombe","Stran");
     private static final Labels QUOTE_EN = new Labels("QUOTE","This quote is not an invoice","Quote date","","Valid through",
         "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Quote discount","Total","Notes","Page");
-    private enum Kind { TEST, BOOKED_SAMPLE, REVIEW_SAMPLE, QUOTE }
+    private static final Labels DRAFT_SL = new Labels("OSNUTEK RAČUNA","Ni veljaven račun. Ni za plačilo.","","Datum osnutka","Rok plačila",
+        "Izdajatelj","Kupec","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Skupaj","Opombe","Stran");
+    private static final Labels DRAFT_EN = new Labels("INVOICE DRAFT","Not a valid invoice. Do not pay.","","Draft date","Due date",
+        "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Total","Notes","Page");
+    private enum Kind { TEST, DRAFT, BOOKED_SAMPLE, REVIEW_SAMPLE, QUOTE }
 
     InvoicePdfRenderer(ObjectMapper json) { this.json=json; }
 
@@ -51,6 +55,13 @@ class InvoicePdfRenderer {
     private record Labels(String title,String warning,String issued,String draftDate,String due,String seller,String buyer,String tax,
                           String reg,String items,String qty,String price,String discount,String amount,String invoiceDiscount,
                           String total,String notes,String page) {}
+
+    Document renderDraft(String snapshot,boolean sl) throws IOException {
+        var data=json.readTree(snapshot);
+        if(!"DRAFT".equals(value(data,"mode")) || data.has("number") || !data.path("lines").isArray() || data.path("lines").isEmpty())
+            throw new IllegalArgumentException("Only a saved unissued invoice draft can be rendered");
+        return render(data,"",sl?"osnutek-racuna":"invoice-draft",sl?DRAFT_SL:DRAFT_EN,sl,Kind.DRAFT,null);
+    }
 
     Document renderTest(String snapshot, boolean sl) throws IOException {
         var data=json.readTree(snapshot);
@@ -147,9 +158,14 @@ class InvoicePdfRenderer {
                     layout.bookedDocument(data,sl,subtotal);
                     if(payment!=null)layout.syntheticPaymentPanel(payment,sl);
                 } else {
-                layout.body(t.issued()+": "+date(data,"issuedOn",sl)
-                    +"    "+t.due()+": "+date(data,"dueDate",sl));
-                layout.body(t.draftDate()+": "+date(data,"draftDate",sl));
+                if(kind==Kind.DRAFT) {
+                    layout.body(t.draftDate()+": "+date(data,"draftDate",sl)
+                        +"    "+t.due()+": "+date(data,"dueDate",sl));
+                } else {
+                    layout.body(t.issued()+": "+date(data,"issuedOn",sl)
+                        +"    "+t.due()+": "+date(data,"dueDate",sl));
+                    layout.body(t.draftDate()+": "+date(data,"draftDate",sl));
+                }
                 if(!value(data,"serviceDate").isBlank())
                     layout.body((sl?"Datum opravljene storitve":"Service date")+": "+date(data,"serviceDate",sl));
                 layout.heading(t.seller());

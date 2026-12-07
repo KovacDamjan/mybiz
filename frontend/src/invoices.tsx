@@ -228,6 +228,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    if(e instanceof Error&&e.message==='409'){
     try{const state=await api<Readiness>('/invoice-drafts/'+draft.id+'/issue-readiness');setReadiness(state);
      if(state.dataComplete&&state.activationBlocks.every(code=>!code.startsWith('VAT_STATUS_')))setNotice('conflict');
+     requestAnimationFrame(()=>document.getElementById(sectionId+'-readiness')?.focus());
     }catch{setNotice('error')}
    }else setNotice('error');
   }finally{setBusy(false)}
@@ -331,8 +332,23 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    {guideStep===2&&editable&&(activeServices.length?<button className="secondary-button invoice-guide-action" type="button" onClick={()=>document.getElementById(sectionId+'-service')?.focus()}>{g.linePick}</button>:<a href="#catalog">{g.manage}</a>)}
    {guideStep===3&&editable&&(!preview||dirty)&&<button className="primary-button invoice-guide-action" type="button" disabled={busy} onClick={reviewDraft}>{g.saveReview}</button>}
    {guideStep===3&&preview&&editable&&draft.version>0&&!dirty&&canIssueReviewed&&<button className="primary-button invoice-guide-action" type="button" ref={acceptanceTrigger} disabled={busy} onClick={()=>void openOfficialPreview(true)} aria-haspopup="dialog">{locale==='sl'?'Preglej in izdaj račun':'Review and issue invoice'}</button>}
+   {draft.version>0&&!dirty&&!draft.testIssuance?.test_number&&<a className="secondary-button invoice-guide-action" download
+    href={base+'/invoice-drafts/'+draft.id+'/draft-pdf?version='+draft.version+'&locale='+locale}>{locale==='sl'?'Prenesi PDF osnutka':'Download draft PDF'}</a>}
    {draft.testIssuance?.test_number&&<a className="secondary-button invoice-guide-action" ref={downloadTrigger} download href={base+'/invoice-drafts/'+draft.id+'/test-issuance/pdf?locale='+locale}>{locale==='sl'?'Prenesi PDF':'Download PDF'}</a>}
    <small className="invoice-pdf-state">{canIssueReviewed?(locale==='sl'?'Preizkusni podatki. Dokumentov ne pošiljaj kupcem.':'Acceptance data. Do not send documents to customers.'):g.liveOff}</small>
+   {readiness&&<div className="paper-card feedback" role="status" id={sectionId+'-readiness'} tabIndex={-1}>
+    <p><strong>{readiness.dataComplete&&!readiness.activationBlocks.some(code=>code.startsWith('VAT_STATUS_'))?t.checkReady:t.checkIssues}</strong></p>
+    {readiness.errors.length>0&&<ul>{readiness.errors.map(code=><li key={code}>{readinessLabels[locale][code]??code}</li>)}</ul>}
+    {readiness.errors.some(code=>code.startsWith('SELLER_'))&&<p><a href="#company-profile">{locale==='sl'?'Odpri podatke podjetja':'Open company details'}</a></p>}
+    {readiness.errors.some(code=>code.startsWith('BUYER_'))&&<p><a href="#partners">{locale==='sl'?'Odpri partnerje':'Open partners'}</a></p>}
+    {readiness.activationBlocks.some(code=>code.startsWith('VAT_STATUS_'))&&<p>
+     {readiness.activationBlocks.includes('VAT_STATUS_UNVERIFIED')&&t.checkVat}
+     {readiness.activationBlocks.includes('VAT_STATUS_UNSUPPORTED')&&t.checkVatOther}
+     {readiness.activationBlocks.includes('VAT_STATUS_OUTSIDE_PERIOD')&&t.checkVatDates}
+     {' '}<button className="secondary-button" type="button" onClick={()=>{const settings=document.querySelector<HTMLDetailsElement>('[data-invoice-settings]');
+      if(settings){settings.open=true;settings.querySelector('summary')?.focus()}}}>{g.advanced}</button>
+    </p>}
+   </div>}
   </section>}
   {draft&&<div className="document-workbench">
    <div className="document-editor">
@@ -430,13 +446,8 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
     </div>
    </div>
   </div>}
-  {invoice&&<details className="catalog-option-panel"><summary>{g.advanced}</summary><div className="vat-card"><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} issuerRevision={issuerRevision} onSaved={()=>{setReadiness(null);setOfficial(null)}}/></div></details>}
+  {invoice&&<details className="catalog-option-panel" data-invoice-settings><summary>{g.advanced}</summary><div className="vat-card"><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} issuerRevision={issuerRevision} onSaved={()=>{setReadiness(null);setOfficial(null)}}/></div></details>}
   {invoice&&canIssue&&snapshot&&draft&&<InvoiceDelivery key={draft.id} base={base} id={draft.id} locale={locale} canWrite={canWrite}/>}
-  {readiness&&<div className="paper-card feedback" role="status">
-   <p><strong>{readiness.dataComplete?t.checkReady:t.checkIssues}</strong></p>
-   {readiness.errors.length>0&&<ul>{readiness.errors.map(code=><li key={code}>{readinessLabels[locale][code]??code}</li>)}</ul>}
-   {!readiness.liveIssuanceEnabled&&<p>{t.checkGate} {readiness.activationBlocks.includes('VAT_STATUS_UNVERIFIED')&&t.checkVat}{readiness.activationBlocks.includes('VAT_STATUS_UNSUPPORTED')&&t.checkVatOther}{readiness.activationBlocks.includes('VAT_STATUS_OUTSIDE_PERIOD')&&t.checkVatDates}</p>}
-  </div>}
   {official&&<OfficialInvoicePreview data={official.data} locale={locale} onRefresh={()=>fetchOfficialPreview(official.id,official.version)} onRehearse={canIssue&&!official.issue?hash=>rehearseReview(official,hash):undefined} onSamplePdf={canIssue&&!official.issue?hash=>downloadReviewSample(official,hash):undefined} onIssue={canIssueReviewed&&official.issue?hash=>issueReviewed(official,hash):undefined} pdfHref={official.issue?base+'/invoice-drafts/'+official.id+'/test-issuance/pdf?locale='+locale:undefined} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>{if(official.issue)(acceptanceTrigger.current??downloadTrigger.current)?.focus();else officialTrigger.current?.focus()})}}/>}
  </section>;
 }

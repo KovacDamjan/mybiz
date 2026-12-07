@@ -109,6 +109,21 @@ req(path, 409, "PUT", edited, csrf=True)
 req(path, 400, "PUT", {**edited, "version": 2, "partnerId": str(uuid.uuid4())}, csrf=True)
 req("/api/v1/organizations/" + other_org + "/invoice-drafts/" + draft_id, 403)
 assert req(path)["version"] == 2
+draft_pdf=path+"/draft-pdf?version=2"
+req(path+"/draft-pdf?version=0",400)
+req(path+"/draft-pdf?version=2&locale=xx",400)
+req(path+"/draft-pdf?version=1",409)
+req(f"/api/v1/organizations/{other_org}/invoice-drafts/{draft_id}/draft-pdf?version=2",403)
+for locale,title,warning,amount in [("sl","OSNUTEK RAČUNA","Ni veljaven račun","1,55 EUR"),
+                                    ("en","INVOICE DRAFT","Not a valid invoice","1.55 EUR")]:
+    draft_pdf_bytes=req(draft_pdf+"&locale="+locale)
+    if shutil.which("pdftotext"):
+        extracted=subprocess.check_output(["pdftotext","-","-"],input=draft_pdf_bytes).decode()
+        assert all(v in extracted for v in (title,warning,amount,"Test Customer","First line")), extracted
+        assert "TEST-" not in extracted and "IBAN:" not in extracted, extracted
+assert req(path)["version"]==2
+req(path+"/test-issuance",404)
+print("Standalone PDF works on incomplete saved drafts without issuance, in both languages")
 print("Invoice draft smoke passed: CSRF, create, preview totals, catalog independence, reorder, stale write, tenant access")
 
 # Verify exact, ordered price history, independent of immutable draft lines and across pages.
@@ -634,6 +649,7 @@ if cfg["testIssuance"]:
     assert req(snapshot_path) == snapshot
     req(path, 409, "PUT", {**edited, "version": 2}, csrf=True)
     assert req(path)["test_issuance"]["test_number"] == first
+    req(path+"/draft-pdf?version=2",409)
     req(f"/api/v1/organizations/{other_org}/invoice-drafts/{draft_id}/test-issuance", 403)
 
     more = [drafts + "/" + str(uuid.uuid4()) for _ in range(3)]

@@ -451,13 +451,7 @@ button.icon-button:disabled{opacity:.42}
  .auth-top{gap:8px;flex-wrap:wrap}
 }
 
-/* The day-to-day workspace has just three destinations. */
-.workspace-settings{position:relative;font-size:.81rem;flex:none}
-.workspace-settings summary{cursor:pointer;font-weight:650;color:var(--text);min-height:32px;align-content:center}
-.workspace-settings-links{position:absolute;z-index:20;right:0;top:calc(100% + 6px);display:grid;gap:4px;width:min(230px,80vw);max-height:70dvh;overflow:auto;padding:9px;background:var(--surface);border:1px solid var(--line);border-radius:11px;box-shadow:0 12px 30px #0003}
-.workspace-settings-links a,.workspace-settings-links label{display:block;color:var(--text);text-decoration:none;padding:7px 8px;border-radius:6px}
-.workspace-settings-links a:hover,.workspace-settings-links a:focus-visible{background:var(--line)}
-.workspace-settings-links details{margin-top:4px;border-top:1px solid var(--line);padding-left:8px}
+/* Guided invoice and annual-return views. */
 .simple-annual-path{display:grid;gap:8px;margin-bottom:14px}
 .simple-annual-path p{color:var(--muted);max-width:62ch}
 .simple-return-tabs,.guided-shortcuts{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
@@ -475,5 +469,4 @@ button.icon-button:disabled{opacity:.42}
 .catalog-option-panel{margin-bottom:10px}
 .catalog-option-panel summary{cursor:pointer;font-weight:650}
 .catalog-option-panel>div{margin-top:8px}
-@media(max-width:800px){.sidebar nav.primary-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;overflow:visible}.sidebar nav.primary-nav a{min-height:44px;font-size:.78rem;line-height:1.15;justify-content:center;white-space:normal}}
-@media(max-width:450px){.workspace-settings-links{right:0}.invoice-guide li{font-size:.77rem;padding-inline:5px}}
+@media(max-width:450px){.invoice-guide li{font-size:.77rem;padding-inline:5px}}

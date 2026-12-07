@@ -144,6 +144,41 @@ public class InvoiceDraftController {
             .body(issuance.issueReviewed(org,id,request.version(),request.reviewFingerprint(),user));
     }
 
+    @GetMapping(value="/{id}/draft-pdf", produces=MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> draftPdf(Principal user, @PathVariable UUID org, @PathVariable UUID id,
+                                          @RequestParam long version,
+                                          @RequestParam(defaultValue="sl") String locale) throws IOException {
+        access.require(user,org,false);
+        if (version<1 || !("sl".equals(locale)||"en".equals(locale))) throw bad();
+        var rows=db.query("""
+            select d.version, exists(select 1 from test_invoice_issuances t where t.organization_id=d.organization_id and t.draft_id=d.id)
+                or exists(select 1 from official_invoices i where i.organization_id=d.organization_id and i.draft_id=d.id),
+                document_pdf_snapshot(d.organization_id,jsonb_build_object(
+                    'mode','DRAFT','draftDate',d.invoice_date,'dueDate',d.due_date,'serviceDate',d.service_date,'notes',d.notes,
+                    'documentDiscount',d.document_discount::text,'total',d.total::text,
+                    'seller',jsonb_build_object('name',o.legal_name,'address',o.address,'postalCode',o.postal_code,
+                        'city',o.city,'taxNumber',o.tax_number,'registrationNumber',o.registration_number),
+                    'buyer',jsonb_build_object('name',p.name,'address',p.address,'postalCode',p.postal_code,
+                        'city',p.city,'taxNumber',p.tax_number,'registrationNumber',p.registration_number),
+                    'lines',(select jsonb_agg(jsonb_build_object('description',l.description,'unit',l.unit,
+                        'quantity',l.quantity::text,'price',l.price::text,'discount',l.discount::text,'amount',l.amount::text)
+                        order by l.position) from invoice_draft_lines l where l.organization_id=d.organization_id and l.draft_id=d.id)
+                ) || document_logo_reference(o.document_logo_digest))::text
+            from invoice_drafts d join organizations o on o.id=d.organization_id
+            join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
+            where d.organization_id=? and d.id=?
+            """,(rs,row)->new DraftPdfData(rs.getLong(1),rs.getBoolean(2),rs.getString(3)),org,id);
+        if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var data=rows.getFirst();
+        if(data.version()!=version || data.issued())throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or was issued");
+        var result=pdf.renderDraft(data.snapshot(),"sl".equals(locale));
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF).cacheControl(CacheControl.noStore())
+            .header(HttpHeaders.CONTENT_DISPOSITION,ContentDisposition.attachment().filename(result.filename()).build().toString())
+            .body(result.bytes());
+    }
+
+    private record DraftPdfData(long version,boolean issued,String snapshot) {}
+
     @GetMapping(value="/{id}/test-issuance", produces="application/json")
     public String testSnapshot(Principal user, @PathVariable UUID org, @PathVariable UUID id) {
         access.require(user,org,false);

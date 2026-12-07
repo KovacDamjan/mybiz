@@ -65,17 +65,8 @@ with subprocess.Popen([driver,f"--port={port}"],stdout=subprocess.DEVNULL) as pr
             except AssertionError as error:
                 raise AssertionError(f"Element not visible: {selector}") from error
         def open_workspace(route):
-            if route in ("invoice-drafts", "catalog", "tax-review"):
-                click(f"nav.primary-nav a[href='#{route}']")
-                return
-            def open_details(selector):
-                if not js("return document.querySelector(arguments[0])?.open;",selector):
-                    click(selector+" > summary")
-                eventually(lambda: js("return document.querySelector(arguments[0])?.open;",selector))
-            open_details(".workspace-settings")
-            if route not in ("company-profile", "partners", "document-branding", "account-security"):
-                open_details(".workspace-settings-links > details")
-            click(f".workspace-settings-links a[href='#{route}']")
+            click(f".sidebar nav a[href='#{route}']")
+
         def select_locale(locale):
             js("""const e=document.querySelector('#locale'); e.value=arguments[0];
                 e.dispatchEvent(new Event('change',{bubbles:true}));""",locale)

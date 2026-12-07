@@ -79,13 +79,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 eventually(lambda: js("return document.querySelector(arguments[0])?.open;",selector))
 
             def open_workspace(route):
-                if route in ("invoice-drafts","catalog","tax-review"):
-                    click(f"nav.primary-nav a[href='#{route}']")
-                    return
-                open_details(".workspace-settings")
-                if route not in ("company-profile","partners","document-branding","account-security"):
-                    open_details(".workspace-settings-links > details")
-                click(f".workspace-settings-links a[href='#{route}']")
+                click(f".sidebar nav a[href='#{route}']")
 
             def type_text(selector, value):
                 call("POST", find(selector) + "/value", {"text": value})
@@ -208,7 +202,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#company-profile-title').textContent==='Podatki podjetja';"))
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
             print("Browser company details passed: IBAN check, normalized save, refreshed name and bilingual 390px layout")
-            assert js("return [...document.querySelectorAll('nav.primary-nav a')].map(a=>a.getAttribute('href')).join('|')==='#invoice-drafts|#catalog|#tax-review';")
+            assert js("return [...document.querySelectorAll('.sidebar nav a')].map(a=>a.getAttribute('href')).join('|')===arguments[0];","#overview|#quotes|#invoice-drafts|#credits|#contracts|#finance|#expenses|#assets|#reports|#tax-review|#tax-calendar|#partners|#catalog|#company-profile|#document-branding|#account-security")
             click("nav a[href='#invoice-drafts']")
             eventually(lambda: js("return document.querySelector('#invoice-drafts').closest('[hidden]')===null;"))
             click(f"#invoice-drafts button[data-document-id='{draft_id}']")
@@ -1193,6 +1187,13 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#invoice-drafts .feedback.success')?.textContent==='Draft saved.';"))
             catalog_invoice=js("return document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]').dataset.documentId;")
             catalog_saved=read_invoice(catalog_invoice)
+            draft_pdf=call("POST",root+"/execute/async",{"script":"""
+                const done=arguments[0], a=document.querySelector('#invoice-drafts a[download][href*="/draft-pdf?"]');
+                if(!a || !a.getClientRects().length)return done([false]);
+                fetch(a.href).then(r=>done([r.status,r.headers.get('content-type'),a.textContent.trim()]))
+                    .catch(e=>done([String(e)]));
+            ""","args":[]})
+            assert draft_pdf==[200,"application/pdf","Download draft PDF"],draft_pdf
             assert catalog_saved["lines"][0]["product_id"] and catalog_saved["lines"][0]["description"]==override_name
             assert catalog_saved["total"]=="13.46" and catalog_saved["lines"][0]["price"]=="13.4600", catalog_saved
             click("#invoice-drafts .invoice-guide button.invoice-guide-action")
