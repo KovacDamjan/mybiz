@@ -123,7 +123,7 @@ public class InvoiceDraftController {
     @GetMapping("/capabilities")
     public Map<String,Boolean> capabilities(Principal user, @PathVariable UUID org) {
         access.require(user,org,false);
-        return Map.of("testIssuance",issuance.enabled());
+        return Map.of("testIssuance",issuance.enabled(),"reviewedIssuance",true);
     }
 
     @PostMapping("/{id}/issue-test")

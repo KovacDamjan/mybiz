@@ -94,13 +94,13 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  const officialTrigger=useRef<HTMLButtonElement>(null),acceptanceTrigger=useRef<HTMLButtonElement>(null),downloadTrigger=useRef<HTMLAnchorElement>(null),previewAfterSave=useRef(false);
  const [official,setOfficial]=useState<{id:string;version:number;data:OfficialSnapshot;issue:boolean}|null>(null);
  const [readiness,setReadiness]=useState<Readiness|null>(null);
- const [canIssue,setCanIssue]=useState(false),[snapshot,setSnapshot]=useState<Snapshot|null>(null);
+ const [canIssue,setCanIssue]=useState(false),[canIssueReviewed,setCanIssueReviewed]=useState(false),[snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [page,setPage]=useState(0),[draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[preview,setPreview]=useState(false),[dirty,setDirty]=useState(false),[notice,setNotice]=useState<'saved'|'conflict'|'error'|'notConvertible'|null>(null);
  async function api<T>(url:string,options:RequestInit={}):Promise<T>{
   const r=await fetch(base+url,{cache:'no-store',...options});if(!r.ok)throw Error(String(r.status));return r.json();
  }
  useEffect(()=>{if(!active)return;let live=true;
-  Promise.all([api<Partner[]>('/partners'),api<Product[]>('/products'),api<Unit[]>('/units'),!invoice?Promise.resolve({testIssuance:false}):api<{testIssuance:boolean}>('/invoice-drafts/capabilities')]).then(([a,b,c,d])=>{if(live){setPartners(a);setProducts(b);setUnits(c);setCanIssue(d.testIssuance)}}).catch(()=>{if(live)setNotice('error')});
+  Promise.all([api<Partner[]>('/partners'),api<Product[]>('/products'),api<Unit[]>('/units'),!invoice?Promise.resolve({testIssuance:false,reviewedIssuance:false}):api<{testIssuance:boolean;reviewedIssuance?:boolean}>('/invoice-drafts/capabilities')]).then(([a,b,c,d])=>{if(live){setPartners(a);setProducts(b);setUnits(c);setCanIssue(d.testIssuance);setCanIssueReviewed(d.reviewedIssuance===true)}}).catch(()=>{if(live)setNotice('error')});
   return()=>{live=false};
  },[org,invoice,active]);
  useEffect(()=>{let active=true;setLoading(true);
@@ -330,9 +330,9 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    {guideStep===1&&editable&&<button className="secondary-button invoice-guide-action" type="button" onClick={focusBuyer}>{t.choose}</button>}
    {guideStep===2&&editable&&(activeServices.length?<button className="secondary-button invoice-guide-action" type="button" onClick={()=>document.getElementById(sectionId+'-service')?.focus()}>{g.linePick}</button>:<a href="#catalog">{g.manage}</a>)}
    {guideStep===3&&editable&&(!preview||dirty)&&<button className="primary-button invoice-guide-action" type="button" disabled={busy} onClick={reviewDraft}>{g.saveReview}</button>}
-   {guideStep===3&&preview&&editable&&draft.version>0&&!dirty&&canIssue&&<button className="primary-button invoice-guide-action" type="button" ref={acceptanceTrigger} disabled={busy} onClick={()=>void openOfficialPreview(true)} aria-haspopup="dialog">{locale==='sl'?'Preglej in izdaj račun':'Review and issue invoice'}</button>}
+   {guideStep===3&&preview&&editable&&draft.version>0&&!dirty&&canIssueReviewed&&<button className="primary-button invoice-guide-action" type="button" ref={acceptanceTrigger} disabled={busy} onClick={()=>void openOfficialPreview(true)} aria-haspopup="dialog">{locale==='sl'?'Preglej in izdaj račun':'Review and issue invoice'}</button>}
    {draft.testIssuance?.test_number&&<a className="secondary-button invoice-guide-action" ref={downloadTrigger} download href={base+'/invoice-drafts/'+draft.id+'/test-issuance/pdf?locale='+locale}>{locale==='sl'?'Prenesi PDF':'Download PDF'}</a>}
-   <small className="invoice-pdf-state">{canIssue?(locale==='sl'?'Preizkusni podatki. Dokumentov ne pošiljaj kupcem.':'Acceptance data. Do not send documents to customers.'):g.liveOff}</small>
+   <small className="invoice-pdf-state">{canIssueReviewed?(locale==='sl'?'Preizkusni podatki. Dokumentov ne pošiljaj kupcem.':'Acceptance data. Do not send documents to customers.'):g.liveOff}</small>
   </section>}
   {draft&&<div className="document-workbench">
    <div className="document-editor">
@@ -437,6 +437,6 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    {readiness.errors.length>0&&<ul>{readiness.errors.map(code=><li key={code}>{readinessLabels[locale][code]??code}</li>)}</ul>}
    {!readiness.liveIssuanceEnabled&&<p>{t.checkGate} {readiness.activationBlocks.includes('VAT_STATUS_UNVERIFIED')&&t.checkVat}{readiness.activationBlocks.includes('VAT_STATUS_UNSUPPORTED')&&t.checkVatOther}{readiness.activationBlocks.includes('VAT_STATUS_OUTSIDE_PERIOD')&&t.checkVatDates}</p>}
   </div>}
-  {official&&<OfficialInvoicePreview data={official.data} locale={locale} onRefresh={()=>fetchOfficialPreview(official.id,official.version)} onRehearse={canIssue&&!official.issue?hash=>rehearseReview(official,hash):undefined} onSamplePdf={canIssue&&!official.issue?hash=>downloadReviewSample(official,hash):undefined} onIssue={canIssue&&official.issue?hash=>issueReviewed(official,hash):undefined} pdfHref={official.issue?base+'/invoice-drafts/'+official.id+'/test-issuance/pdf?locale='+locale:undefined} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>{if(official.issue)(acceptanceTrigger.current??downloadTrigger.current)?.focus();else officialTrigger.current?.focus()})}}/>}
+  {official&&<OfficialInvoicePreview data={official.data} locale={locale} onRefresh={()=>fetchOfficialPreview(official.id,official.version)} onRehearse={canIssue&&!official.issue?hash=>rehearseReview(official,hash):undefined} onSamplePdf={canIssue&&!official.issue?hash=>downloadReviewSample(official,hash):undefined} onIssue={canIssueReviewed&&official.issue?hash=>issueReviewed(official,hash):undefined} pdfHref={official.issue?base+'/invoice-drafts/'+official.id+'/test-issuance/pdf?locale='+locale:undefined} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>{if(official.issue)(acceptanceTrigger.current??downloadTrigger.current)?.focus();else officialTrigger.current?.focus()})}}/>}
  </section>;
 }

@@ -73,10 +73,9 @@ class TestInvoiceIssuance {
         return summary(org,id);
     }
 
-    // Exercise the same validated snapshot as live booking without writing to the official ledger.
+    // Reviewed issuance writes only to the non-payable TEST series, regardless of the legacy flag.
     @Transactional
     public Map<String,Object> issueReviewed(UUID org, UUID id, long version, String fingerprint, Principal actor) {
-        if (!enabled) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         db.queryForList("select id from organizations where id=? for no key update",UUID.class,org);
         var actors = db.queryForList("""
             select u.id from users u join memberships m on m.user_id=u.id

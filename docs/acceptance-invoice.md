@@ -1,6 +1,7 @@
 # Preizkus izdaje računa na Synologyju
 
-V obstoječem zasebnem testnem stacku pusti `MYBIZ_TEST_ISSUANCE: "true"`.
+V obstoječem zasebnem testnem stacku posodobi samo sliki v Portainerju.
+Za ta potek ni treba spreminjati YAML-a ali nastavitve `MYBIZ_TEST_ISSUANCE`.
 V Računih izberi vzorčnega kupca in storitev, preveri tudi datum storitve,
 nato odpri predogled in izberi **Preglej in izdaj račun**. Po potrditvi se
 račun oštevilči, zaklene in ponudi PDF. PDF je iz shranjenega posnetka in

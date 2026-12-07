@@ -1185,30 +1185,26 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             replace_text(price_field,"13.46")
             override_name="One-time quoted service override"
             replace_text("#invoice-drafts-editor .line-card textarea",override_name)
-            if rehearsal:
-                js("""const [issue,,service]=document.querySelectorAll('#invoice-drafts-editor input[type=date]');
-                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(service,issue.value);
-                    service.dispatchEvent(new Event('input',{bubbles:true}));
-                    service.dispatchEvent(new Event('change',{bubbles:true}));""")
+            js("""const [issue,,service]=document.querySelectorAll('#invoice-drafts-editor input[type=date]');
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(service,issue.value);
+                service.dispatchEvent(new Event('input',{bubbles:true}));
+                service.dispatchEvent(new Event('change',{bubbles:true}));""")
             click("#invoice-drafts button[form=invoice-drafts-editor]")
             eventually(lambda: js("return document.querySelector('#invoice-drafts .feedback.success')?.textContent==='Draft saved.';"))
             catalog_invoice=js("return document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]').dataset.documentId;")
             catalog_saved=read_invoice(catalog_invoice)
             assert catalog_saved["lines"][0]["product_id"] and catalog_saved["lines"][0]["description"]==override_name
             assert catalog_saved["total"]=="13.46" and catalog_saved["lines"][0]["price"]=="13.4600", catalog_saved
-            if rehearsal:
-                click("#invoice-drafts .invoice-guide button.invoice-guide-action")
-                eventually(lambda: js("return !!document.querySelector('#invoice-drafts-preview');"))
-                click("//section[@id='invoice-drafts']//button[normalize-space(.)='Review and issue invoice']", "xpath")
-                assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
-                click(".official-rehearsal input")
-                click(".official-rehearsal button[type=submit]")
-                eventually(lambda: js("return document.querySelector('dialog[open] [role=status]:last-of-type')?.textContent.includes('Invoice issued: TEST-') || !!document.querySelector('dialog[open] [download]');"))
-                click("//dialog[@open]/button[normalize-space(.)='Close']", "xpath")
-                eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale=en');"))
-                pdf_from_selected_invoice()
-            else:
-                assert js("return ![...document.querySelectorAll('#invoice-drafts button')].some(b=>b.textContent.trim()==='Review and issue invoice');")
+            click("#invoice-drafts .invoice-guide button.invoice-guide-action")
+            eventually(lambda: js("return !!document.querySelector('#invoice-drafts-preview');"))
+            click("//section[@id='invoice-drafts']//button[normalize-space(.)='Review and issue invoice']", "xpath")
+            assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
+            click(".official-rehearsal input")
+            click(".official-rehearsal button[type=submit]")
+            eventually(lambda: js("return document.querySelector('dialog[open] [role=status]:last-of-type')?.textContent.includes('Invoice issued: TEST-') || !!document.querySelector('dialog[open] [download]');"))
+            click("//dialog[@open]/button[normalize-space(.)='Close']", "xpath")
+            eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale=en');"))
+            pdf_from_selected_invoice()
 
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
             eventually(lambda: js("return document.documentElement.clientWidth>900;"))
@@ -1239,19 +1235,16 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 click(selector)
 
             open_catalog_invoice()
-            if rehearsal:
-                eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale=en');"))
-                assert js("return document.querySelector('#invoice-drafts .issued-status').textContent.includes('TEST-') && !document.querySelector('#invoice-drafts-editor');")
-                for lang, amount in [('en','13.46'),('sl','13,46')]:
-                    click(f"#locale option[value='{lang}']")
-                    eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale='+arguments[0]);",lang))
-                    pdf=pdf_from_selected_invoice()
-                    if shutil.which("pdftotext"):
-                        content=subprocess.check_output(["pdftotext","-","-"],input=pdf).decode()
-                        assert override_name in content and amount in content and not ('22.50' in content or '22,50' in content), content
-                click("#locale option[value='en']")
-            else:
-                eventually(lambda: js("return document.querySelector('#invoice-drafts-editor .line-card textarea')?.value===arguments[0];",override_name))
+            eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale=en');"))
+            assert js("return document.querySelector('#invoice-drafts .issued-status').textContent.includes('TEST-') && !document.querySelector('#invoice-drafts-editor');")
+            for lang, amount in [('en','13.46'),('sl','13,46')]:
+                click(f"#locale option[value='{lang}']")
+                eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale='+arguments[0]);",lang))
+                pdf=pdf_from_selected_invoice()
+                if shutil.which("pdftotext"):
+                    content=subprocess.check_output(["pdftotext","-","-"],input=pdf).decode()
+                    assert override_name in content and amount in content and not ('22.50' in content or '22,50' in content), content
+            click("#locale option[value='en']")
             frozen=read_invoice(catalog_invoice)
             assert frozen["total"]==catalog_saved["total"] and frozen["lines"]==catalog_saved["lines"]
             new_from_catalog("22.5")
