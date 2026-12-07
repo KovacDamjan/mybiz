@@ -82,7 +82,7 @@ function total(d:Draft): string {
   return centsText(halfUp(subtotal*discountFactor(d.documentDiscount),10000n));
  } catch {return '–'}
 }
-export function Invoices({org,locale,canWrite,active,quote=false,recurring=false}:{org:string;locale:Locale;canWrite:boolean;active:boolean;quote?:boolean;recurring?:boolean}){
+export function Invoices({org,locale,canWrite,active,quote=false,recurring=false,issuerRevision=0}:{org:string;locale:Locale;canWrite:boolean;active:boolean;quote?:boolean;recurring?:boolean;issuerRevision?:number}){
  const qt=quoteLabels[locale], ct=contractLabels[locale], t=recurring?{...label[locale],...ct}:quote?{...label[locale],...qt}:label[locale];
  const base='/api/v1/organizations/'+org, sectionId=recurring?'contracts':quote?'quotes':'invoice-drafts', path=recurring?'/recurring-contracts':'/'+sectionId;
  const invoice=!quote&&!recurring;
@@ -429,7 +429,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
     </div>
    </div>
   </div>}
-  {invoice&&<details className="catalog-option-panel"><summary>{g.advanced}</summary><div className="vat-card"><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} onSaved={()=>{setReadiness(null);setOfficial(null)}}/></div></details>}
+  {invoice&&<details className="catalog-option-panel"><summary>{g.advanced}</summary><div className="vat-card"><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} issuerRevision={issuerRevision} onSaved={()=>{setReadiness(null);setOfficial(null)}}/></div></details>}
   {invoice&&canIssue&&snapshot&&draft&&<InvoiceDelivery key={draft.id} base={base} id={draft.id} locale={locale} canWrite={canWrite}/>}
   {readiness&&<div className="paper-card feedback" role="status">
    <p><strong>{readiness.dataComplete?t.checkReady:t.checkIssues}</strong></p>

@@ -3,31 +3,55 @@ import {csrf} from './auth';
 import type {Locale} from './i18n';
 
 type Status='UNCONFIRMED'|'SI_SMALL_BUSINESS_EXEMPT'|'OTHER';
+type EvidenceCode='IDENTIFIED'|'LIMITED'|'GROUP'|'NOT_LISTED'|'NOT_FOUND'|'UNKNOWN'|'INVALID_TAX_NUMBER'|'UNAVAILABLE';
+type DirectoryCheck={profile:Profile;evidence:{status:EvidenceCode;refreshedAt:string|null};applied:boolean};
 type Profile={revision:number;status:Status;validFrom:string|null;validThrough:string|null;recordedAt:string|null};
 const copy={
  sl:{title:'DDV za račune',status:'Status izdajatelja',UNCONFIRMED:'Ni potrjen',SI_SMALL_BUSINESS_EXEMPT:'Oprostitev za male davčne zavezance (Slovenija)',OTHER:'Drug status DDV',from:'Velja od',through:'Velja do vključno',attest:'Potrjujem, da sem preveril uporabo oprostitve za izbrano obdobje.',save:'Shrani status DDV',saved:'Status DDV je shranjen.',loading:'Nalagam status DDV …',error:'Statusa DDV ni bilo mogoče naložiti ali shraniti.',conflict:'Status je bil spremenjen drugje. Znova naloži in preveri podatke.',reload:'Znova naloži',warning:'MyBiz ne ugotavlja, ali ti oprostitev pripada. Vnos statusa ne omogoči prave izdaje računov.',current:'Shranjeni status'},
  en:{title:'Invoice VAT settings',status:'Seller VAT status',UNCONFIRMED:'Unconfirmed',SI_SMALL_BUSINESS_EXEMPT:'Small business exemption (Slovenia)',OTHER:'Other VAT status',from:'Valid from',through:'Valid through (inclusive)',attest:'I have checked that the exemption applies during the selected period.',save:'Save VAT status',saved:'VAT status saved.',loading:'Loading VAT status…',error:'Unable to load or save VAT status.',conflict:'The status changed elsewhere. Reload and verify the details.',reload:'Reload',warning:'MyBiz does not determine your eligibility. Saving this status does not enable live issuance.',current:'Saved status'}
 } as const;
 
-export function InvoiceVatSettings({base,locale,canWrite,onSaved}:{base:string;locale:Locale;canWrite:boolean;onSaved:()=>void}){
- const t=copy[locale];
+const directoryCopy={
+ sl:{retry:'Znova preveri v FURS',set:'MyBiz je nastavil »Drug status DDV«.',source:'Vir: javni seznam FURS',IDENTIFIED:'FURS prikazuje identifikacijo za DDV brez oznake omejenega obsega.',LIMITED:'FURS prikazuje posebno ali omejeno identifikacijo za DDV. Za domače in čezmejne račune lahko veljajo različna pravila.',GROUP:'FURS prikazuje vpis v skupino za DDV. Preveri podrobnosti pred izdajo.',NOT_LISTED:'Poslovni subjekt je najden, ni pa vpisan na pregledanem seznamu DDV. To samo po sebi ne potrjuje oprostitve.',NOT_FOUND:'Davčna številka ni najdena med javnimi poslovnimi zapisi. Status ostane nepotrjen.',UNKNOWN:'Oznake FURS ni mogoče zanesljivo prepoznati. Statusa nisem spreminjal.',INVALID_TAX_NUMBER:'Najprej vnesi davčno številko v podatke podjetja. Za testni PDF ni potrebna.',UNAVAILABLE:'Javni seznam FURS trenutno ni na voljo. Statusa nisem spreminjal.'},
+ en:{retry:'Check FURS again',set:'MyBiz set the status to “Other VAT status”.',source:'Source: FURS public register',IDENTIFIED:'FURS shows VAT identification without a limited-scope flag.',LIMITED:'FURS shows special or limited VAT identification. Domestic and cross-border invoices may be treated differently.',GROUP:'FURS shows VAT group registration. Review the details before invoicing.',NOT_LISTED:'The business was found but does not appear on the checked VAT list. This does not confirm an exemption.',NOT_FOUND:'The tax number was not found in the public business records. The status remains unconfirmed.',UNKNOWN:'The FURS flag could not be verified. No changes were made.',INVALID_TAX_NUMBER:'Enter a tax number in the company details first. Test PDFs do not need one.',UNAVAILABLE:'The FURS public register is currently unavailable. No changes were made.'}
+};
+export function InvoiceVatSettings({base,locale,canWrite,onSaved,issuerRevision=0}:{base:string;locale:Locale;canWrite:boolean;onSaved:()=>void;issuerRevision?:number}){
+ const t=copy[locale],lookupText=directoryCopy[locale];
  const url=base+'/invoice-settings/vat-status';
  const [profile,setProfile]=useState<Profile|null>(null);
  const [status,setStatus]=useState<Status>('UNCONFIRMED');
  const [from,setFrom]=useState(''),[through,setThrough]=useState(''),[attested,setAttested]=useState(false);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
+ const [directory,setDirectory]=useState<DirectoryCheck|null>(null);
  const [notice,setNotice]=useState<'saved'|'conflict'|'error'|null>(null);
  function show(next:Profile){
   setProfile(next);setStatus(next.status);setFrom(next.validFrom??'');setThrough(next.validThrough??'');setAttested(false);
  }
  useEffect(()=>{
   let active=true;setLoading(true);setNotice(null);
-  fetch(url,{cache:'no-store'}).then(async response=>{
+  const controller=new AbortController();
+  const options={cache:'no-store' as const,signal:controller.signal};
+  setDirectory(null);
+  async function load(){
+   if(canWrite){
+    try{
+     const token=await csrf();
+     if(!active)return;
+     const checked=await fetch(url+'/from-directory',{...options,method:'POST',headers:{[token.headerName]:token.token}});
+     if(checked.ok){
+      const result:DirectoryCheck=await checked.json();
+      if(active){setDirectory(result);show(result.profile)}
+      return;
+     }
+    }catch{if(!active)return}
+   }
+   const response=await fetch(url,options);
    if(!response.ok)throw Error('load');
    const next:Profile=await response.json();if(active)show(next);
-  }).catch(()=>{if(active)setNotice('error')}).finally(()=>{if(active)setLoading(false)});
-  return()=>{active=false};
- },[url,reload]);
+  }
+  load().catch(()=>{if(active)setNotice('error')}).finally(()=>{if(active)setLoading(false)});
+  return()=>{active=false;controller.abort()};
+ },[url,reload,canWrite,issuerRevision]);
  const exempt=status==='SI_SMALL_BUSINESS_EXEMPT';
  async function save(e:FormEvent){
   e.preventDefault();if(!profile||busy||!canWrite)return;
@@ -48,6 +72,11 @@ export function InvoiceVatSettings({base,locale,canWrite,onSaved}:{base:string;l
   {(notice==='conflict'||notice==='error')&&<button type="button" disabled={busy||loading} onClick={()=>setReload(reload+1)}>{t.reload}</button>}
   {profile&&!loading&&<>
    <p><strong>{t.current}:</strong> {t[profile.status]}{profile.validFrom&&' ('+profile.validFrom+' → '+profile.validThrough+')'}</p>
+   {directory&&<div role="status" data-vat-directory={directory.evidence.status}>
+    <p>{lookupText[directory.evidence.status]} {directory.applied&&lookupText.set}</p>
+    <a href="https://www.fu.gov.si/e_storitve/seznami_davcnih_zavezancev" target="_blank" rel="noopener noreferrer">{lookupText.source}</a>
+   </div>}
+   {canWrite&&<p><button type="button" className="secondary-button" disabled={busy} onClick={()=>setReload(reload+1)}>{lookupText.retry}</button></p>}
    {canWrite&&<form className="invoice-form" onSubmit={save}><fieldset disabled={busy}>
     <label>{t.status}<select value={status} onChange={e=>{setStatus(e.target.value as Status);setAttested(false);setNotice(null)}}>
      <option value="UNCONFIRMED">{t.UNCONFIRMED}</option><option value="SI_SMALL_BUSINESS_EXEMPT">{t.SI_SMALL_BUSINESS_EXEMPT}</option><option value="OTHER">{t.OTHER}</option>

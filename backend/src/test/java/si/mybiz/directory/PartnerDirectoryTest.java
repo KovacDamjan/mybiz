@@ -41,6 +41,28 @@ class PartnerDirectoryTest {
   assertEquals("Ljubljana",second.city());
   assertTrue(db.find("12345678").isEmpty());
  }
+ @Test void carriesOnlyRecognizedPublicVatFlagsForActiveBusinessRecords() throws Exception {
+  Path file=temp.resolve("index.tsv");
+  assertTrue(FursDirectorySync.refresh(file,zip("PO",company("12345679","Vzorčni d.o.o.","")),
+    zip("DEJ",trader("12345687","Primer Žužek s.p.",""),trader("12345695","Vzorec s.p.",""),
+      trader("12345709","Primer brez identifikacije s.p.","")),
+    zip("FO","  12345687Full name and private address not used","P 12345695Do not retain this content","  99999999No business row")));
+  var db=new PartnerDirectory(file.toString());
+  assertEquals(PartnerDirectory.VatStatus.IDENTIFIED,db.vat("SI12345687").status());
+  assertEquals(PartnerDirectory.VatStatus.LIMITED,db.vat("12345695").status());
+  assertEquals(PartnerDirectory.VatStatus.NOT_LISTED,db.vat("12345709").status());
+  assertEquals(PartnerDirectory.VatStatus.NOT_FOUND,db.vat("99999999").status());
+  assertFalse(Files.readString(file).contains("private address"));
+  assertEquals("Primer Žužek s.p.",db.find("12345687").orElseThrow().name());
+ }
+ @Test void malformedVatSourceDoesNotDropPartnerLookupOrInventNonRegistration() throws Exception {
+  Path file=temp.resolve("index.tsv");
+  assertFalse(FursDirectorySync.refresh(file,zip("PO",company("12345679","Vzorčni d.o.o.","")),
+   zip("DEJ",trader("12345687","Primer Žužek s.p.","")),zip("FO","bad source")));
+  var db=new PartnerDirectory(file.toString());
+  assertTrue(db.find("12345687").isPresent());
+  assertEquals(PartnerDirectory.VatStatus.UNAVAILABLE,db.vat("12345687").status());
+ }
  @Test void leavesAmbiguousAddressUnsplitAndNeverChoosesConflictingRows() throws Exception {
   Path file=temp.resolve("index.tsv");
   FursDirectorySync.refresh(file,zip("PO",company("12345679","Vzorčni d.o.o.","Brez razpoznavne pošte"),

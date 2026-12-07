@@ -51,6 +51,7 @@ function App(){
  const [locale,setLocale]=useState<Locale>(initialLocale);
  const [theme,setTheme]=useState<ThemePreference>(initialTheme);
  const [selectedOrg,setSelectedOrg]=useState('');
+ const [issuerRevision,notifyIssuerSaved]=useState(0);
  const [user,setUser]=useState<Identity|null>(null);
  const [route,setRoute]=useState<Route>(readRoute);
  const [bookedId,setBookedId]=useState(readBookedInvoiceId);
@@ -125,7 +126,7 @@ function App(){
     <div hidden={route!=='account-security'}><AccountSecurity key={user.username} locale={locale}
      active={route==='account-security'} onReauthenticate={reauthenticate}/></div>
     {org&&<div hidden={route!=='company-profile'}><CompanyProfile key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}
-      onSaved={legal_name=>setUser(previous=>previous?{...previous,organizations:previous.organizations.map(o=>o.id===org.id?{...o,legal_name}:o)}:previous)}/></div>}
+      onSaved={legal_name=>{setUser(previous=>previous?{...previous,organizations:previous.organizations.map(o=>o.id===org.id?{...o,legal_name}:o)}:previous);notifyIssuerSaved(n=>n+1)}}/></div>}
     {org&&route==='document-branding'&&<DocumentBranding key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/>}
     {org&&route==='booked-invoice'&&<BookedInvoice key={org.id+'/'+bookedId} org={org.id} id={bookedId} locale={locale}/>}
     {user&&!org&&route==='invoice-drafts'&&<p>{t.noOrganizations}</p>}
@@ -145,7 +146,7 @@ function App(){
      <div hidden={route!=='expenses'}><Expenses key={'expenses-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'} active={route==='expenses'}/></div>
      <div hidden={route!=='contracts'}><Invoices key={'contracts-'+org.id} active={route==='contracts'} org={org.id} locale={locale} canWrite={org.role==='OWNER'} recurring/></div>
      <div hidden={route!=='credits'}><Credits key={'credits-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
-     <div hidden={route!=='invoice-drafts'}><Invoices key={'invoices-'+org.id} active={route==='invoice-drafts'} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
+     <div hidden={route!=='invoice-drafts'}><Invoices key={'invoices-'+org.id} active={route==='invoice-drafts'} issuerRevision={issuerRevision} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
     </>}
    </div>:<section className="auth-card"><span className="eyebrow">MYBIZ</span><h1>{t.login}</h1><form onSubmit={signIn} className="login-form"><label htmlFor="username">{t.username}</label><input id="username" autoComplete="username" required value={username} onChange={e=>{setUsername(e.target.value);setSecondNeeded(false);setSecondFactor('')}}/><label htmlFor="password">{t.password}</label><input id="password" type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/>{secondNeeded&&<><label htmlFor="second-factor">{n.secondFactor}</label><input id="second-factor" ref={secondRef}
     autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} maxLength={24} required value={secondFactor}

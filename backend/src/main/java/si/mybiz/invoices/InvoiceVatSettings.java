@@ -9,19 +9,44 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import si.mybiz.identity.OrganizationAccess;
+import si.mybiz.directory.PartnerDirectory;
 
 @RestController
 @RequestMapping("/api/v1/organizations/{org}/invoice-settings/vat-status")
 public class InvoiceVatSettings {
     private final JdbcTemplate db;
     private final OrganizationAccess access;
+    private final PartnerDirectory directory;
 
     enum Status { UNCONFIRMED, SI_SMALL_BUSINESS_EXEMPT, OTHER }
 
     public record Profile(long revision, Status status, LocalDate validFrom, LocalDate validThrough, String recordedAt) {}
     public record Change(Long expectedRevision, Status status, LocalDate validFrom, LocalDate validThrough, Boolean attested) {}
 
-    public InvoiceVatSettings(JdbcTemplate db, OrganizationAccess access) { this.db=db;this.access=access; }
+    public InvoiceVatSettings(JdbcTemplate db,OrganizationAccess access,PartnerDirectory directory) {
+        this.db=db;this.access=access;this.directory=directory;
+    }
+
+    public record DirectoryCheck(Profile profile,PartnerDirectory.VatEvidence evidence,boolean applied) {}
+
+    /** Only an affirmative public identifier can initialize a previously unset status.
+     * VAT exemption remains a separate, explicit attestation. */
+    @PostMapping("/from-directory")
+    @Transactional
+    public DirectoryCheck fromDirectory(Principal user,@PathVariable UUID org){
+        access.require(user,org,true);
+        String issuerTax=db.queryForObject("select tax_number from organizations where id=? for update",String.class,org);
+        Profile current=read(org);
+        var evidence=directory.vat(issuerTax);
+        boolean identified=switch(evidence.status()){
+            case IDENTIFIED,LIMITED,GROUP->true;
+            default->false;
+        };
+        if(!identified||current.revision()!=0||current.status()!=Status.UNCONFIRMED)
+            return new DirectoryCheck(current,evidence,false);
+        var next=save(user,org,new Change(0L,Status.OTHER,null,null,false));
+        return new DirectoryCheck(next,evidence,true);
+    }
 
     @GetMapping
     public Profile get(Principal user,@PathVariable UUID org) {

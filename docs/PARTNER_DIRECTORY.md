@@ -11,7 +11,9 @@ Vir: [FURS, seznama pravnih oseb in fizičnih oseb, ki opravljajo dejavnost](htt
 objavljena prek [OPSI, CC BY 4.0](https://podatki.gov.si/dataset/seznam-davcnih-zavezancev).
 Objavljeni podatki so pretvorjeni v lokalni indeks. Zasebnih davčnih številk
 strank, obrazcev in prijavnih podatkov osveževalnik ne pošilja zunaj NAS-a.
-Ne prenaša splošnega seznama fizičnih oseb, identificiranih za DDV.
+Za status DDV osveževalnik prebere tudi javni seznam DDV fizičnih oseb.
+Iz njega shrani le oznako za davčne številke, ki se ujemajo s poslovnim
+seznamom oseb z dejavnostjo; druga imena, naslovi in vpisi se ne shranijo.
 
 Za Portainer uporabi celotni `deploy/portainer.synology.compose.yml` v
 istem obstoječem zasebnem stacku. Po tem enkratnem prehodu lahko

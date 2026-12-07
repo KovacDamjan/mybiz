@@ -25,3 +25,12 @@ Na Synologyju ohrani isti stack, obstoječi volumen, gesla, DSM in
 nastavitev omrežja osveževalnika FURS. Poznejše izdaje aplikacije
 pridejo kot `latest`; ob spremembi Compose je potrebno enkratno
 uskladiti ustrezen del konfiguracije.
+
+## Samodejna nastavitev DDV
+
+MyBiz uporabi davčno številko iz podatkov izdajatelja in preveri lokalni
+indeks javnega vira FURS. Pozitiven vpis (redna, posebna ali skupinska
+identifikacija) lahko prvič samodejno nastavi kot »Drug status DDV«.
+Izrecno shranjenih nastavitev ne prepisuje. Če zadetka ni ali vir ni
+dostopen, statusa ne spreminja. Oprostitve, vrste zavarovanja (popoldanski
+s.p.) in davčne obravnave posamezne transakcije ne ugotavlja po številki.
