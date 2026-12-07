@@ -31,7 +31,7 @@ public class BookedInvoiceViewController {
 
     public record Party(String name,String address,String postalCode,String city,String taxNumber) {}
     public record Line(String description,String unit,String quantity,String price,String discount,String amount) {}
-    public record Details(String reference,LocalDate issuedOn,String serviceOn,String dueOn,Party seller,Party buyer,
+    public record Details(String reference,LocalDate issuedOn,String serviceOn,String serviceStartOn,String dueOn,Party seller,Party buyer,
                           List<Line> lines,String subtotal,String documentDiscount,String total,String note) {}
 
     @GetMapping("/{id}")
@@ -63,7 +63,7 @@ public class BookedInvoiceViewController {
             lines.add(new Line(value(line,"description"),value(line,"unit"),value(line,"quantity"),
                 value(line,"price"),value(line,"discount"),value(line,"amount")));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
-            new Details(booked.year()+"-"+booked.sequence(),booked.issuedOn(),value(data,"serviceDate"),
+            new Details(booked.year()+"-"+booked.sequence(),booked.issuedOn(),value(data,"serviceDate"),value(data,"serviceStartDate"),
                 value(data,"dueDate"),party(data.path("seller")),party(data.path("buyer")),List.copyOf(lines),
                 subtotal,value(data,"documentDiscount"),value(data,"total"),value(data,"notes")));
     }

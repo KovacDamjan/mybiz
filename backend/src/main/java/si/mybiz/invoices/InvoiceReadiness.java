@@ -24,7 +24,7 @@ class InvoiceReadiness {
 
     Result check(UUID org,UUID id) {
         var rows=db.queryForList("""
-            select d.invoice_date::text as invoice_date,d.service_date::text as service_date,
+            select d.invoice_date::text as invoice_date,d.service_date::text as service_date,d.service_start_date::text as service_start_date,
                 d.due_date::text as due_date,d.total,
                 o.legal_name,o.address,o.postal_code,o.city,o.tax_number,o.iban,
                 p.name as buyer_name,p.address as buyer_address,p.postal_code as buyer_postal_code,p.city as buyer_city,
@@ -52,7 +52,9 @@ class InvoiceReadiness {
         var through=LocalDate.parse(value(d,"vat_through"));
         var issued=LocalDate.parse(value(d,"invoice_date"));
         String serviceText=value(d,"service_date");
-        if(serviceText.isEmpty()||!inside(issued,from,through)||!inside(LocalDate.parse(serviceText),from,through))
+        String serviceStart=value(d,"service_start_date");
+        if(serviceText.isEmpty()||!inside(issued,from,through)||!inside(LocalDate.parse(serviceText),from,through)
+            ||(!serviceStart.isBlank()&&!inside(LocalDate.parse(serviceStart),from,through)))
             return List.of("VAT_STATUS_OUTSIDE_PERIOD","LIVE_ISSUANCE_DISABLED");
         return List.of("LIVE_ISSUANCE_DISABLED");
     }

@@ -142,6 +142,17 @@ class InvoicePdfRenderer {
         return render(data,number,filename,t,sl,kind,subtotal,null);
     }
 
+    private static String serviceLabel(JsonNode data,boolean sl) {
+        return value(data,"serviceStartDate").isBlank()?(sl?"Datum opravljene storitve":"Service date")
+            :(sl?"Obdobje opravljanja storitve":"Service period");
+    }
+
+    private static String serviceDateText(JsonNode data,boolean sl) {
+        if(value(data,"serviceDate").isBlank())return "—";
+        return value(data,"serviceStartDate").isBlank()?date(data,"serviceDate",sl)
+            :date(data,"serviceStartDate",sl)+" – "+date(data,"serviceDate",sl);
+    }
+
     private Document render(JsonNode data,String number,String filename,Labels t,boolean sl,Kind kind,String subtotal,
                             UpnQr.Payment payment) throws IOException {
         try (var doc=new PDDocument(); var bytes=new ByteArrayOutputStream();
@@ -166,7 +177,7 @@ class InvoicePdfRenderer {
                     +"    "+t.due()+": "+date(data,"dueDate",sl));
                 layout.body(t.draftDate()+": "+date(data,"draftDate",sl));
                 if(!value(data,"serviceDate").isBlank())
-                    layout.body((sl?"Datum opravljene storitve":"Service date")+": "+date(data,"serviceDate",sl));
+                    layout.body(serviceLabel(data,sl)+": "+serviceDateText(data,sl));
                 layout.heading(t.seller());
                 party(layout,data.path("seller"),t);
                 layout.heading(t.buyer());
@@ -328,8 +339,8 @@ class InvoicePdfRenderer {
             ensure(64);
             float col=WIDTH/3;
             metadata(draft?t.draftDate():(sl?"Datum izdaje":"Issue date"),date(data,draft?"draftDate":"issuedOn",sl),LEFT);
-            metadata(sl?"Datum storitve":"Service date",
-                value(data,"serviceDate").isBlank()?"—":date(data,"serviceDate",sl),LEFT+col);
+            metadata(value(data,"serviceStartDate").isBlank()?(sl?"Datum storitve":"Service date"):(sl?"Obdobje storitve":"Service period"),
+                serviceDateText(data,sl),LEFT+col);
             metadata(t.due(),date(data,"dueDate",sl),LEFT+2*col);
             y-=39;
             rule(LEFT,y+4,WIDTH);
@@ -373,7 +384,7 @@ class InvoicePdfRenderer {
             text(t.issued()+": "+date(data,"issuedOn",sl),10,LEFT,y,.17f,.31f,.23f);
             right(t.due()+": "+date(data,"dueDate",sl),10,LEFT+WIDTH,y,.17f,.31f,.23f);
             y-=17;
-            body((sl?"Datum opravljene storitve":"Service date")+": "+date(data,"serviceDate",sl));
+            body(serviceLabel(data,sl)+": "+serviceDateText(data,sl));
             space(8);
             float w=(WIDTH-17)/2;
             var seller=quoteParty(data.path("seller"),w-24);

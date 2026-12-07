@@ -54,6 +54,26 @@ class InvoicePrintLayoutTest {
         }
     }
 
+    @Test void decemberPeriodAndJanuaryIssueStaySeparateInBothLanguages() throws Exception {
+        var ranged=ONE_LINE.replace("\"serviceDate\":\"2027-01-02\"",
+            "\"serviceStartDate\":\"2026-12-01\",\"serviceDate\":\"2026-12-31\"");
+        var sample=ranged.replace("\"mode\":\"DRAFT\"", """
+            "mode":"TEST","number":"TEST-2027-1","issuedOn":"2027-01-02",
+            "vatStatus":"SI_SMALL_BUSINESS_EXEMPT","reviewFingerprint":"%s"
+            """.formatted("1".repeat(64)).strip());
+        for(boolean sl:new boolean[]{true,false}){
+            for(var doc:new InvoicePdfRenderer.Document[]{renderer.renderDraft(ranged,sl),renderer.renderTest(sample,sl)}){
+                try(var pdf=Loader.loadPDF(doc.bytes())){
+                    var text=new PDFTextStripper().getText(pdf);
+                    assertTrue(text.contains(sl?"OBDOBJE STORITVE":"SERVICE PERIOD"),text);
+                    assertTrue(text.contains(sl?"1. 12. 2026":"2026-12-01"),text);
+                    assertTrue(text.contains(sl?"31. 12. 2026":"2026-12-31"),text);
+                    assertTrue(text.contains(sl?"2027":"2027-01"),text);
+                }
+            }
+        }
+    }
+
     @Test void longDraftRepeatsWarningAndTableOnContinuationPages() throws Exception {
         var rowStart=ONE_LINE.indexOf("[{")+1;
         var rowEnd=ONE_LINE.indexOf("}]",rowStart)+1;

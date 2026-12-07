@@ -17,8 +17,11 @@ final class BookedInvoiceContent {
     static BigDecimal verifiedSubtotal(JsonNode data,LocalDate issueDate) {
         try {
             var service=LocalDate.parse(text(data,"serviceDate"));
+            var rawStart=data.path("serviceStartDate");
+            if(!rawStart.isMissingNode()&&!rawStart.isNull()&&!rawStart.isTextual())throw invalid();
+            var start=rawStart.isMissingNode()||rawStart.isNull()?service:LocalDate.parse(rawStart.asText());
             var due=LocalDate.parse(text(data,"dueDate"));
-            if(service.getYear()<1900||service.isAfter(issueDate)||
+            if(start.getYear()<1900||start.isAfter(service)||service.getYear()<1900||service.isAfter(issueDate)||
                 due.getYear()>9999||due.isBefore(issueDate))throw invalid();
         } catch(DateTimeParseException e){throw invalid();}
         var seller=data.path("seller");

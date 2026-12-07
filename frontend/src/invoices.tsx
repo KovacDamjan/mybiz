@@ -10,15 +10,16 @@ type Line={key:string;productId:string|null;description:string;unit:string;quant
 type TestIssuance={test_number?:string;issued_on?:string};
 type RecurringRun={periodOn:string;draftId:string;templateVersion:number};
 type RunResult={outcome:'GENERATED'|'PAUSED'|'NOT_DUE'|'ENDED'|'CUSTOMER_INELIGIBLE'|'NO_OWNER';created:RecurringRun[];nextDueOn:string|null;remainingDue:boolean};
-type Draft={id:string;title?:string;active?:boolean;intervalMonths?:number;nextDueOn?:string|null;runs?:RecurringRun[];testIssuance?:TestIssuance;convertedDraftId?:string|null;savedBuyerName?:string|null;partnerId:string;invoiceDate:string;dueDate:string;serviceDate:string;notes:string;documentDiscount:string;version:number;lines:Line[]};
+type ServicePreset='day'|'week'|'month'|'previousMonth'|'custom';
+type Draft={id:string;title?:string;active?:boolean;intervalMonths?:number;nextDueOn?:string|null;runs?:RecurringRun[];testIssuance?:TestIssuance;convertedDraftId?:string|null;savedBuyerName?:string|null;partnerId:string;invoiceDate:string;dueDate:string;serviceDate:string;serviceStartDate:string;servicePreset:ServicePreset;notes:string;documentDiscount:string;version:number;lines:Line[]};
 type Snapshot={buyer:{name:string};seller:{name:string};number:string;issuedOn:string;draftDate:string;
- dueDate:string;serviceDate?:string|null;notes:string;documentDiscount:string;total:string;
+ dueDate:string;serviceDate?:string|null;serviceStartDate?:string|null;notes:string;documentDiscount:string;total:string;
  lines:{description:string;unit:string;quantity:string;price:string;discount:string}[]};
 type ListRow={id:string;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;due_date?:string|null;partner_name:string;invoice_date:string;total:string;test_number?:string;converted_draft_id?:string|null};
 type Partner={id:string;name:string;active:boolean;country:string;kind:string;payment_days:number};
 type Product={id:string;code:string;name:string;description:string;unit_id:string;price_text:string;discount_text:string;active:boolean};
 type Unit={id:string;symbol:string};
-type Saved={id:string;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;runs?:RecurringRun[];test_issuance?:TestIssuance;converted_draft_id?:string|null;buyer_name?:string|null;partner_id:string;invoice_date:string;due_date:string|null;service_date?:string|null;notes:string;document_discount:string;version:number;total:string;lines:{product_id:string|null;description:string;unit:string;quantity:string;price:string;discount:string}[]};
+type Saved={id:string;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;runs?:RecurringRun[];test_issuance?:TestIssuance;converted_draft_id?:string|null;buyer_name?:string|null;partner_id:string;invoice_date:string;due_date:string|null;service_date?:string|null;service_start_date?:string|null;notes:string;document_discount:string;version:number;total:string;lines:{product_id:string|null;description:string;unit:string;quantity:string;price:string;discount:string}[]};
 const label = {
  sl:{title:'Osnutki računov',loading:'Nalagam osnutke …',new:'Nov osnutek',date:'Datum računa',due:'Rok plačila',partner:'Kupec',choose:'Izberi kupca',catalog:'Dodaj iz šifranta',manual:'Dodaj ročno postavko',description:'Opis',unit:'Enota',quantity:'Količina',price:'Cena na enoto (EUR)',discount:'Popust (%)',grandDiscount:'Popust na račun (%)',notes:'Opombe',save:'Shrani osnutek',preview:'Predogled',total:'Skupaj (EUR)',remove:'Odstrani',up:'Premakni gor',down:'Premakni dol',noRows:'Ni shranjenih osnutkov.',previous:'Prejšnja stran',next:'Naslednja stran',error:'Osnutka ni bilo mogoče naložiti ali shraniti. Preveri podatke in poskusi znova.',conflict:'Shranjevanje ni uspelo. Osnutek je bil morda spremenjen drugje; odpri ga znova, preden ponoviš spremembe.',notice:'Osnutek brez uradne številke. Produkcijska izdaja, DDV in pošiljanje še niso omogočeni.',saved:'Osnutek je shranjen.',unsaved:'Spremembe niso shranjene. Jih želiš zavreči?',issue:'Izdaj testni račun',issued:'Testni dokument, ni veljaven račun',issueConfirm:'Testna izdaja dodeli testno številko in zaklene osnutek. Želiš nadaljevati?',issuer:'Izdajatelj',downloadPdf:'Prenesi testni PDF',serviceDate:'Datum opravljene storitve',check:'Preveri podatke za izdajo',checkReady:'Podatki osnutka so popolni za preverjani primer.',checkIssues:'Pred izdajo preveri naslednje podatke:',checkGate:'Prava izdaja še ni omogočena.',checkVat:'Status DDV izdajatelja ni potrjen.',checkVatOther:'Ta status DDV še ni podprt.',checkVatDates:'Datum izdaje in datum storitve morata biti v obdobju potrditve.'},
  en:{title:'Invoice drafts',loading:'Loading drafts…',new:'New draft',date:'Invoice date',due:'Due date',partner:'Customer',choose:'Select a customer',catalog:'Add from catalog',manual:'Add manual line',description:'Description',unit:'Unit',quantity:'Quantity',price:'Unit price (EUR)',discount:'Discount (%)',grandDiscount:'Invoice discount (%)',notes:'Notes',save:'Save draft',preview:'Preview',total:'Total (EUR)',remove:'Remove',up:'Move up',down:'Move down',noRows:'No saved drafts.',previous:'Previous page',next:'Next page',error:'Could not load or save the draft. Check the details and try again.',conflict:'Could not save. The draft may have changed elsewhere; reopen it before reapplying your edits.',notice:'Draft without an official number. Production issuance, VAT and sending are not enabled.',saved:'Draft saved.',unsaved:'There are unsaved changes. Discard them?',issue:'Issue a test invoice',issued:'Test document, not a valid invoice',issueConfirm:'Test issuance assigns a test number and locks the draft. Continue?',issuer:'Seller',downloadPdf:'Download test PDF',serviceDate:'Service date',check:'Check invoice readiness',checkReady:'Draft data is complete for the supported case.',checkIssues:'Check these details before issuing:',checkGate:'Live issuance is not enabled.',checkVat:'The seller’s VAT status has not been confirmed.',checkVatOther:'This VAT status is not supported yet.',checkVatDates:'The issue and service dates must be within the attested period.'}
@@ -37,6 +38,23 @@ const readinessLabels:Record<Locale,Record<string,string>>={
 };
 type Readiness={dataComplete:boolean;liveIssuanceEnabled:boolean;errors:string[];activationBlocks:string[]};
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date());
+const servicePeriods={
+ sl:{title:'Kdaj je bila storitev opravljena?',day:'En dan',week:'Ta teden',month:'Ta mesec',previousMonth:'Prejšnji mesec',custom:'Po meri',from:'Storitev od',to:'Storitev do',period:'Obdobje storitve',planned:'Osnutek lahko shraniš. Račun pregledaš za izdajo po koncu obdobja.'},
+ en:{title:'When was the service provided?',day:'One day',week:'This week',month:'This month',previousMonth:'Previous month',custom:'Custom range',from:'Service from',to:'Service to',period:'Service period',planned:'You can save the draft. Review it for issuance after the period ends.'}
+};
+const servicePresets:ServicePreset[]=['day','week','month','previousMonth','custom'];
+const isoDay=(date:Date)=>date.toISOString().slice(0,10);
+function calendarRange(preset:'week'|'month'|'previousMonth', anchor:string):[string,string]{
+ const date=new Date(anchor+'T00:00:00Z');
+ const y=date.getUTCFullYear(),m=date.getUTCMonth();
+ if(preset==='week'){
+  date.setUTCDate(date.getUTCDate()-(date.getUTCDay()+6)%7);
+  const from=isoDay(date);date.setUTCDate(date.getUTCDate()+6);return [from,isoDay(date)];
+ }
+ const month=m-(preset==='previousMonth'?1:0);
+ return [isoDay(new Date(Date.UTC(y,month,1))),isoDay(new Date(Date.UTC(y,month+1,0)))];
+}
+
 const copyLabels={
  sl:{action:'Kopiraj v nov osnutek',copied:'Kopija še ni shranjena. Prenesene so postavke in cene. Preveri nove datume in dopiši opombe.',customer:'Prvotni kupec ni več na voljo. Izberi kupca za novo kopijo.'},
  en:{action:'Copy to new draft',copied:'The copy is not saved. Lines and prices were copied. Check the new dates and add any notes.',customer:'The original customer is no longer available. Choose a customer for the copy.'}
@@ -48,9 +66,9 @@ const guides={
 };
 function emptyLine(l:Line){return !l.productId&&!l.description&&!l.unit&&l.quantity==='1'&&l.price==='0'&&l.discount==='0'}
 const line=():Line=>({key:crypto.randomUUID(),productId:null,description:'',unit:'',quantity:'1',price:'0',discount:'0'});
-const blank=():Draft=>({id:crypto.randomUUID(),partnerId:'',invoiceDate:today(),dueDate:today(),serviceDate:'',notes:'',documentDiscount:'0',version:0,lines:[line()]});
+const blank=():Draft=>({id:crypto.randomUUID(),partnerId:'',invoiceDate:today(),dueDate:today(),serviceDate:'',serviceStartDate:'',servicePreset:'day',notes:'',documentDiscount:'0',version:0,lines:[line()]});
 const tidy=(raw:string)=>String(raw).includes('.')?String(raw).replace(/0+$/,'').replace(/\.$/,''):String(raw);
-const fromSaved=(x:Saved):Draft=>({id:x.id,title:x.title,active:x.active,intervalMonths:x.interval_months,nextDueOn:x.next_due_on,runs:x.runs,testIssuance:x.test_issuance,convertedDraftId:x.converted_draft_id,savedBuyerName:x.buyer_name,partnerId:x.partner_id,invoiceDate:x.invoice_date,dueDate:x.due_date??'',serviceDate:x.service_date??'',notes:x.notes,documentDiscount:tidy(x.document_discount),version:x.version,lines:x.lines.map(l=>({...l,productId:l.product_id,key:crypto.randomUUID(),quantity:tidy(l.quantity),price:tidy(l.price),discount:tidy(l.discount)}))});
+const fromSaved=(x:Saved):Draft=>({id:x.id,title:x.title,active:x.active,intervalMonths:x.interval_months,nextDueOn:x.next_due_on,runs:x.runs,testIssuance:x.test_issuance,convertedDraftId:x.converted_draft_id,savedBuyerName:x.buyer_name,partnerId:x.partner_id,invoiceDate:x.invoice_date,dueDate:x.due_date??'',serviceDate:x.service_date??'',serviceStartDate:x.service_start_date??'',servicePreset:x.service_start_date?'custom':'day',notes:x.notes,documentDiscount:tidy(x.document_discount),version:x.version,lines:x.lines.map(l=>({...l,productId:l.product_id,key:crypto.randomUUID(),quantity:tidy(l.quantity),price:tidy(l.price),discount:tidy(l.discount)}))});
 function fixed(input:string,scale:number):bigint {
  const [whole,fraction='']=input.split('.');
  if(!/^\d+$/.test(whole)||!/^[0-9]*$/.test(fraction)||fraction.length>scale)throw Error('decimal');
@@ -173,7 +191,9 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   setBusy(true);setNotice(null);
   try{
    const token=await csrf();
-   const payload={...draft,dueDate:draft.dueDate||null,serviceDate:draft.serviceDate||null,lines:draft.lines.map(({key,...rest})=>rest)};
+   const {servicePreset,...fields}=draft;
+   const payload={...fields,dueDate:draft.dueDate||null,serviceDate:draft.serviceDate||null,
+    serviceStartDate:servicePreset==='day'?null:draft.serviceStartDate||null,lines:draft.lines.map(({key,...rest})=>rest)};
    const saved=await api<Saved>(path+'/'+draft.id,{method:'PUT',headers:{'Content-Type':'application/json',[token.headerName]:token.token},body:JSON.stringify(payload)});
    setCopyState(null);setDraft(fromSaved(saved));setHistory(null);setHistoryPage(0);setRunResult(null);setDirty(false);setNotice('saved');
    if(showPreview){setPreview(true);requestAnimationFrame(()=>document.getElementById(sectionId+'-preview')?.focus())}
@@ -362,7 +382,18 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
        <label>{t.partner}<select id={sectionId+'-buyer'} required value={draft.partnerId} onChange={e=>{const p=customers.find(q=>q.id===e.target.value);change({partnerId:e.target.value,dueDate:invoice&&p?dueDate(draft.invoiceDate,p.payment_days):draft.dueDate})}}><option value="">{t.choose}</option>{customers.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
        <label>{t.date}<span className="date-control"><span aria-hidden="true">{shortDate(draft.invoiceDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" required min="1900-01-01" max="9999-12-31" value={draft.invoiceDate} onChange={e=>{const date=e.target.value;if(date&&/^\d{4}-\d{2}-\d{2}$/.test(date))change({invoiceDate:date,dueDate:recurring?draft.dueDate:quote?(draft.dueDate>=date?draft.dueDate:dueDate(date,30)):dueDate(date,customers.find(p=>p.id===draft.partnerId)?.payment_days??0)})}}/></span></label>
        <label>{t.due}<span className="date-control"><span aria-hidden="true">{shortDate(draft.dueDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" required={!recurring} min={draft.invoiceDate} max="9999-12-31" value={draft.dueDate} onChange={e=>change({dueDate:e.target.value})}/></span></label>
-       {invoice&&<label>{t.serviceDate}<span className="date-control"><span aria-hidden="true">{shortDate(draft.serviceDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" min="1900-01-01" max={draft.invoiceDate} value={draft.serviceDate} onChange={e=>change({serviceDate:e.target.value})}/></span></label>}
+       {invoice&&<><label>{servicePeriods[locale].title}<select id="invoice-service-period" value={draft.servicePreset} onChange={e=>{
+        const preset=e.target.value as ServicePreset;
+        if(preset==='day'){change({servicePreset:preset,serviceStartDate:'',serviceDate:draft.serviceDate<=draft.invoiceDate?draft.serviceDate:''});return;}
+        const anchor=today(), end=draft.serviceDate||draft.invoiceDate||anchor;
+        const [from,to]=preset==='custom'?[draft.serviceStartDate||end,end]:calendarRange(preset,anchor);
+        change({servicePreset:preset,serviceStartDate:from,serviceDate:to});
+       }}>{servicePresets.map(key=><option key={key} value={key}>{servicePeriods[locale][key]}</option>)}</select></label>
+       {draft.servicePreset==='day'?<label>{t.serviceDate}<span className="date-control"><span aria-hidden="true">{shortDate(draft.serviceDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" min="1900-01-01" max={draft.invoiceDate} value={draft.serviceDate} onChange={e=>change({serviceDate:e.target.value})}/></span></label>:<>
+        <label>{servicePeriods[locale].from}<span className="date-control"><span aria-hidden="true">{shortDate(draft.serviceStartDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} id="invoice-service-from" type="date" required min="1900-01-01" max={draft.serviceDate||'9999-12-31'} value={draft.serviceStartDate} onChange={e=>change({servicePreset:'custom',serviceStartDate:e.target.value})}/></span></label>
+        <label>{servicePeriods[locale].to}<span className="date-control"><span aria-hidden="true">{shortDate(draft.serviceDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} id="invoice-service-to" type="date" required min={draft.serviceStartDate||'1900-01-01'} max="9999-12-31" value={draft.serviceDate} onChange={e=>change({servicePreset:'custom',serviceDate:e.target.value})}/></span></label>
+        {draft.serviceDate>draft.invoiceDate&&<p role="status">{servicePeriods[locale].planned}</p>}
+       </>}</>}
        {recurring&&<><label>{ct.schedule}<select value={draft.intervalMonths??1} onChange={e=>change({intervalMonths:Number(e.target.value)})}><option value={1}>{ct.monthly}</option><option value={3}>{ct.quarterly}</option><option value={6}>{ct.semiannual}</option><option value={12}>{ct.annually}</option></select></label>
         <label className="contract-toggle"><input type="checkbox" checked={!!draft.active} onChange={e=>change({active:e.target.checked})}/>{ct.active}</label><small className="contract-hint">{ct.finishHint}</small></>}
       </div>
@@ -410,7 +441,9 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
     {preview&&<div className="paper-card invoice-preview" id={sectionId+'-preview'} tabIndex={-1}><header className="paper-heading"><h2>{t.preview}</h2><Icon name="preview"/></header>
      {snapshot&&<p>{t.issuer}: <strong>{snapshot.seller.name}</strong></p>}
      <div className="preview-meta"><strong>{buyer??t.choose}</strong><span>{shortDate(snapshot?.draftDate??draft.invoiceDate,locale)} → {shortDate(snapshot?.dueDate??draft.dueDate,locale)}</span></div>
-     {(snapshot?snapshot.serviceDate:draft.serviceDate)&&<p>{t.serviceDate}: {shortDate((snapshot?snapshot.serviceDate:draft.serviceDate)??'',locale)}</p>}
+     {(snapshot?snapshot.serviceDate:draft.serviceDate)&&<p>{(snapshot?snapshot.serviceStartDate:draft.serviceStartDate)
+      ?servicePeriods[locale].period+': '+shortDate((snapshot?snapshot.serviceStartDate:draft.serviceStartDate)??'',locale)+' – '
+      :t.serviceDate+': '}{shortDate((snapshot?snapshot.serviceDate:draft.serviceDate)??'',locale)}</p>}
      <ol className="preview-lines">{(snapshot?.lines??draft.lines).map((l,i)=><li key={i}><strong>{l.description}</strong><span>{tidy(l.quantity)} {l.unit} × {tidy(l.price)} EUR · {tidy(l.discount)} %</span></li>)}</ol>
      <div className="preview-total"><span>{t.grandDiscount}: {tidy(snapshot?.documentDiscount??draft.documentDiscount)} %</span><strong>{money(snapshot?.total??total(draft),locale)}</strong></div>
      {(snapshot?.notes??draft.notes)&&<p className="preview-note">{snapshot?.notes??draft.notes}</p>}

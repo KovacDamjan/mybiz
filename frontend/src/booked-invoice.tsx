@@ -5,17 +5,17 @@ import './booked-invoice.css';
 
 type Party={name:string;address:string;postalCode:string;city:string;taxNumber:string};
 type Line={description:string;unit:string;quantity:string;price:string;discount:string;amount:string};
-type Detail={reference:string;issuedOn:string;serviceOn:string;dueOn:string;seller:Party;buyer:Party;lines:Line[];
+type Detail={reference:string;issuedOn:string;serviceOn:string;serviceStartOn?:string;dueOn:string;seller:Party;buyer:Party;lines:Line[];
  subtotal:string;documentDiscount:string;total:string;note:string};
 const labels={
  sl:{title:'Knjiženi račun',badge:'Samo za branje',intro:'Podatki so povzeti iz zaklenjenega zapisa. Ta prikaz ni izvirnik računa.',
   loading:'Nalagam račun …',missing:'Račun ni na voljo.',error:'Računa ni bilo mogoče naložiti.',retry:'Poskusi znova',
-  partners:'Nazaj na partnerje',invoices:'Odpri račune',issued:'Datum izdaje',service:'Datum storitve',due:'Rok plačila',
+  partners:'Nazaj na partnerje',invoices:'Odpri račune',issued:'Datum izdaje',service:'Datum storitve',period:'Obdobje storitve',due:'Rok plačila',
   seller:'Izdajatelj',buyer:'Kupec',tax:'Davčna številka',lines:'Postavke',qty:'Količina',price:'Cena na enoto',
   discount:'Popust',amount:'Znesek',subtotal:'Vmesni seštevek',docDiscount:'Popust na račun',total:'Skupaj',note:'Opomba'},
  en:{title:'Booked invoice',badge:'Read only',intro:'This view uses the locked record. It is not the original invoice.',
   loading:'Loading invoice…',missing:'Invoice unavailable.',error:'Could not load this invoice.',retry:'Retry',
-  partners:'Back to partners',invoices:'Open invoices',issued:'Issue date',service:'Service date',due:'Due date',
+  partners:'Back to partners',invoices:'Open invoices',issued:'Issue date',service:'Service date',period:'Service period',due:'Due date',
   seller:'Seller',buyer:'Buyer',tax:'Tax number',lines:'Line items',qty:'Quantity',price:'Unit price',
   discount:'Discount',amount:'Amount',subtotal:'Subtotal',docDiscount:'Invoice discount',total:'Total',note:'Note'}
 };
@@ -61,7 +61,7 @@ export function BookedInvoice({org,id,locale}:{org:string;id:string;locale:Local
    :!data?<p role="status">{t.loading}</p>:<>
     <dl className="booked-dates">
      <div><dt>{t.issued}</dt><dd>{date(data.issuedOn)}</dd></div>
-     <div><dt>{t.service}</dt><dd>{date(data.serviceOn)}</dd></div>
+     <div><dt>{data.serviceStartOn?t.period:t.service}</dt><dd>{data.serviceStartOn&&date(data.serviceStartOn)+' – '}{date(data.serviceOn)}</dd></div>
      <div><dt>{t.due}</dt><dd>{date(data.dueOn)}</dd></div>
     </dl>
     <div className="booked-parties">{party(t.seller,data.seller)}{party(t.buyer,data.buyer)}</div>

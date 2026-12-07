@@ -36,11 +36,12 @@ class TestInvoiceIssuance {
         var previous = summary(org,id);
         if (!previous.isEmpty()) return previous;
         if (version!=expectedVersion) throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed");
+        LocalDate issuedOn = LocalDate.now(BUSINESS_ZONE);
         // Read live parties coherently in a single SQL statement while the draft is locked.
         var payload = db.queryForList("""
             select (jsonb_build_object(
                 'schemaVersion',1,'mode','TEST','currency','EUR','paymentMethod','BANK_TRANSFER',
-                'draftDate',d.invoice_date,'dueDate',d.due_date,'serviceDate',d.service_date,'notes',d.notes,
+                'draftDate',d.invoice_date,'dueDate',d.due_date,'serviceDate',d.service_date,'serviceStartDate',d.service_start_date,'notes',d.notes,
                 'documentDiscount',d.document_discount::text,'total',d.total::text,
                 'seller',jsonb_build_object('name',o.legal_name,'address',o.address,'postalCode',o.postal_code,
                     'city',o.city,'taxNumber',o.tax_number,'registrationNumber',o.registration_number,'iban',o.iban),
@@ -54,13 +55,13 @@ class TestInvoiceIssuance {
             from invoice_drafts d join organizations o on o.id=d.organization_id
             join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
             where d.organization_id=? and d.id=? and p.country='SI' and p.kind in ('CUSTOMER','BOTH')
+                and (d.service_start_date is null or d.service_date<=?)
                 and exists (select 1 from invoice_draft_lines l where l.organization_id=d.organization_id and l.draft_id=d.id)
-            """,actor.getName(),org,id);
+            """,actor.getName(),org,id,issuedOn);
         if (payload.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Draft is not eligible for test issuance");
         var snapshot = payload.getFirst();
         if (snapshot.get("actor_id")==null) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
 
-        LocalDate issuedOn = LocalDate.now(BUSINESS_ZONE);
         long next = db.queryForObject("""
             insert into test_invoice_sequences(organization_id,issue_year,last_number) values(?,?,1)
             on conflict(organization_id,issue_year) do update set last_number=test_invoice_sequences.last_number+1

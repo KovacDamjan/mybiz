@@ -669,3 +669,33 @@ else:
 
 from branding_smoke import verify_branding
 verify_branding(req,http,base,api,other_org,quote,draft,cfg["testIssuance"])
+
+# Range stays explicit from the draft through review, numbering, and both PDFs.
+service_end=today.replace(day=1)-timedelta(days=1)
+service_start=service_end.replace(day=1)
+period_buyer=str(uuid.uuid4())
+req(api+"/partners/"+period_buyer,200,"PUT",{"name":"Period customer","country":"SI","kind":"CUSTOMER","address":"Vzorčna ulica 1",
+    "postalCode":"1000","city":"Ljubljana","paymentDays":10,"discount":"0","active":True},csrf=True)
+current_vat=req(vat_path)
+req(vat_path,200,"PUT",{**attestation,"expectedRevision":current_vat["revision"],"validFrom":service_start.isoformat()},csrf=True)
+period_args={**pre,"partnerId":period_buyer,"serviceStartDate":service_start.isoformat(),"serviceDate":service_end.isoformat()}
+period_path=drafts+"/"+str(uuid.uuid4())
+req(period_path,400,"PUT",{**period_args,"serviceStartDate":today.isoformat()},csrf=True)
+planned_path=drafts+"/"+str(uuid.uuid4())
+req(planned_path,200,"PUT",{**period_args,"serviceDate":(today+timedelta(days=1)).isoformat()},csrf=True)
+assert "SERVICE_DATE" in req(planned_path+"/issue-readiness")["errors"]
+range_saved=req(period_path,200,"PUT",period_args,csrf=True)
+assert range_saved["service_start_date"]==req(period_path)["service_start_date"]==service_start.isoformat()
+draft_pdf=req(period_path+"/draft-pdf?version=1&locale=en")
+reviewed_period=req(period_path+"/official-preview?version=1")
+assert reviewed_period["issuedOn"]==today.isoformat() and reviewed_period["serviceDate"]==service_end.isoformat()
+assert reviewed_period["serviceStartDate"]==service_start.isoformat()
+req(period_path+"/issue-reviewed",200,"POST",{"version":1,"reviewFingerprint":reviewed_period["reviewFingerprint"],"acknowledged":True},csrf=True)
+range_snapshot=req(period_path+"/test-issuance")
+assert range_snapshot["serviceStartDate"]==service_start.isoformat() and range_snapshot["serviceDate"]==service_end.isoformat()
+numbered_pdf=req(period_path+"/test-issuance/pdf?locale=en")
+if shutil.which("pdftotext"):
+    for pdf in (draft_pdf,numbered_pdf):
+        extracted=subprocess.check_output(["pdftotext","-","-"],input=pdf).decode()
+        assert all(x in extracted for x in ("SERVICE PERIOD",service_start.isoformat(),service_end.isoformat()))
+print("Service range smoke passed: exact dates on draft, preview, numbered test snapshot and PDF")

@@ -1179,6 +1179,17 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             replace_text(price_field,"13.46")
             override_name="One-time quoted service override"
             replace_text("#invoice-drafts-editor .line-card textarea",override_name)
+            for preset, condition in (
+                ("week", "const f=new Date(from+'T00:00:00Z'),t=new Date(to+'T00:00:00Z'); return f.getUTCDay()===1&&t.getUTCDay()===0&&(t-f)===6*86400000;"),
+                ("month", "const [y,m]=from.split('-').map(Number); return from.endsWith('-01')&&new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)===to;"),
+                ("previousMonth", "const day=new Date(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date())+'T00:00:00Z'); return new Date(Date.UTC(day.getUTCFullYear(),day.getUTCMonth(),0)).toISOString().slice(0,10)===to;"),
+                ("custom", "return from<=to;"),
+            ):
+                click(f"#invoice-service-period option[value={preset}]")
+                assert eventually(lambda: js("const from=document.querySelector('#invoice-service-from')?.value,to=document.querySelector('#invoice-service-to')?.value; if(!from||!to)return false; "+condition))
+            click("#invoice-service-period option[value=day]")
+            eventually(lambda: js("return !document.querySelector('#invoice-service-from');"))
+            print("Service period controls passed: calendar week, this month, previous month and a custom range")
             js("""const [issue,,service]=document.querySelectorAll('#invoice-drafts-editor input[type=date]');
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(service,issue.value);
                 service.dispatchEvent(new Event('input',{bubbles:true}));
