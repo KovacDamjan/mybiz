@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   promote:
-    if: github.event.repository.private && github.event.before == '970852682552a25fb903725b9acb4a01fbe58e90' && github.event.head_commit.message == '[mybiz-partners-latest] Promote the checked private Synology partner lookup'
+    if: github.event.repository.private && github.event.before == '51e9927212ee9faf3661d52be23c484f139b0af1' && github.event.head_commit.message == '[mybiz-partners-latest] Promote the checked private Synology partner lookup'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

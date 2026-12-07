@@ -80,7 +80,6 @@ services:
 networks:
   partner-feed:
     driver: bridge
-volumes:
   loopbackweb:
     internal: true
     ipam:
@@ -91,4 +90,4 @@ volumes:
   data:
     external: true
     name: ${MYBIZ_DB_VOLUME:-mybiz_data}
-undefined
+  partner-directory:
