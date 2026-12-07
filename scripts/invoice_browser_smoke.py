@@ -82,6 +82,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 click(f".sidebar nav a[href='#{route}']")
 
             def invoice_list(test=False, discard=False):
+                eventually(lambda: js("return ['#invoice-search','#invoice-back-to-list'].some(s=>document.querySelector(s)?.getClientRects().length);"))
                 if js("return !!document.querySelector('#invoice-back-to-list')?.getClientRects().length;"):
                     click("#invoice-back-to-list")
                     if discard:
