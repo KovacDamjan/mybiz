@@ -20,7 +20,7 @@ public class InvoiceVatSettings {
 
     enum Status { UNCONFIRMED, SI_SMALL_BUSINESS_EXEMPT, OTHER }
 
-    public record Profile(long revision, Status status, LocalDate validFrom, LocalDate validThrough, String recordedAt) {}
+    public record Profile(long revision, Status status, LocalDate validFrom, LocalDate validThrough, String recordedAt, PartnerDirectory.VatStatus fursStatus) {}
     public record Change(Long expectedRevision, Status status, LocalDate validFrom, LocalDate validThrough, Boolean attested) {}
 
     public InvoiceVatSettings(JdbcTemplate db,OrganizationAccess access,PartnerDirectory directory) {
@@ -29,7 +29,7 @@ public class InvoiceVatSettings {
 
     public record DirectoryCheck(Profile profile,PartnerDirectory.VatEvidence evidence,boolean applied) {}
 
-    /** An affirmative public identifier can resolve an unconfirmed status, even if it was explicitly saved.
+    /** An affirmative public identifier can resolve an unconfirmed or generic status.
      * VAT exemption remains a separate, explicit attestation. */
     @PostMapping("/from-directory")
     @Transactional
@@ -42,9 +42,9 @@ public class InvoiceVatSettings {
             case IDENTIFIED,LIMITED,GROUP->true;
             default->false;
         };
-        if(!identified||current.status()!=Status.UNCONFIRMED)
+        if(!identified||current.status()==Status.SI_SMALL_BUSINESS_EXEMPT||current.fursStatus()==evidence.status())
             return new DirectoryCheck(current,evidence,false);
-        var next=save(user,org,new Change(current.revision(),Status.OTHER,null,null,false));
+        var next=save(user,org,new Change(current.revision(),Status.OTHER,null,null,false),evidence.status());
         return new DirectoryCheck(next,evidence,true);
     }
 
@@ -57,6 +57,10 @@ public class InvoiceVatSettings {
     @PutMapping
     @Transactional
     public Profile save(Principal user,@PathVariable UUID org,@RequestBody Change command) {
+        return save(user,org,command,null);
+    }
+
+    private Profile save(Principal user,UUID org,Change command,PartnerDirectory.VatStatus fursStatus) {
         access.require(user,org,true);
         validate(command);
         db.queryForObject("select id from organizations where id=? for update",UUID.class,org);
@@ -69,9 +73,9 @@ public class InvoiceVatSettings {
         var previous=read(org);
         if(previous.revision()!=command.expectedRevision())throw new ResponseStatusException(HttpStatus.CONFLICT,"VAT settings changed");
         db.update("""
-            insert into invoice_vat_attestations(organization_id,status,valid_from,valid_through,recorded_by)
-            values(?,?,?,?,?)
-            """,org,command.status().name(),command.validFrom(),command.validThrough(),actors.getFirst());
+            insert into invoice_vat_attestations(organization_id,status,valid_from,valid_through,recorded_by,furs_status)
+            values(?,?,?,?,?,?)
+            """,org,command.status().name(),command.validFrom(),command.validThrough(),actors.getFirst(),fursStatus==null?null:fursStatus.name());
         return read(org);
     }
 
@@ -86,11 +90,15 @@ public class InvoiceVatSettings {
 
     private Profile read(UUID org){
         var rows=db.query("""
-            select id,status,valid_from,valid_through,to_char(recorded_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') as recorded_at
+            select id,status,valid_from,valid_through,furs_status,to_char(recorded_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') as recorded_at
             from invoice_vat_attestations where organization_id=? order by id desc limit 1
-            """,(rs,row)->new Profile(rs.getLong("id"),Status.valueOf(rs.getString("status")),
-                rs.getObject("valid_from",LocalDate.class),rs.getObject("valid_through",LocalDate.class),rs.getString("recorded_at")),org);
-        return rows.isEmpty()?new Profile(0,Status.UNCONFIRMED,null,null,null):rows.getFirst();
+            """,(rs,row)->{
+                String furs=rs.getString("furs_status");
+                return new Profile(rs.getLong("id"),Status.valueOf(rs.getString("status")),
+                    rs.getObject("valid_from",LocalDate.class),rs.getObject("valid_through",LocalDate.class),rs.getString("recorded_at"),
+                    furs==null?null:PartnerDirectory.VatStatus.valueOf(furs));
+            },org);
+        return rows.isEmpty()?new Profile(0,Status.UNCONFIRMED,null,null,null,null):rows.getFirst();
     }
 
     private static ResponseStatusException bad(){return new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid VAT status");}

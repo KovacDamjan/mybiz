@@ -11,6 +11,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import si.mybiz.directory.PartnerDirectory;
@@ -22,11 +24,13 @@ class InvoiceVatDirectoryTest {
     private final JdbcTemplate db=mock(JdbcTemplate.class);
     private final PartnerDirectory directory=mock(PartnerDirectory.class);
     private final InvoiceVatSettings settings=new InvoiceVatSettings(db,mock(OrganizationAccess.class),directory);
-    private final InvoiceVatSettings.Profile pending=new InvoiceVatSettings.Profile(1,UNCONFIRMED,null,null,null);
-    private final InvoiceVatSettings.Profile other=new InvoiceVatSettings.Profile(2,OTHER,null,null,null);
+    private final InvoiceVatSettings.Profile pending=new InvoiceVatSettings.Profile(1,UNCONFIRMED,null,null,null,null);
 
-    @Test void confirmedRegistrationResolvesPreviouslySavedUnconfirmedStatusOnlyOnce() {
-        source(IDENTIFIED);
+    @ParameterizedTest
+    @EnumSource(value=PartnerDirectory.VatStatus.class,names={"IDENTIFIED","LIMITED","GROUP"})
+    void confirmedRegistrationResolvesPreviouslySavedUnconfirmedStatusOnlyOnce(PartnerDirectory.VatStatus code) {
+        source(code);
+        var other=new InvoiceVatSettings.Profile(2,OTHER,null,null,null,code);
         when(db.queryForList(contains("select u.id"),eq(UUID.class),eq(actor.getName()),eq(orgId)))
             .thenReturn(List.of(owner));
         when(db.query(contains("from invoice_vat_attestations"),org.mockito.ArgumentMatchers.<RowMapper<InvoiceVatSettings.Profile>>any(),eq(orgId)))
@@ -35,15 +39,16 @@ class InvoiceVatDirectoryTest {
         var first=settings.fromDirectory(actor,orgId);
         assertTrue(first.applied());
         assertEquals(OTHER,first.profile().status());
+        assertEquals(code,first.profile().fursStatus());
         assertEquals(2,first.profile().revision());
         assertFalse(settings.fromDirectory(actor,orgId).applied());
-        verify(db,times(1)).update(contains("insert into invoice_vat_attestations"),eq(orgId),eq("OTHER"),isNull(),isNull(),eq(owner));
+        verify(db,times(1)).update(contains("insert into invoice_vat_attestations"),eq(orgId),eq("OTHER"),isNull(),isNull(),eq(owner),eq(code.name()));
     }
 
     @Test void positiveMatchReportsEvidenceButKeepsManuallyConfirmedExemption() {
         source(LIMITED);
         var date=LocalDate.of(2027,1,1);
-        var confirmed=new InvoiceVatSettings.Profile(2,SI_SMALL_BUSINESS_EXEMPT,date,date.plusYears(1),null);
+        var confirmed=new InvoiceVatSettings.Profile(2,SI_SMALL_BUSINESS_EXEMPT,date,date.plusYears(1),null,null);
         existing(confirmed);
         var result=settings.fromDirectory(actor,orgId);
         assertFalse(result.applied());
