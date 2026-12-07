@@ -13,9 +13,11 @@ Objavljeni podatki so pretvorjeni v lokalni indeks. Zasebnih davčnih številk
 strank, obrazcev in prijavnih podatkov osveževalnik ne pošilja zunaj NAS-a.
 Ne prenaša splošnega seznama fizičnih oseb, identificiranih za DDV.
 
-Za postavitev v Portainerju dodaj razdelke iz
-`deploy/portainer.partner-directory.compose.override.yml` v isti zasebni
-stack z združljivo različico slike. Dodatni vsebnik nima javnih vrat, ne
+Za Portainer uporabi celotni `deploy/portainer.synology.compose.yml` v
+istem obstoječem zasebnem stacku. Po tem enkratnem prehodu lahko
+preverjene nadgradnje aplikacije preneseš z **Update the stack → Re-pull
+image**. Backend, frontend in osveževalnik uporabljajo isti kanal `latest`,
+PostgreSQL pa ostaja pripet na nespremenljiv digest. Dodatni vsebnik nima javnih vrat, ne
 dostopa do baze, ne deli aplikacijskega omrežja in uporablja le ločeno
 omrežje za izhodne HTTPS prenose javnih seznamov. MyBiz bere skupni indeks
 samo za branje. Ne spreminjaj volumna baze niti nastavitev DSM. Ob izpadu vira
