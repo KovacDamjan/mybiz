@@ -234,7 +234,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             }})
             click("#locale option[value=en]")
             eventually(lambda: js("return document.documentElement.clientWidth === 390 && document.documentElement.lang === 'en';"))
-            click("#invoice-drafts button[aria-haspopup=dialog]")
+            click("#invoice-final-review")
             verify_dialog("Final invoice review", "This invoice has not been issued", "1.55 EUR",
                 "This review does not verify the customer’s status. Budget users require a structured e-invoice, which MyBiz does not yet issue.")
             if rehearsal:
