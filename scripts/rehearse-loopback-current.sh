@@ -4,6 +4,10 @@ set -eu
 [ "${GITHUB_ACTIONS:-}" = true ] || { echo 'Run only on the disposable GitHub runner.' >&2; exit 1; }
 [ "$#" -eq 3 ] || [ "$#" -eq 4 ] || exit 1
 baseline=${4:-}
+test_issuance=${MYBIZ_LOOPBACK_TEST_ISSUANCE:-false}
+case "$test_issuance" in true|false) ;; *) exit 1;; esac
+[ "$test_issuance" = false ] || [ -z "$baseline" ] || exit 1
+export MYBIZ_PACKAGE_EXPECT_TEST_ISSUANCE="$test_issuance"
 script=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 root=$(dirname -- "$script")
 . "$script/backup-common.sh"
@@ -65,6 +69,8 @@ services:
   backend:
     image: $backend_ref
     pull_policy: never
+    environment:
+      MYBIZ_TEST_ISSUANCE: "$test_issuance"
   frontend:
     image: $frontend_ref
     pull_policy: never
@@ -165,6 +171,10 @@ test "$(compose ps -q db)" != "$old_db"
 check
 if [ -z "$baseline" ]; then
  python3 "$script/test-portainer-boot.py" reopen "$scratch/probe.json"
+ if [ "$test_issuance" = true ]; then
+  compose exec -T db psql -X -qw -At -U mybiz -d mybiz -v ON_ERROR_STOP=1 \
+   -c 'select (select count(*)=1 from test_invoice_issuances) and not exists(select 1 from official_invoices)' | grep -Fx t
+ fi
 else
  [ "$(docker inspect -f '{{.Image}}' "$(compose ps -q backend)")" = "$2" ]
  compose exec -T db psql -X -qw -At -U mybiz -d mybiz -v ON_ERROR_STOP=1 \

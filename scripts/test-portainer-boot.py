@@ -158,11 +158,14 @@ assert any(c.secure and (c.has_nonstandard_attr("HttpOnly") or c.has_nonstandard
 identity = request("/api/v1/auth/me")
 assert len(identity["organizations"]) == 1 and identity["organizations"][0]["role"] == "OWNER"
 api = "/api/v1/organizations/"+identity["organizations"][0]["id"]
-assert request(api+"/invoice-drafts/capabilities")["testIssuance"] is False
+expect_test = os.environ.get("MYBIZ_PACKAGE_EXPECT_TEST_ISSUANCE", "false")
+assert expect_test in ("true", "false")
+assert request(api+"/invoice-drafts/capabilities")["testIssuance"] is (expect_test == "true")
 tax = api+"/tax/annual-review/2025"
 archive = api+"/tax/filing-archive/2025"
 plan = api+"/reports/annual/targets/2026"
 request(tax+"/xml",404)
+request(api+"/tax/annual-review/2026/xml",404)
 request(api+"/tax/annual-review/2027/xml",404)
 if mode in ("create", "upgrade-create"):
     partner, draft = str(uuid4()), str(uuid4())
@@ -171,6 +174,18 @@ if mode in ("create", "upgrade-create"):
     stored = request(api+"/invoice-drafts/"+draft, 200, "PUT", {"version":0,"partnerId":partner,
         "invoiceDate":"2026-01-02","dueDate":"2026-01-12","serviceDate":"2026-01-02","notes":"CI persistence only",
         "documentDiscount":"0","lines":[{"description":"CI service","unit":"h","quantity":"1","price":"1.55","discount":"0"}]}, csrf=True)
+    if expect_test == "true":
+        test_path = api+"/invoice-drafts/"+str(uuid4())
+        sample = request(test_path,200,"PUT",{"version":0,"partnerId":partner,
+            "invoiceDate":"2026-01-02","dueDate":"2026-01-12","serviceDate":"2026-01-02",
+            "documentDiscount":"0","lines":[{"description":"Synthetic trial","unit":"h","quantity":"1","price":"1.55","discount":"0"}]},csrf=True)
+        result = request(test_path+"/issue-test",200,"POST",{"version":sample["version"]},csrf=True)
+        assert result["test_number"].startswith("TEST-") and result["mode"] == "TEST"
+        for locale in ("sl","en"):
+            with http.open(origin+test_path+"/test-issuance/pdf?locale="+locale,timeout=10) as response:
+                assert response.headers.get_content_type() == "application/pdf"
+                assert result["test_number"] in response.headers["Content-Disposition"]
+                assert response.read(5) == b"%PDF-"
     target = None
     if mode == "upgrade-create":
         request(plan,404)

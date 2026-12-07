@@ -1,0 +1,27 @@
+name: Prepare private MyBiz TEST trial
+on:
+  push:
+    branches: [develop]
+    paths: [.github/workflows/nas-synthetic-try.yml]
+permissions:
+  contents: read
+  packages: write
+concurrency: mybiz-synthetic-try
+jobs:
+  package:
+    if: github.event.repository.private && startsWith(github.event.head_commit.message, '[mybiz-synthetic-try] ')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build, test and retain exact private TEST images
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/publish-synthetic-try.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mybiz-synthetic-try-${{ github.sha }}
+          path: ${{ runner.temp }}/synthetic-try/
+          if-no-files-found: error
+          retention-days: 7
