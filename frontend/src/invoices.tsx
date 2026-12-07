@@ -11,15 +11,15 @@ type TestIssuance={test_number?:string;issued_on?:string};
 type RecurringRun={periodOn:string;draftId:string;templateVersion:number};
 type RunResult={outcome:'GENERATED'|'PAUSED'|'NOT_DUE'|'ENDED'|'CUSTOMER_INELIGIBLE'|'NO_OWNER';created:RecurringRun[];nextDueOn:string|null;remainingDue:boolean};
 type ServicePreset='day'|'week'|'month'|'previousMonth'|'custom';
-type Draft={id:string;title?:string;active?:boolean;intervalMonths?:number;nextDueOn?:string|null;runs?:RecurringRun[];testIssuance?:TestIssuance;convertedDraftId?:string|null;savedBuyerName?:string|null;partnerId:string;invoiceDate:string;dueDate:string;serviceDate:string;serviceStartDate:string;servicePreset:ServicePreset;notes:string;documentDiscount:string;version:number;lines:Line[]};
+type Draft={id:string;officialIssued?:boolean;title?:string;active?:boolean;intervalMonths?:number;nextDueOn?:string|null;runs?:RecurringRun[];testIssuance?:TestIssuance;convertedDraftId?:string|null;savedBuyerName?:string|null;partnerId:string;invoiceDate:string;dueDate:string;serviceDate:string;serviceStartDate:string;servicePreset:ServicePreset;notes:string;documentDiscount:string;version:number;lines:Line[]};
 type Snapshot={buyer:{name:string};seller:{name:string};number:string;issuedOn:string;draftDate:string;
  dueDate:string;serviceDate?:string|null;serviceStartDate?:string|null;notes:string;documentDiscount:string;total:string;
  lines:{description:string;unit:string;quantity:string;price:string;discount:string}[]};
-type ListRow={id:string;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;due_date?:string|null;partner_name:string;invoice_date:string;total:string;test_number?:string;converted_draft_id?:string|null};
+type ListRow={id:string;official_reference?:string|null;version:number;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;due_date?:string|null;partner_name:string;invoice_date:string;total:string;test_number?:string;converted_draft_id?:string|null};
 type Partner={id:string;name:string;active:boolean;country:string;kind:string;payment_days:number};
 type Product={id:string;code:string;name:string;description:string;unit_id:string;price_text:string;discount_text:string;active:boolean};
 type Unit={id:string;symbol:string};
-type Saved={id:string;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;runs?:RecurringRun[];test_issuance?:TestIssuance;converted_draft_id?:string|null;buyer_name?:string|null;partner_id:string;invoice_date:string;due_date:string|null;service_date?:string|null;service_start_date?:string|null;notes:string;document_discount:string;version:number;total:string;lines:{product_id:string|null;description:string;unit:string;quantity:string;price:string;discount:string}[]};
+type Saved={id:string;official_issued?:boolean;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;runs?:RecurringRun[];test_issuance?:TestIssuance;converted_draft_id?:string|null;buyer_name?:string|null;partner_id:string;invoice_date:string;due_date:string|null;service_date?:string|null;service_start_date?:string|null;notes:string;document_discount:string;version:number;total:string;lines:{product_id:string|null;description:string;unit:string;quantity:string;price:string;discount:string}[]};
 const label = {
  sl:{title:'Osnutki računov',loading:'Nalagam osnutke …',new:'Nov osnutek',date:'Datum računa',due:'Rok plačila',partner:'Kupec',choose:'Izberi kupca',catalog:'Dodaj iz šifranta',manual:'Dodaj ročno postavko',description:'Opis',unit:'Enota',quantity:'Količina',price:'Cena na enoto (EUR)',discount:'Popust (%)',grandDiscount:'Popust na račun (%)',notes:'Opombe',save:'Shrani osnutek',preview:'Predogled',total:'Skupaj (EUR)',remove:'Odstrani',up:'Premakni gor',down:'Premakni dol',noRows:'Ni shranjenih osnutkov.',previous:'Prejšnja stran',next:'Naslednja stran',error:'Osnutka ni bilo mogoče naložiti ali shraniti. Preveri podatke in poskusi znova.',conflict:'Shranjevanje ni uspelo. Osnutek je bil morda spremenjen drugje; odpri ga znova, preden ponoviš spremembe.',notice:'Osnutek brez uradne številke. Produkcijska izdaja, DDV in pošiljanje še niso omogočeni.',saved:'Osnutek je shranjen.',unsaved:'Spremembe niso shranjene. Jih želiš zavreči?',issue:'Izdaj testni račun',issued:'Testni dokument, ni veljaven račun',issueConfirm:'Testna izdaja dodeli testno številko in zaklene osnutek. Želiš nadaljevati?',issuer:'Izdajatelj',downloadPdf:'Prenesi testni PDF',serviceDate:'Datum opravljene storitve',check:'Preveri podatke za izdajo',checkReady:'Podatki osnutka so popolni za preverjani primer.',checkIssues:'Pred izdajo preveri naslednje podatke:',checkGate:'Prava izdaja še ni omogočena.',checkVat:'Status DDV izdajatelja ni potrjen.',checkVatOther:'Ta status DDV še ni podprt.',checkVatDates:'Datum izdaje in datum storitve morata biti v obdobju potrditve.'},
  en:{title:'Invoice drafts',loading:'Loading drafts…',new:'New draft',date:'Invoice date',due:'Due date',partner:'Customer',choose:'Select a customer',catalog:'Add from catalog',manual:'Add manual line',description:'Description',unit:'Unit',quantity:'Quantity',price:'Unit price (EUR)',discount:'Discount (%)',grandDiscount:'Invoice discount (%)',notes:'Notes',save:'Save draft',preview:'Preview',total:'Total (EUR)',remove:'Remove',up:'Move up',down:'Move down',noRows:'No saved drafts.',previous:'Previous page',next:'Next page',error:'Could not load or save the draft. Check the details and try again.',conflict:'Could not save. The draft may have changed elsewhere; reopen it before reapplying your edits.',notice:'Draft without an official number. Production issuance, VAT and sending are not enabled.',saved:'Draft saved.',unsaved:'There are unsaved changes. Discard them?',issue:'Issue a test invoice',issued:'Test document, not a valid invoice',issueConfirm:'Test issuance assigns a test number and locks the draft. Continue?',issuer:'Seller',downloadPdf:'Download test PDF',serviceDate:'Service date',check:'Check invoice readiness',checkReady:'Draft data is complete for the supported case.',checkIssues:'Check these details before issuing:',checkGate:'Live issuance is not enabled.',checkVat:'The seller’s VAT status has not been confirmed.',checkVatOther:'This VAT status is not supported yet.',checkVatDates:'The issue and service dates must be within the attested period.'}
@@ -68,7 +68,7 @@ function emptyLine(l:Line){return !l.productId&&!l.description&&!l.unit&&l.quant
 const line=():Line=>({key:crypto.randomUUID(),productId:null,description:'',unit:'',quantity:'1',price:'0',discount:'0'});
 const blank=():Draft=>({id:crypto.randomUUID(),partnerId:'',invoiceDate:today(),dueDate:today(),serviceDate:'',serviceStartDate:'',servicePreset:'day',notes:'',documentDiscount:'0',version:0,lines:[line()]});
 const tidy=(raw:string)=>String(raw).includes('.')?String(raw).replace(/0+$/,'').replace(/\.$/,''):String(raw);
-const fromSaved=(x:Saved):Draft=>({id:x.id,title:x.title,active:x.active,intervalMonths:x.interval_months,nextDueOn:x.next_due_on,runs:x.runs,testIssuance:x.test_issuance,convertedDraftId:x.converted_draft_id,savedBuyerName:x.buyer_name,partnerId:x.partner_id,invoiceDate:x.invoice_date,dueDate:x.due_date??'',serviceDate:x.service_date??'',serviceStartDate:x.service_start_date??'',servicePreset:x.service_start_date?'custom':'day',notes:x.notes,documentDiscount:tidy(x.document_discount),version:x.version,lines:x.lines.map(l=>({...l,productId:l.product_id,key:crypto.randomUUID(),quantity:tidy(l.quantity),price:tidy(l.price),discount:tidy(l.discount)}))});
+const fromSaved=(x:Saved):Draft=>({id:x.id,officialIssued:x.official_issued,title:x.title,active:x.active,intervalMonths:x.interval_months,nextDueOn:x.next_due_on,runs:x.runs,testIssuance:x.test_issuance,convertedDraftId:x.converted_draft_id,savedBuyerName:x.buyer_name,partnerId:x.partner_id,invoiceDate:x.invoice_date,dueDate:x.due_date??'',serviceDate:x.service_date??'',serviceStartDate:x.service_start_date??'',servicePreset:x.service_start_date?'custom':'day',notes:x.notes,documentDiscount:tidy(x.document_discount),version:x.version,lines:x.lines.map(l=>({...l,productId:l.product_id,key:crypto.randomUUID(),quantity:tidy(l.quantity),price:tidy(l.price),discount:tidy(l.discount)}))});
 function fixed(input:string,scale:number):bigint {
  const [whole,fraction='']=input.split('.');
  if(!/^\d+$/.test(whole)||!/^[0-9]*$/.test(fraction)||fraction.length>scale)throw Error('decimal');
@@ -100,10 +100,31 @@ function total(d:Draft): string {
   return centsText(halfUp(subtotal*discountFactor(d.documentDiscount),10000n));
  } catch {return '–'}
 }
+type InvoiceStage='ALL'|'DRAFT'|'TEST'|'ISSUED';
+const invoiceStages:InvoiceStage[]=['ALL','DRAFT','TEST','ISSUED'];
+const invoiceActions={
+ sl:{filters:'Pregled računov',ALL:'Vsi',DRAFT:'Osnutki',TEST:'Testno izdani',ISSUED:'Izdani računi',
+  emptyDraft:'Ni osnutkov.',emptyTest:'Ni testno izdanih računov.',emptyIssued:'Ni zares izdanih računov. Testni računi so v ločenem pregledu.',
+  edit:'Uredi',remove:'Izbriši osnutek',deletePrompt:'Trajno izbrišem ta osnutek? To ne vpliva na izdane račune.',
+  deleted:'Osnutek je izbrisan.',deleteConflict:'Osnutek je spremenjen, izdan ali povezan s ponudbo ali pogodbo, zato ga ni bilo mogoče izbrisati.',
+  peek:'Poglej PDF',peekDraft:'PDF osnutka',peekTest:'PDF testnega računa',close:'Zapri',openTab:'Odpri PDF v novem zavihku',
+  issue:'Preglej in izdaj testni račun',locked:'Zaklenjen testni račun',issued:'Izdan račun',correction:'Pripravi popravek',
+  correctionNote:'Popravek testnega računa ',correctionSaved:'Izvirnik ostane zaklenjen. Uredi novi osnutek.'},
+ en:{filters:'Invoice overview',ALL:'All',DRAFT:'Drafts',TEST:'Test-issued',ISSUED:'Issued invoices',
+  emptyDraft:'No drafts.',emptyTest:'No test-issued invoices.',emptyIssued:'No live invoices have been issued. Test invoices have a separate view.',
+  edit:'Edit',remove:'Delete draft',deletePrompt:'Permanently delete this draft? Issued invoices will not be affected.',
+  deleted:'Draft deleted.',deleteConflict:'This draft was changed, issued, or linked to a quote or contract and could not be deleted.',
+  peek:'View PDF',peekDraft:'Draft PDF',peekTest:'Test invoice PDF',close:'Close',openTab:'Open PDF in a new tab',
+  issue:'Review and issue test invoice',locked:'Locked test invoice',issued:'Issued invoice',correction:'Prepare correction',
+  correctionNote:'Correction of test invoice ',correctionSaved:'The original stays locked. Edit the new draft.'}
+};
 export function Invoices({org,locale,canWrite,active,quote=false,recurring=false,issuerRevision=0}:{org:string;locale:Locale;canWrite:boolean;active:boolean;quote?:boolean;recurring?:boolean;issuerRevision?:number}){
  const qt=quoteLabels[locale], ct=contractLabels[locale], t=recurring?{...label[locale],...ct}:quote?{...label[locale],...qt}:label[locale];
  const base='/api/v1/organizations/'+org, sectionId=recurring?'contracts':quote?'quotes':'invoice-drafts', path=recurring?'/recurring-contracts':'/'+sectionId;
- const invoice=!quote&&!recurring;
+ const invoice=!quote&&!recurring, actions=invoiceActions[locale];
+ const [stage,setStage]=useState<InvoiceStage>('ALL'),[workMessage,setWorkMessage]=useState<'deleted'|'deleteConflict'|'correctionSaved'|null>(null);
+ const [pdfDocument,setPdfDocument]=useState<{url:string;test:boolean}|null>(null);
+ const pdfDialog=useRef<HTMLDialogElement>(null),pdfAfterSave=useRef(false);
  const [runResult,setRunResult]=useState<RunResult|null>(null);
  const [copyState,setCopyState]=useState<'kept'|'choose'|null>(null);
  const [historyPage,setHistoryPage]=useState(0),[history,setHistory]=useState<RecurringRun[]|null>(null);
@@ -114,6 +135,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  const [readiness,setReadiness]=useState<Readiness|null>(null);
  const [canIssue,setCanIssue]=useState(false),[canIssueReviewed,setCanIssueReviewed]=useState(false),[snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [page,setPage]=useState(0),[draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[preview,setPreview]=useState(false),[dirty,setDirty]=useState(false),[notice,setNotice]=useState<'saved'|'conflict'|'error'|'notConvertible'|null>(null);
+ const listUrl=(p:number,filter=stage)=>path+'?page='+p+(invoice?'&stage='+filter:'');
  async function api<T>(url:string,options:RequestInit={}):Promise<T>{
   const r=await fetch(base+url,{cache:'no-store',...options});if(!r.ok)throw Error(String(r.status));return r.json();
  }
@@ -122,11 +144,16 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   return()=>{live=false};
  },[org,invoice,active]);
  useEffect(()=>{let active=true;setLoading(true);
-  api<ListRow[]>(path+'?page='+page).then(x=>{if(active)setRows(x)}).catch(()=>{if(active){setRows([]);setNotice('error')}}).finally(()=>{if(active)setLoading(false)});
+  api<ListRow[]>(listUrl(page)).then(x=>{if(active)setRows(x)}).catch(()=>{if(active){setRows([]);setNotice('error')}}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false};
- },[org,page,path]);
+ },[org,page,path,stage]);
+ useEffect(()=>{
+  if(!pdfDocument)return;
+  pdfDialog.current?.showModal();
+  return()=>URL.revokeObjectURL(pdfDocument.url);
+ },[pdfDocument]);
  function change(p:Partial<Draft>){setRunResult(null);setDraft(d=>d?{...d,...p}:d);setDirty(true);setReadiness(null);setOfficial(null);setNotice(null)}
- function replace(d:Draft){setCopyState(null);setHistory(null);setHistoryPage(0);setRunResult(null);setDraft(d);setSnapshot(null);setReadiness(null);setOfficial(null);setPreview(false);setDirty(false);setNotice(null)}
+ function replace(d:Draft){setWorkMessage(null);setCopyState(null);setHistory(null);setHistoryPage(0);setRunResult(null);setDraft(d);setSnapshot(null);setReadiness(null);setOfficial(null);setPreview(false);setDirty(false);setNotice(null)}
  const canReplace=()=>!dirty||window.confirm(t.unsaved);
  function clearInvoiceLink(){
   if(location.hash.startsWith('#'+sectionId+'/')){
@@ -141,11 +168,13 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   if(!followLink)clearInvoiceLink();
   setBusy(true);try{
    const next=fromSaved(await api<Saved>(path+'/'+id));
+   if(invoice&&next.officialIssued){location.hash='#booked-invoice/'+id;return;}
    replace(next);
+   if(invoice&&followLink&&stage!=='ALL'&&stage!==(next.testIssuance?.test_number?'TEST':'DRAFT')){setStage('ALL');setPage(0);}
    if(next.testIssuance?.test_number)setSnapshot(await api<Snapshot>('/invoice-drafts/'+id+'/test-issuance'));
    if(!canWrite||next.testIssuance?.test_number||next.convertedDraftId)setPreview(true);
    if(followLink){
-    if(page===0)setRows(await api<ListRow[]>(path+'?page=0'));else setPage(0);
+    if(page===0)setRows(await api<ListRow[]>(listUrl(0)));else setPage(0);
     requestAnimationFrame(()=>document.getElementById(sectionId)?.scrollIntoView());
    }
   }catch{setNotice('error')}finally{setBusy(false)}
@@ -163,7 +192,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   window.addEventListener('hashchange',follow);follow();
   return()=>window.removeEventListener('hashchange',follow);
  },[org,sectionId,active,busy,dirty,page]);
- async function copyInvoice(){
+ async function copyInvoice(correction=false){
   if(!invoice||!canWrite||!draft||draft.version<1||dirty||busy)return;
   const isTest=!!draft.testIssuance?.test_number;
   if(isTest&&snapshot?.number!==draft.testIssuance?.test_number)return;
@@ -180,14 +209,47 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    if(!lines.length)throw Error('Missing lines');
    clearInvoiceLink();
    replace({...initial,partnerId:buyer?.id??'',dueDate:dueDate(initial.invoiceDate,buyer?.payment_days??0),
-    documentDiscount:tidy(fields.documentDiscount),lines});
+    documentDiscount:tidy(fields.documentDiscount),lines,
+    ...(correction&&isTest?{notes:actions.correctionNote+snapshot!.number+(snapshot!.notes?'\n\n'+snapshot!.notes:''),
+      serviceDate:snapshot!.serviceDate??'',serviceStartDate:snapshot!.serviceStartDate??'',servicePreset:snapshot!.serviceStartDate?'custom':'day'}:{})});
+   if(correction&&isTest){setWorkMessage('correctionSaved');if(stage!=='ALL')switchStageForNewDraft();}
    setDirty(true);setCopyState(buyer?'kept':'choose');
    requestAnimationFrame(()=>document.querySelector<HTMLSelectElement>('#invoice-drafts-editor select')?.focus());
   }catch{setNotice('error')}finally{setBusy(false)}
  }
+ function switchStageForNewDraft(){setStage('DRAFT');setPage(0);}
+ async function loadPdf(id:string,version:number,test=false){
+  const href=base+path+'/'+id+(test?'/test-issuance/pdf?locale=':'/draft-pdf?version='+version+'&locale=')+locale;
+  const response=await fetch(href,{cache:'no-store'});
+  if(!response.ok||!response.headers.get('Content-Type')?.startsWith('application/pdf'))throw Error('PDF');
+  setPdfDocument({url:URL.createObjectURL(await response.blob()),test});
+ }
+ async function viewPdf(id:string,version:number,test=false){
+  if(busy)return;
+  setBusy(true);setNotice(null);
+  try{await loadPdf(id,version,test)}catch{setNotice('error')}finally{setBusy(false)}
+ }
+ async function deleteDraft(id:string,version:number){
+  if(!invoice||!canWrite||busy||!window.confirm(actions.deletePrompt))return;
+  setBusy(true);setNotice(null);setWorkMessage(null);
+  try{
+   const token=await csrf(),r=await fetch(base+path+'/'+id+'?version='+version,{method:'DELETE',headers:{[token.headerName]:token.token}});
+   if(!r.ok)throw Error(String(r.status));
+   if(draft?.id===id){setDraft(null);setDirty(false);setPreview(false);setSnapshot(null);setReadiness(null);setOfficial(null);clearInvoiceLink();}
+   const next=await api<ListRow[]>(listUrl(page));
+   if(page>0&&!next.length)setPage(page-1);else setRows(next);
+   setWorkMessage('deleted');
+  }catch(e){if(e instanceof Error&&e.message==='409')setWorkMessage('deleteConflict');else setNotice('error')}
+  finally{setBusy(false)}
+ }
+ function pickStage(next:InvoiceStage){
+  if(next===stage||busy||!canReplace())return;
+  clearInvoiceLink();setStage(next);setPage(0);setRows([]);setLoading(true);
+  setDraft(null);setDirty(false);setSnapshot(null);setReadiness(null);setOfficial(null);setPreview(false);setWorkMessage(null);setNotice(null);
+ }
  async function save(e:FormEvent){
   e.preventDefault();if(!draft||busy)return;
-  const showPreview=previewAfterSave.current;previewAfterSave.current=false;
+  const showPreview=previewAfterSave.current,showPdf=pdfAfterSave.current;previewAfterSave.current=false;pdfAfterSave.current=false;
   setBusy(true);setNotice(null);
   try{
    const token=await csrf();
@@ -196,8 +258,9 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
     serviceStartDate:servicePreset==='day'?null:draft.serviceStartDate||null,lines:draft.lines.map(({key,...rest})=>rest)};
    const saved=await api<Saved>(path+'/'+draft.id,{method:'PUT',headers:{'Content-Type':'application/json',[token.headerName]:token.token},body:JSON.stringify(payload)});
    setCopyState(null);setDraft(fromSaved(saved));setHistory(null);setHistoryPage(0);setRunResult(null);setDirty(false);setNotice('saved');
+   if(showPdf){try{await loadPdf(saved.id,saved.version);setPreview(true)}catch{setNotice('error')}}
    if(showPreview){setPreview(true);requestAnimationFrame(()=>document.getElementById(sectionId+'-preview')?.focus())}
-   if(page===0)setRows(await api<ListRow[]>(path+'?page=0'));else setPage(0);
+   if(page===0)setRows(await api<ListRow[]>(listUrl(0)));else setPage(0);
   }catch(e){setNotice(e instanceof Error&&e.message==='409'?'conflict':'error')}finally{setBusy(false)}
  }
  async function generateRecurring(){
@@ -210,7 +273,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
     body:JSON.stringify({version:draft.version})});
    const saved=await api<Saved>(path+'/'+draft.id);
    setDraft(fromSaved(saved));setHistory(null);setHistoryPage(0);setRunResult(result);
-   if(page===0)setRows(await api<ListRow[]>(path+'?page=0'));else setPage(0);
+   if(page===0)setRows(await api<ListRow[]>(listUrl(0)));else setPage(0);
   }catch(e){setNotice(e instanceof Error&&e.message==='409'?'conflict':'error')}
   finally{setBusy(false)}
  }
@@ -286,7 +349,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   if(!result.test_number)throw Error('Missing invoice number');
   setDraft(previous=>previous?.id===target.id?{...previous,testIssuance:result}:previous);
   setReadiness(null);setPreview(true);
-  setRows(previous=>previous.map(row=>row.id===target.id?{...row,test_number:result.test_number}:row));
+  if(stage==='DRAFT'){setStage('TEST');setPage(0);}else setRows(previous=>previous.map(row=>row.id===target.id?{...row,test_number:result.test_number}:row));
   const saved=await api<Snapshot>('/invoice-drafts/'+target.id+'/test-issuance').catch(()=>null);
   if(saved)setSnapshot(saved);
   return result.test_number;
@@ -296,7 +359,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  const numeric=(text:string,value:string,set:(v:string)=>void,maxDecimals:number,min=0,max?:number)=><label>{text}<input type="number" required min={min} max={max} step={10**-maxDecimals} value={value} onChange={e=>set(e.target.value)}/></label>;
  const quotePdf=quote&&draft&&draft.version>0&&!dirty?base+path+'/'+draft.id+'/pdf?version='+draft.version+'&locale='+locale:null;
  const ui=designLabels[locale], formId=sectionId+'-editor';
- const editable=!!(draft&&canWrite&&!draft.testIssuance?.test_number&&!draft.convertedDraftId);
+ const editable=!!(draft&&canWrite&&!draft.testIssuance?.test_number&&!draft.convertedDraftId&&!draft.officialIssued);
  const currentRuns=history??draft?.runs??[];
  const buyer=draft&&(snapshot?.buyer.name??(quote&&!dirty?draft.savedBuyerName:null)??partners.find(p=>p.id===draft.partnerId)?.name);
  const g=guides[locale],activeServices=products.filter(p=>p.active);
@@ -304,7 +367,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  const focusBuyer=()=>requestAnimationFrame(()=>document.getElementById(sectionId+'-buyer')?.focus());
  const startNew=()=>{if(canReplace()){
   clearInvoiceLink();const initial=blank();replace(recurring?{...initial,dueDate:'',title:'',active:false,intervalMonths:1}:quote?{...initial,dueDate:dueDate(initial.invoiceDate,30)}:initial);
-  if(invoice)focusBuyer();
+  if(invoice){if(stage==='TEST'||stage==='ISSUED')switchStageForNewDraft();focusBuyer();}
  }};
  function chooseService(id:string){
   const p=activeServices.find(x=>x.id===id);
@@ -321,6 +384,12 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   const form=document.getElementById(formId) as HTMLFormElement|null;
   if(form?.reportValidity()){previewAfterSave.current=true;form.requestSubmit()}
  }
+ function showDraftPdf(){
+  if(!draft||busy)return;
+  if(draft.version>0&&!dirty){setPreview(true);void viewPdf(draft.id,draft.version);return;}
+  const form=document.getElementById(formId) as HTMLFormElement|null;
+  if(form?.reportValidity()){pdfAfterSave.current=true;form.requestSubmit();}
+ }
  const newButton=canWrite&&<button className="primary-button" type="button" disabled={busy} onClick={startNew}><Icon name="plus"/>{invoice?g.start:t.new}</button>;
  return <section id={sectionId} className="sales-workspace" aria-labelledby={sectionId+'-heading'}>
   <header className="sales-hero">
@@ -329,29 +398,49 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    {newButton}
   </header>
   {invoice&&<div className="guided-shortcuts"><a href="#partners">{g.customers}</a><a href="#catalog">{g.services}</a></div>}
+  {invoice&&<div className="invoice-stage-filters" role="group" aria-label={actions.filters}>{invoiceStages.map(key=><button
+   key={key} type="button" className="secondary-button" aria-pressed={stage===key} data-invoice-stage={key}
+   onClick={()=>pickStage(key)} disabled={busy}>{actions[key]}</button>)}</div>}
+  {workMessage&&<p className={workMessage==='deleteConflict'?'feedback error':'feedback success'} role={workMessage==='deleteConflict'?'alert':'status'}>{actions[workMessage]}</p>}
   {notice&&<p className={notice==='saved'?'feedback success':'feedback error'} role={notice==='saved'?'status':'alert'}>{notice==='notConvertible'?qt.notConvertible:t[notice]}</p>}
   {loading?<p className="loading" role="status">{t.loading}</p>:rows.length>0&&<div className="saved-documents">
-   <h2>{ui.documents}</h2><ul className="document-list">{rows.map(r=><li key={r.id}>
-    <button className={draft?.id===r.id?'document-row selected':'document-row'} aria-pressed={draft?.id===r.id} data-document-id={r.id} type="button" disabled={busy} onClick={()=>void open(r.id)}>
+   <h2>{invoice&&stage!=='ALL'?actions[stage]:ui.documents}</h2><ul className="document-list">{rows.map(r=><li key={r.id}>
+    {invoice&&r.official_reference?<a className="document-row" data-document-id={r.id} href={'#booked-invoice/'+r.id}>
+     <span className="document-icon"><Icon name="invoice" size={19}/></span>
+     <span className="document-identity"><strong>{r.partner_name}</strong><small>{r.official_reference} · {shortDate(r.invoice_date,locale)}</small></span>
+     <span className="document-value"><strong>{money(r.total,locale)}</strong><small>{actions.issued}</small></span><Icon name="arrow" size={16}/>
+    </a>:<button className={draft?.id===r.id?'document-row selected':'document-row'} aria-pressed={draft?.id===r.id} data-document-id={r.id} type="button" disabled={busy} onClick={()=>void open(r.id)}>
      <span className="document-icon"><Icon name={recurring?'contract':quote?'quote':'invoice'} size={19}/></span>
      <span className="document-identity"><strong>{recurring?r.title:r.partner_name}</strong><small>{recurring?r.partner_name+' · ':''}{r.test_number&&r.test_number+' · '}<time dateTime={r.invoice_date}>{shortDate(r.invoice_date,locale)}</time></small></span>
      <span className="document-value"><strong>{money(r.total,locale)}</strong><small>{recurring?(!r.active?ct.pausedTag:!r.next_due_on||r.due_date&&r.next_due_on>r.due_date?ct.endedTag:ct.activeTag):r.converted_draft_id?qt.convertedBadge:r.test_number?t.issued:ui.stored}</small></span>
      <Icon name="arrow" size={16}/>
-    </button>
+    </button>}
+    {invoice&&<div className="invoice-row-tools">
+     {r.official_reference&&canWrite&&<a href={'#credits/'+r.id}>{actions.correction}</a>}
+     {!r.official_reference&&r.test_number&&<button type="button" disabled={busy} onClick={()=>void viewPdf(r.id,r.version,true)}>{actions.peek}</button>}
+     {!r.official_reference&&!r.test_number&&canWrite&&<>
+      <button type="button" data-edit-draft disabled={busy} onClick={()=>void open(r.id)}>{actions.edit}</button>
+      <button type="button" data-delete-draft disabled={busy} onClick={()=>void deleteDraft(r.id,r.version)}>{actions.remove}</button>
+     </>}
+    </div>}
    </li>)}</ul>
    {(page>0||rows.length===25)&&<div className="document-pagination">{page>0&&<button className="secondary-button" type="button" disabled={loading} onClick={()=>setPage(page-1)}>{t.previous}</button>} {rows.length===25&&<button className="secondary-button" type="button" disabled={loading} onClick={()=>setPage(page+1)}>{t.next}</button>}</div>}
   </div>}
+  {!loading&&!rows.length&&page>0&&<div className="document-pagination">
+   <button className="secondary-button" type="button" onClick={()=>setPage(page-1)}>{t.previous}</button>
+  </div>}
   {!draft&&!loading&&<div className="document-empty">
    <span className="empty-icon"><Icon name={recurring?'contract':quote?'quote':'invoice'} size={28}/></span>
-   <div><h2>{!rows.length?(recurring?ct.empty:quote?ui.quoteEmpty:ui.empty):ui.empty}</h2>{!rows.length&&recurring&&<p>{ct.emptyHint}</p>}{quote&&!rows.length&&<p>{ui.quoteEmptyHint}</p>}</div>
+   <div><h2>{!rows.length?(recurring?ct.empty:quote?ui.quoteEmpty:stage==='ISSUED'?actions.emptyIssued:stage==='TEST'?actions.emptyTest:stage==='DRAFT'?actions.emptyDraft:ui.empty):ui.empty}</h2>{!rows.length&&recurring&&<p>{ct.emptyHint}</p>}{quote&&!rows.length&&<p>{ui.quoteEmptyHint}</p>}</div>
   </div>}
   {invoice&&draft&&<section className="invoice-guide" aria-label={g.intro}>
    <ol>{[g.first,g.second,g.third].map((step,i)=><li key={step} aria-current={i+1===guideStep?'step':undefined}>{i+1}. {step}</li>)}</ol>
    {!draft.testIssuance?.test_number&&<p>{guideStep===1?g.selectBuyer:guideStep===2?(activeServices.length?g.selectService:g.noService):g.reviewHint}</p>}
    {guideStep===1&&editable&&<button className="secondary-button invoice-guide-action" type="button" onClick={focusBuyer}>{t.choose}</button>}
    {guideStep===2&&editable&&(activeServices.length?<button className="secondary-button invoice-guide-action" type="button" onClick={()=>document.getElementById(sectionId+'-service')?.focus()}>{g.linePick}</button>:<a href="#catalog">{g.manage}</a>)}
+   {guideStep===3&&editable&&<button id="invoice-view-draft-pdf" className="secondary-button" type="button" disabled={busy} onClick={showDraftPdf}>{actions.peek}</button>}
    {guideStep===3&&editable&&(!preview||dirty)&&<button className="primary-button invoice-guide-action" type="button" disabled={busy} onClick={reviewDraft}>{g.saveReview}</button>}
-   {guideStep===3&&preview&&editable&&draft.version>0&&!dirty&&canIssueReviewed&&<button className="primary-button invoice-guide-action" type="button" ref={acceptanceTrigger} disabled={busy} onClick={()=>void openOfficialPreview(true)} aria-haspopup="dialog">{locale==='sl'?'Preglej in izdaj račun':'Review and issue invoice'}</button>}
+   {guideStep===3&&preview&&editable&&draft.version>0&&!dirty&&canIssueReviewed&&<button className="primary-button invoice-guide-action" type="button" ref={acceptanceTrigger} disabled={busy} onClick={()=>void openOfficialPreview(true)} aria-haspopup="dialog">{actions.issue}</button>}
    {draft.version>0&&!dirty&&!draft.testIssuance?.test_number&&<a className="secondary-button invoice-guide-action" download
     href={base+'/invoice-drafts/'+draft.id+'/draft-pdf?version='+draft.version+'&locale='+locale}>{locale==='sl'?'Prenesi PDF osnutka':'Download draft PDF'}</a>}
    {draft.testIssuance?.test_number&&<a className="secondary-button invoice-guide-action" ref={downloadTrigger} download href={base+'/invoice-drafts/'+draft.id+'/test-issuance/pdf?locale='+locale}>{locale==='sl'?'Prenesi PDF':'Download PDF'}</a>}
@@ -462,6 +551,8 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
       disabled={busy||dirty||!!(draft.testIssuance?.test_number&&!snapshot)} onClick={()=>void copyInvoice()}>
       <Icon name="invoice"/>{copyLabels[locale].action}
      </button>}
+     {invoice&&canWrite&&draft.testIssuance?.test_number&&<button id="invoice-correct-test" className="secondary-button" type="button"
+       disabled={busy||!snapshot} onClick={()=>void copyInvoice(true)}>{actions.correction}</button>}
      {quotePdf&&<div className="quote-pdf-actions">
       <a href={quotePdf} target="_blank" rel="noopener"><Icon name="preview" size={17}/>{qt.pdfPreview}</a>
       <a href={quotePdf+'&download=true'} download><Icon name="download" size={17}/>{qt.pdfDownload}</a>
@@ -481,6 +572,11 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   </div>}
   {invoice&&<details className="catalog-option-panel" data-invoice-settings><summary>{g.advanced}</summary><div className="vat-card"><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} issuerRevision={issuerRevision} onSaved={()=>{setReadiness(null);setOfficial(null)}}/></div></details>}
   {invoice&&canIssue&&snapshot&&draft&&<InvoiceDelivery key={draft.id} base={base} id={draft.id} locale={locale} canWrite={canWrite}/>}
+  {pdfDocument&&<dialog ref={pdfDialog} className="invoice-pdf-dialog" onClose={()=>setPdfDocument(null)} aria-labelledby="invoice-pdf-title">
+   <header><h2 id="invoice-pdf-title">{pdfDocument.test?actions.peekTest:actions.peekDraft}</h2>
+   <div><a href={pdfDocument.url} target="_blank" rel="noopener">{actions.openTab}</a><button type="button" className="secondary-button" onClick={()=>pdfDialog.current?.close()}>{actions.close}</button></div></header>
+   <iframe src={pdfDocument.url} title={pdfDocument.test?actions.peekTest:actions.peekDraft}/>
+  </dialog>}
   {official&&<OfficialInvoicePreview data={official.data} locale={locale} onRefresh={()=>fetchOfficialPreview(official.id,official.version)} onRehearse={canIssue&&!official.issue?hash=>rehearseReview(official,hash):undefined} onSamplePdf={canIssue&&!official.issue?hash=>downloadReviewSample(official,hash):undefined} onIssue={canIssueReviewed&&official.issue?hash=>issueReviewed(official,hash):undefined} pdfHref={official.issue?base+'/invoice-drafts/'+official.id+'/test-issuance/pdf?locale='+locale:undefined} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>{if(official.issue)(acceptanceTrigger.current??downloadTrigger.current)?.focus();else officialTrigger.current?.focus()})}}/>}
  </section>;
 }

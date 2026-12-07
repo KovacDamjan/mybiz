@@ -73,7 +73,7 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
    <h4 id="official-rehearsal-title">{onIssue?(locale==='sl'?'Izdaja računa':'Invoice issuance'):t.rehearsal}</h4>
    {!onIssue&&<p>{t.rehearsalHint}</p>}
    <label><input type="checkbox" checked={ack} disabled={!mayConfirm} onChange={e=>setAck(e.target.checked)}/> {t.acknowledge}</label>
-   <button type="submit" disabled={!ack||!mayConfirm}>{onIssue?(locale==='sl'?'Izdaj račun':'Issue invoice'):t.confirm}</button>
+   <button type="submit" disabled={!ack||!mayConfirm}>{onIssue?(locale==='sl'?'Izdaj testni račun':'Issue test invoice'):t.confirm}</button>
    {onSamplePdf&&<button type="button" className="secondary-button" disabled={!mayConfirm} onClick={()=>void samplePdf()}>{t.pdf}</button>}
    {phase!=='idle'&&<p ref={message} tabIndex={isAlert?-1:undefined} role={isAlert?'alert':'status'}>{phase==='confirmed'&&onIssue?(locale==='sl'?'Račun je izdan: ':'Invoice issued: ')+issuedNumber:t[phase]}</p>}
    {issuedNumber&&pdfHref&&<a href={pdfHref} download>{locale==='sl'?'Prenesi PDF':'Download PDF'}</a>}

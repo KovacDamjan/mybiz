@@ -470,3 +470,16 @@ button.icon-button:disabled{opacity:.42}
 .catalog-option-panel summary{cursor:pointer;font-weight:650}
 .catalog-option-panel>div{margin-top:8px}
 @media(max-width:450px){.invoice-guide li{font-size:.77rem;padding-inline:5px}}
+
+.invoice-stage-filters{display:flex;flex-wrap:wrap;gap:.45rem;margin:1rem 0}
+.invoice-stage-filters [aria-pressed=true]{border-color:currentColor;font-weight:700;background:var(--canvas)}
+.invoice-row-tools{display:flex;flex-wrap:wrap;gap:.6rem;padding:.1rem .85rem .55rem 3.5rem}
+.invoice-row-tools button,.invoice-row-tools a{border:0;background:none;color:inherit;text-decoration:underline;text-underline-offset:.18em;font:inherit;font-size:.86rem;cursor:pointer;padding:.25rem .4rem}
+.invoice-row-tools button:disabled{opacity:.5;cursor:default}
+.invoice-pdf-dialog{width:min(94vw,940px);max-width:94vw;height:min(88vh,960px);max-height:88vh;box-sizing:border-box;padding:.8rem;border:1px solid currentColor;border-radius:.9rem;background:var(--canvas);color:inherit}
+.invoice-pdf-dialog[open]{display:flex;flex-direction:column;gap:.7rem}
+.invoice-pdf-dialog::backdrop{background:#102018a0}
+.invoice-pdf-dialog header,.invoice-pdf-dialog header>div{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap}
+.invoice-pdf-dialog header h2{margin:0;font-size:1.15rem}
+.invoice-pdf-dialog iframe{flex:1;min-height:0;width:100%;border:0;background:#fff}
+@media(max-width:480px){.invoice-row-tools{padding-left:.6rem}.invoice-pdf-dialog{height:92vh;max-height:92vh}}

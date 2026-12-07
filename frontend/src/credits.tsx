@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
 import {CreditBatch} from './credit-batch';
@@ -47,6 +47,7 @@ function creditLabel(l:SourceLine,v:string|undefined,locale:Locale){try{return m
 
 export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite:boolean}){
  const t=labels[locale], root='/api/v1/organizations/'+org+'/credit-note-drafts';
+ const handledSource=useRef('');
  const [mode,setMode]=useState<Mode>('OFFICIAL'),[testSources,setTestSources]=useState(false);
  const [sources,setSources]=useState<Invoice[]>([]),[rows,setRows]=useState<Row[]>([]);
  const [sourcePage,setSourcePage]=useState(0),[listPage,setListPage]=useState(0),[loading,setLoading]=useState(true);
@@ -76,11 +77,24 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
   setEditing({id:d.id,source:d.source,reason:d.reason,version:d.version,
    selected:Object.fromEntries(d.lines.map(l=>[l.position,compact(l.quantity)]))});setDirty(false);
  }
- async function start(id:string){
+ useEffect(()=>{
+  if(!canWrite)return;
+  function followSource(){
+   const match=/^#credits\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i.exec(location.hash);
+   if(!match){handledSource.current='';return;}
+   if(busy||handledSource.current===match[1])return;
+   handledSource.current=match[1];
+   void start(match[1],'OFFICIAL');
+  }
+  window.addEventListener('hashchange',followSource);followSource();
+  return()=>window.removeEventListener('hashchange',followSource);
+ },[org,canWrite,busy,dirty,mode]);
+ async function start(id:string,sourceMode:Mode=mode){
   if(!id||busy||!canWrite||!canReplace())return;
   setBusy(true);setNotice(null);
   try{
-   const source=await api<Source>('/sources/'+id+'?mode='+mode);
+   const source=await api<Source>('/sources/'+id+'?mode='+sourceMode);
+   if(sourceMode!==mode){setMode(sourceMode);setSourcePage(0);setListPage(0);}
    setEditing({id:crypto.randomUUID(),source,reason:'',version:0,selected:{}});setDirty(false);
   }catch(e){setNotice(e instanceof Error&&e.message==='422'?'unsupported':'error')}
   finally{setBusy(false)}

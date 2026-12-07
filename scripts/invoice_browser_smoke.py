@@ -1209,7 +1209,12 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert catalog_saved["total"]=="13.46" and catalog_saved["lines"][0]["price"]=="13.4600", catalog_saved
             click("#invoice-drafts .invoice-guide button.invoice-guide-action")
             eventually(lambda: js("return !!document.querySelector('#invoice-drafts-preview');"))
-            click("//section[@id='invoice-drafts']//button[normalize-space(.)='Review and issue invoice']", "xpath")
+            click("#invoice-view-draft-pdf")
+            eventually(lambda: js("return document.querySelector('.invoice-pdf-dialog[open] iframe')?.getAttribute('src').startsWith('blob:');"))
+            assert js("return !!document.querySelector('#invoice-drafts-editor') && !document.querySelector('#invoice-drafts .issued-status');")
+            click(".invoice-pdf-dialog header button")
+            eventually(lambda: js("return !document.querySelector('.invoice-pdf-dialog[open]');"))
+            click("//section[@id='invoice-drafts']//button[normalize-space(.)='Review and issue test invoice']", "xpath")
             eventually(lambda: js("return !!document.querySelector('dialog[open] .official-rehearsal button[type=submit]');"))
             assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
             click(".official-rehearsal input")

@@ -699,3 +699,21 @@ if shutil.which("pdftotext"):
         extracted=subprocess.check_output(["pdftotext","-","-"],input=pdf).decode()
         assert all(x in extracted for x in ("SERVICE PERIOD",service_start.isoformat(),service_end.isoformat()))
 print("Service range smoke passed: exact dates on draft, preview, numbered test snapshot and PDF")
+
+# The worklist separates persisted states and destructive actions are versioned and owner-only.
+editable_id=str(uuid.uuid4())
+editable_path=drafts+"/"+editable_id
+editable_draft=req(editable_path,200,"PUT",period_args,csrf=True)
+assert any(x["id"]==editable_id for x in req(drafts+"?stage=DRAFT"))
+assert any(x["id"]==period_path.rsplit("/",1)[1] for x in req(drafts+"?stage=TEST"))
+assert all(not x["test_number"] for x in req(drafts+"?stage=DRAFT"))
+assert all(x["official_reference"] for x in req(drafts+"?stage=ISSUED"))
+req(drafts+"?stage=invalid",400)
+req(editable_path+"?version=1",403,"DELETE")
+req(f"/api/v1/organizations/{other_org}/invoice-drafts/{editable_id}?version=1",403,"DELETE",csrf=True)
+req(editable_path+"?version=2",409,"DELETE",csrf=True)
+req(editable_path+"?version="+str(editable_draft["version"]),204,"DELETE",csrf=True)
+req(editable_path,404)
+req(period_path+"?version=1",409,"DELETE",csrf=True)
+assert req(period_path+"/test-issuance")==range_snapshot
+print("Invoice worklist passed: separate lifecycle states, scoped draft deletion, locked test record")

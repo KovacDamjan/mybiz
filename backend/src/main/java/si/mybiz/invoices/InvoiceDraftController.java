@@ -198,9 +198,38 @@ public class InvoiceDraftController {
 
     @GetMapping
     public List<Map<String,Object>> list(Principal user, @PathVariable UUID org,
-                                         @RequestParam(defaultValue="0") int page) {
+                                         @RequestParam(defaultValue="0") int page,
+                                         @RequestParam(required=false,defaultValue="") String stage) {
         access.require(user, org, false);
         if (page < 0 || page > 1_000_000) throw bad();
+        if(!stage.isEmpty()){
+            // Worklist views use the locked buyer/date/total rather than a subsequently edited master record.
+            String condition=switch(stage){
+                case "ALL"->"true";
+                case "DRAFT"->"t.draft_id is null and i.draft_id is null";
+                case "TEST"->"t.draft_id is not null and i.draft_id is null";
+                case "ISSUED"->"i.draft_id is not null";
+                default->throw bad();
+            };
+            String order=switch(stage){
+                case "TEST"->"t.issued_on desc,t.sequence_number desc,d.id";
+                case "ISSUED"->"i.issued_on desc,i.sequence_number desc,d.id";
+                default->"d.updated_at desc,d.id";
+            };
+            return db.queryForList("""
+                select d.id,d.partner_id,d.version,
+                  coalesce(i.snapshot#>>'{buyer,name}',t.snapshot#>>'{buyer,name}',p.name) as partner_name,
+                  coalesce(i.issued_on,t.issued_on,d.invoice_date)::text as invoice_date,
+                  coalesce(i.snapshot->>'dueDate',t.snapshot->>'dueDate',d.due_date::text) as due_date,
+                  coalesce(i.snapshot->>'total',t.snapshot->>'total',d.total::text) as total,
+                  t.test_number,case when i.draft_id is not null then i.issue_year||'-'||i.sequence_number end as official_reference
+                from invoice_drafts d join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
+                left join test_invoice_issuances t on t.organization_id=d.organization_id and t.draft_id=d.id
+                left join official_invoices i on i.organization_id=d.organization_id and i.draft_id=d.id
+                where d.organization_id=? and %s
+                order by %s limit 25 offset ?
+                """.formatted(condition,order),org,page*25);
+        }
         return db.queryForList("""
             select d.id,d.partner_id,p.name as partner_name,d.invoice_date::text as invoice_date,d.due_date::text as due_date,d.total::text as total,d.version,t.test_number
             from invoice_drafts d join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
@@ -216,6 +245,26 @@ public class InvoiceDraftController {
         return read(org, id);
     }
 
+    @DeleteMapping("/{id}")
+    @Transactional
+    public ResponseEntity<Void> delete(Principal user,@PathVariable UUID org,@PathVariable UUID id,@RequestParam long version){
+        access.require(user,org,true);
+        if(version<1)throw bad();
+        if(issuance.lockDraft(org,id)!=version||isIssued(org,id))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or was issued");
+        // References from converted quotes and recurring runs also prevent deletion.
+        if(db.update("delete from invoice_drafts where organization_id=? and id=? and version=?",org,id,version)!=1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed");
+        return ResponseEntity.noContent().build();
+    }
+
+    private boolean isIssued(UUID org,UUID id){
+        return Boolean.TRUE.equals(db.queryForObject("""
+            select exists(select 1 from test_invoice_issuances where organization_id=? and draft_id=?)
+              or exists(select 1 from official_invoices where organization_id=? and draft_id=?)
+            """,Boolean.class,org,id,org,id));
+    }
+
     @PutMapping("/{id}")
     @Transactional
     public Map<String,Object> save(Principal user, @PathVariable UUID org, @PathVariable UUID id, @RequestBody Draft draft) {
@@ -227,7 +276,7 @@ public class InvoiceDraftController {
                 || (draft.serviceStartDate()==null && draft.serviceDate().isAfter(draft.invoiceDate()))))
             || (draft.serviceStartDate()!=null && (draft.serviceDate()==null || draft.serviceStartDate().getYear()<1900
                 || draft.serviceStartDate().isAfter(draft.serviceDate()))) || draft.lines()==null || draft.lines().isEmpty()) throw bad();
-        if (draft.version()>0 && (issuance.lockDraft(org,id)!=draft.version() || !issuance.summary(org,id).isEmpty()))
+        if (draft.version()>0 && (issuance.lockDraft(org,id)!=draft.version() || isIssued(org,id)))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or was test-issued");
         if (db.queryForObject("""
             select count(*) from business_partners where organization_id=? and id=?
@@ -272,6 +321,8 @@ public class InvoiceDraftController {
             from invoice_draft_lines where organization_id=? and draft_id=? order by position
             """, org,id));
         draft.put("test_issuance", issuance.summary(org,id));
+        if(Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from official_invoices where organization_id=? and draft_id=?)",Boolean.class,org,id)))
+            draft.put("official_issued",true);
         return draft;
     }
 
