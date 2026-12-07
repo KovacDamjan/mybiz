@@ -548,6 +548,34 @@ if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
     req(api+"/partners/"+archived_copy_partner,200,"PUT",{**archived_profile,"active":False},csrf=True)
     verify_final_review(base, os.environ["MYBIZ_OWNER_USERNAME"], os.environ["MYBIZ_OWNER_PASSWORD"],
                         peek["buyer"]["name"], pre_path.rsplit("/", 1)[-1], cfg["testIssuance"], credit_test_source, finance_browser_source, linked_records, archived_copy_source)
+# Reviewed acceptance uses the same validated snapshot but never occupies official numbering.
+reviewed_id=str(uuid.uuid4())
+reviewed_path=drafts+"/"+reviewed_id
+reviewed=req(reviewed_path,200,"PUT",{**pre,"serviceDate":today.isoformat()},csrf=True)
+review=req(reviewed_path+"/official-preview?version="+str(reviewed["version"]))
+review_confirmation={**confirmation,"version":reviewed["version"],"reviewFingerprint":review["reviewFingerprint"]}
+issue_reviewed=reviewed_path+"/issue-reviewed"
+if cfg["testIssuance"]:
+    req(issue_reviewed,403,"POST",review_confirmation)
+    req(issue_reviewed,400,"POST",{**review_confirmation,"acknowledged":False},csrf=True)
+    req(issue_reviewed,409,"POST",{**review_confirmation,"reviewFingerprint":"0"*64},csrf=True)
+    req(reviewed_path+"/test-issuance",404)
+    req(f"/api/v1/organizations/{other_org}/invoice-drafts/{reviewed_id}/issue-reviewed",
+        403,"POST",review_confirmation,csrf=True)
+    frozen_review=req(issue_reviewed,200,"POST",review_confirmation,csrf=True)
+    assert frozen_review["mode"]=="TEST" and frozen_review["test_number"].startswith("TEST-")
+    assert req(issue_reviewed,200,"POST",review_confirmation,csrf=True)==frozen_review
+    req(issue_reviewed,409,"POST",{**review_confirmation,"reviewFingerprint":"0"*64},csrf=True)
+    req(reviewed_path,409,"PUT",{**pre,"version":reviewed["version"],"serviceDate":today.isoformat()},csrf=True)
+    assert req(reviewed_path+"/test-issuance")["total"]==review["total"]
+    req(api+"/booked-invoices/"+reviewed_id,404)
+    pdf=req(reviewed_path+"/test-issuance/pdf?locale=sl")
+    if shutil.which("pdftotext"):
+        extracted=subprocess.check_output(["pdftotext","-","-"],input=pdf).decode()
+        assert all(x in extracted for x in ("TESTNI RAČUN","Ni veljaven račun",frozen_review["test_number"],"94. členu","IBAN:"))
+else:
+    req(issue_reviewed,404,"POST",review_confirmation,csrf=True)
+
 assert req(preview_path) == peek and req(pre_path)["version"] == 2 and not req(pre_path)["test_issuance"]
 req(pre_path + "/official-preview?version=1", 409)
 req(pre_path + "/official-preview?version=0", 400)

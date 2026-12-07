@@ -57,6 +57,14 @@ class InvoicePdfRenderer {
         var number=value(data,"number");
         if (!"TEST".equals(value(data,"mode")) || !number.matches("TEST-[0-9]{4}-[0-9]+"))
             throw new IllegalArgumentException("Only a test invoice snapshot can be rendered");
+        if (value(data,"reviewFingerprint").matches("[0-9a-f]{64}")) {
+            var issue=LocalDate.parse(value(data,"issuedOn"));
+            if (!number.startsWith("TEST-"+issue.getYear()+"-")
+                || !"SI_SMALL_BUSINESS_EXEMPT".equals(value(data,"vatStatus")))
+                throw new IllegalArgumentException("Only a supported reviewed test snapshot can be rendered");
+            var subtotal=BookedInvoiceContent.verifiedSubtotal(data,issue);
+            return render(data,number,number,sl?SL:EN,sl,Kind.BOOKED_SAMPLE,subtotal.toPlainString());
+        }
         return render(data,number,number,sl?SL:EN,sl,Kind.TEST,null);
     }
 

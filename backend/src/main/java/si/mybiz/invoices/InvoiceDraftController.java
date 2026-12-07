@@ -134,6 +134,16 @@ public class InvoiceDraftController {
         return issuance.issue(org,id,request.version(),user);
     }
 
+    @PostMapping("/{id}/issue-reviewed")
+    public ResponseEntity<Map<String,Object>> issueReviewed(Principal user, @PathVariable UUID org,
+            @PathVariable UUID id, @RequestBody ReviewRehearsal request) {
+        access.require(user,org,true);
+        if (request.version()==null || request.version()<1 || !Boolean.TRUE.equals(request.acknowledged())
+            || request.reviewFingerprint()==null || !request.reviewFingerprint().matches("[0-9a-f]{64}")) throw bad();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+            .body(issuance.issueReviewed(org,id,request.version(),request.reviewFingerprint(),user));
+    }
+
     @GetMapping(value="/{id}/test-issuance", produces="application/json")
     public String testSnapshot(Principal user, @PathVariable UUID org, @PathVariable UUID id) {
         access.require(user,org,false);

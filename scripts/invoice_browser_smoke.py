@@ -1185,6 +1185,11 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             replace_text(price_field,"13.46")
             override_name="One-time quoted service override"
             replace_text("#invoice-drafts-editor .line-card textarea",override_name)
+            if rehearsal:
+                js("""const [issue,,service]=document.querySelectorAll('#invoice-drafts-editor input[type=date]');
+                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(service,issue.value);
+                    service.dispatchEvent(new Event('input',{bubbles:true}));
+                    service.dispatchEvent(new Event('change',{bubbles:true}));""")
             click("#invoice-drafts button[form=invoice-drafts-editor]")
             eventually(lambda: js("return document.querySelector('#invoice-drafts .feedback.success')?.textContent==='Draft saved.';"))
             catalog_invoice=js("return document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]').dataset.documentId;")
@@ -1194,13 +1199,16 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             if rehearsal:
                 click("#invoice-drafts .invoice-guide button.invoice-guide-action")
                 eventually(lambda: js("return !!document.querySelector('#invoice-drafts-preview');"))
-                click("//section[@id='invoice-drafts']//button[normalize-space(.)='Prepare test PDF']", "xpath")
-                assert "test number" in call("GET", root+"/alert/text")
-                call("POST", root+"/alert/accept", {})
+                click("//section[@id='invoice-drafts']//button[normalize-space(.)='Review and issue invoice']", "xpath")
+                assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
+                click(".official-rehearsal input")
+                click(".official-rehearsal button[type=submit]")
+                eventually(lambda: js("return document.querySelector('dialog[open] [role=status]:last-of-type')?.textContent.includes('Invoice issued: TEST-') || !!document.querySelector('dialog[open] [download]');"))
+                click("//dialog[@open]/button[normalize-space(.)='Close']", "xpath")
                 eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale=en');"))
                 pdf_from_selected_invoice()
             else:
-                assert js("return ![...document.querySelectorAll('#invoice-drafts button')].some(b=>b.textContent.trim()==='Prepare test PDF');")
+                assert js("return ![...document.querySelectorAll('#invoice-drafts button')].some(b=>b.textContent.trim()==='Review and issue invoice');")
 
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
             eventually(lambda: js("return document.documentElement.clientWidth>900;"))

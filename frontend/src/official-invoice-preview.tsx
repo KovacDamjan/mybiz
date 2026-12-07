@@ -13,18 +13,18 @@ const labels={
  en:{title:'Final invoice review',notice:'Preview without a number. This invoice has not been issued, and live issuance is unavailable.',seller:'Seller',buyer:'Customer',tax:'Tax number',registration:'Registration number',issue:'Issue date',service:'Service date',due:'Due date',payment:'Payment',transfer:'Bank transfer',vat:'VAT status',exempt:'Small-business exemption (as attested by you)',discount:'Invoice discount',total:'Amount due',close:'Back to draft',items:'Invoice lines',notes:'Notes',rehearsal:'Confirmation rehearsal',rehearsalHint:'This only tests the confirmation step. The invoice stays a draft and gets no number.',acknowledge:'I have reviewed the invoice details.',confirm:'Test confirmation',pdf:'Download sample PDF',downloading:'Preparing sample PDF…',pdfError:'Could not prepare the sample PDF.',checking:'Checking details…',confirmed:'Confirmation passed. No invoice was issued.',stale:'The details have changed. Refresh the review and check them again.',refresh:'Refresh review',refreshing:'Refreshing review…',refreshed:'The details are refreshed. Review them again before confirming.',reloadError:'Could not refresh the review. Try again.',unavailable:'This review can no longer be refreshed. Return to the draft list and reopen the saved draft.',error:'Confirmation failed. Try again.'},
 };
 
-export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,onRefresh,onSamplePdf}:{data:OfficialSnapshot;locale:Locale;onClose:()=>void;
- onRehearse?:(fingerprint:string)=>Promise<void>;onSamplePdf?:(fingerprint:string)=>Promise<void>;onRefresh:()=>Promise<OfficialSnapshot>}){
+export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,onRefresh,onSamplePdf,onIssue,pdfHref}:{data:OfficialSnapshot;locale:Locale;onClose:()=>void;
+ onRehearse?:(fingerprint:string)=>Promise<void>;onSamplePdf?:(fingerprint:string)=>Promise<void>;onRefresh:()=>Promise<OfficialSnapshot>;onIssue?:(fingerprint:string)=>Promise<string>;pdfHref?:string}){
  const ref=useRef<HTMLDialogElement>(null), heading=useRef<HTMLHeadingElement>(null),message=useRef<HTMLParagraphElement>(null);
- const [data,setData]=useState(initial),[ack,setAck]=useState(false);
+ const [data,setData]=useState(initial),[ack,setAck]=useState(false),[issuedNumber,setIssuedNumber]=useState('');
  const [phase,setPhase]=useState<'idle'|'checking'|'confirmed'|'stale'|'error'|'refreshing'|'refreshed'|'reloadError'|'unavailable'|'downloading'|'pdfError'>('idle');
  const mayConfirm=phase==='idle'||phase==='refreshed'||phase==='error'||phase==='pdfError';
  const working=useRef(false);
  async function rehearse(event:FormEvent){
   event.preventDefault();
-  if(!onRehearse||!ack||working.current||!mayConfirm)return;
+  if((!onRehearse&&!onIssue)||!ack||working.current||!mayConfirm)return;
   working.current=true;setPhase('checking');
-  try{await onRehearse(data.reviewFingerprint);setPhase('confirmed')}
+  try{if(onIssue)setIssuedNumber(await onIssue(data.reviewFingerprint));else await onRehearse?.(data.reviewFingerprint);setPhase('confirmed')}
   catch(e){setAck(false);setPhase(e instanceof Error&&['409','404'].includes(e.message)?'stale':'error')}
   finally{working.current=false}
  }
@@ -58,7 +58,7 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
   {record.registrationNumber&&<div>{t.registration}: {record.registrationNumber}</div>}
  </div>;
  return <dialog ref={ref} className="official-review" aria-labelledby="official-review-title" onCancel={e=>{e.preventDefault();onClose()}}>
-  <header><h3 id="official-review-title" ref={heading} tabIndex={-1}>{t.title}</h3><p role="status">{t.notice}</p></header>
+  <header><h3 id="official-review-title" ref={heading} tabIndex={-1}>{t.title}</h3><p role="status">{onIssue?(locale==='sl'?'Preizkusni dokument. Po potrditvi dobi številko in ga ni več mogoče urejati.':'Acceptance document. Confirmation assigns a number and locks the invoice.'):t.notice}</p></header>
   <p id="official-review-delivery-limit">{locale==='sl'
    ?'Predogled ne preverja statusa kupca. Proračunskemu uporabniku moraš poslati e-račun, ki ga MyBiz še ne izdaja.'
    :'This review does not verify the customer’s status. Budget users require a structured e-invoice, which MyBiz does not yet issue.'}</p>
@@ -69,15 +69,16 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
   <ol>{data.lines.map((l,i)=><li key={i}><strong className="official-review-text">{l.description}</strong><div>{decimal(l.quantity)} {l.unit} × {decimal(l.price)} {data.currency} ({decimal(l.discount)} %) = {decimal(l.amount)} {data.currency}</div></li>)}</ol>
   <dl><dt>{t.discount}</dt><dd>{decimal(data.documentDiscount)} %</dd><dt><strong>{t.total}</strong></dt><dd><strong>{decimal(data.total)} {data.currency}</strong></dd></dl>
   {data.notes&&<><h4>{t.notes}</h4><p className="official-review-text">{data.notes}</p></>}
-  {onRehearse&&<form className="official-rehearsal" onSubmit={rehearse} aria-labelledby="official-rehearsal-title">
-   <h4 id="official-rehearsal-title">{t.rehearsal}</h4>
-   <p>{t.rehearsalHint}</p>
+  {(onRehearse||onIssue)&&<form className="official-rehearsal" onSubmit={rehearse} aria-labelledby="official-rehearsal-title">
+   <h4 id="official-rehearsal-title">{onIssue?(locale==='sl'?'Izdaja računa':'Invoice issuance'):t.rehearsal}</h4>
+   {!onIssue&&<p>{t.rehearsalHint}</p>}
    <label><input type="checkbox" checked={ack} disabled={!mayConfirm} onChange={e=>setAck(e.target.checked)}/> {t.acknowledge}</label>
-   <button type="submit" disabled={!ack||!mayConfirm}>{t.confirm}</button>
+   <button type="submit" disabled={!ack||!mayConfirm}>{onIssue?(locale==='sl'?'Izdaj račun':'Issue invoice'):t.confirm}</button>
    {onSamplePdf&&<button type="button" className="secondary-button" disabled={!mayConfirm} onClick={()=>void samplePdf()}>{t.pdf}</button>}
-   {phase!=='idle'&&<p ref={message} tabIndex={isAlert?-1:undefined} role={isAlert?'alert':'status'}>{t[phase]}</p>}
+   {phase!=='idle'&&<p ref={message} tabIndex={isAlert?-1:undefined} role={isAlert?'alert':'status'}>{phase==='confirmed'&&onIssue?(locale==='sl'?'Račun je izdan: ':'Invoice issued: ')+issuedNumber:t[phase]}</p>}
+   {issuedNumber&&pdfHref&&<a href={pdfHref} download>{locale==='sl'?'Prenesi PDF':'Download PDF'}</a>}
    {(phase==='stale'||phase==='reloadError')&&<button type="button" className="secondary-button" onClick={()=>void refresh()}>{t.refresh}</button>}
   </form>}
-  <button type="button" onClick={onClose}>{t.close}</button>
+  <button type="button" onClick={onClose}>{issuedNumber?(locale==='sl'?'Zapri':'Close'):t.close}</button>
  </dialog>;
 }
