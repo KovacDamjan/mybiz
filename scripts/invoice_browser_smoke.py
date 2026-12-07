@@ -1199,6 +1199,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#invoice-drafts .invoice-guide button.invoice-guide-action")
             eventually(lambda: js("return !!document.querySelector('#invoice-drafts-preview');"))
             click("//section[@id='invoice-drafts']//button[normalize-space(.)='Review and issue invoice']", "xpath")
+            eventually(lambda: js("return !!document.querySelector('dialog[open] .official-rehearsal button[type=submit]');"))
             assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
             click(".official-rehearsal input")
             click(".official-rehearsal button[type=submit]")
