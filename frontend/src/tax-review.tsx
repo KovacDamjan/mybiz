@@ -252,11 +252,13 @@ function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;loc
 
 const fieldMap={
  sl:{heading:'Povezava z obrazcem DDD-DDD',details:'Del VI · pregled vnosov za 2026',unmapped:'Za izbrano leto povezava s polji obrazca še ni preverjena. Vnose lahko še vedno shraniš.',
+   provisional:'2027 · delovni prikaz po poljih iz 2026',provisionalNote:'Številke polj so iz obrazca 2026. Za leto 2027 niso potrjene. Ta prikaz ni obrazec za oddajo in ne omogoča prenosa XML.',
    note:'Prikazani so tvoji vnosi, ne izračun davka. Pregled ni pripravljen za oddajo.',
    hasSource:'Vir je vnesen',needsSource:'Manjka vir',needsPeriod:'Manjka ujemajoče se obdobje podlage',local:'Neshranjeni vnosi',saved:'Shranjena različica',missing:'Ni vneseno',bad:'Neveljaven znesek',
    outside:'Plačane akontacije in prispevki ostanejo ločena evidenca. Neto uskladitev ne nadomesti ločenih zneskov.',
    labels:['Prihodki po računovodskih pravilih','Zmanjšanja prihodkov','Povečanja prihodkov','Odmerjene akontacije']},
  en:{heading:'DDD-DDD form reference',details:'Part VI · 2026 input review',unmapped:'Form fields have not been verified for the selected year. You can still save your inputs.',
+   provisional:'2027 · working view using the 2026 fields',provisionalNote:'Field numbers come from the 2026 form and are not confirmed for 2027. This view is not for filing and does not provide an XML download.',
    note:'These are your inputs, not a tax calculation. This review is not ready to file.',
    hasSource:'Source entered',needsSource:'Source missing',needsPeriod:'Matching evidence period missing',local:'Unsaved inputs',saved:'Saved revision',missing:'Not entered',bad:'Invalid amount',
    outside:'Paid advances and contributions stay separate. A net adjustment does not replace both separate amounts.',
@@ -283,8 +285,9 @@ function DddFieldMap({year,inputs,dirty,revision,locale}:{year:number;inputs:Inp
  }
  return <section id="tax-ddd-map" className="paper-card" aria-labelledby="tax-ddd-map-heading">
   <header className="paper-heading"><h2 id="tax-ddd-map-heading">{t.heading}</h2></header>
-  {year!==2026?<p data-ddd-unmapped>{t.unmapped}</p>:<>
-   <p>{t.details}{dirty?' · '+t.local:revision>0?' · '+t.saved+' '+revision:''}</p>
+  {year!==2026&&year!==2027?<p data-ddd-unmapped>{t.unmapped}</p>:<>
+   <p>{year===2027?t.provisional:t.details}{dirty?' · '+t.local:revision>0?' · '+t.saved+' '+revision:''}</p>
+   {year===2027&&<p data-ddd-provisional><strong>{t.provisionalNote}</strong></p>}
    <p>{t.note}</p>
    <dl className="tax-ddd-fields">
     {fields.map((f,i)=>{const a=display(f.value);return <div key={f.row} data-ddd-field={f.row}>
@@ -294,7 +297,7 @@ function DddFieldMap({year,inputs,dirty,revision,locale}:{year:number;inputs:Inp
     </div>})}
    </dl>
    <p>{t.outside}</p>
-   <a className="tax-ddd-source" href={dddSource} target="_blank" rel="noopener noreferrer">eDavki: DDD-DDD v11</a>
+   <a className="tax-ddd-source" href={dddSource} target="_blank" rel="noopener noreferrer">eDavki: DDD-DDD v11 (2026)</a>
   </>}
  </section>;
 }

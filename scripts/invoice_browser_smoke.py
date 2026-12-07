@@ -980,7 +980,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             type_text("#tax-year", "2027")
             click("#tax-review .report-controls button")
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2027-01-01';"))
-            assert js("return !!document.querySelector('#tax-ddd-map [data-ddd-unmapped]') && !document.querySelector('#tax-ddd-map [data-ddd-field]');")
+            assert js("return document.querySelector('#tax-ddd-map [data-ddd-provisional]').textContent.includes('not confirmed for 2027') && document.querySelectorAll('#tax-ddd-map [data-ddd-field]').length===4 && !document.querySelector('#tax-ddd-map [download]');")
             type_text("#tax-advancesAssessed", "0")
             type_text("#tax-advancesPaid", "12,20")
             click("#tax-advance-evidence")
@@ -1000,6 +1000,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             replace_text("#tax-year", "2024")
             click("#tax-review .report-controls button")
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2024-01-01';"))
+            assert js("return !!document.querySelector('#tax-ddd-map [data-ddd-unmapped]') && !document.querySelector('#tax-ddd-map [data-ddd-field]');")
             replace_text("#tax-year", "2027")
             click("#tax-review .report-controls button")
             eventually(lambda: js("""return document.querySelector('#tax-advance-source')?.value==='Synthetic 2027 assessed-advance evidence'
@@ -1009,7 +1010,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 && document.querySelector('#tax-initial-estimate-amount').value==='67.89'
                 && document.querySelector('#tax-initial-estimate-source').value==='Synthetic startup estimate, not the assessment'
                 && !document.querySelector('#tax-review .feedback.success');"""))
-            assert js("return !!document.querySelector('#tax-ddd-map [data-ddd-unmapped]') && !document.querySelector('#tax-ddd-map [data-ddd-field]');")
+            assert js("return document.querySelector('#tax-ddd-map [data-ddd-field=\"25\"] dd').textContent==='0.00 EUR' && !document.querySelector('#tax-ddd-map [download]');")
             assert js("return !document.querySelector('#tax-calendar-start');")
             verify_tax_print("en","Working annual review printout · 2027","Revision 1 · Draft",
                 "Not an official tax return. Do not file.",["67.89 EUR","0.00 EUR","12.20 EUR","Initial advance estimate"],[])
@@ -1078,6 +1079,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2027-01-01';"))
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Letni obračun FURS';"))
+            assert js("return document.querySelector('#tax-ddd-map [data-ddd-provisional]').textContent.includes('Za leto 2027 niso potrjene') && !document.querySelector('#tax-ddd-map [download]');")
             assert js("""return document.querySelector('label:has(#tax-advance-evidence)').textContent.includes('podlago za odmerjene')
                 && document.querySelector('#tax-advance-source').value==='Synthetic 2027 assessed-advance evidence';""")
             assert js("return document.querySelector('label:has(#tax-initial-estimate-amount)').textContent.includes('Začetna ocena akontacije') && document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
@@ -1087,7 +1089,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#tax-review .report-controls button")
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2024-01-01' && document.querySelector('#tax-inputs [data-tax-status]')?.textContent==='Podatki pregledani';"))
             print("Browser 2026 Annex name check passed: bilingual warning, whole saved value and no download.")
-            print("Browser 2026 DDD field reference passed: separate adjustments and advances, explicit zero, saved input, bilingual mobile and no 2027 mapping")
+            print("Browser DDD field reference passed: 2026 and provisional 2027, exact saved inputs, bilingual mobile and no XML download")
             print("Browser annual tax review passed: choose separate year, save partial and reviewed inputs, inspect protected history, and switch language on mobile")
             click("nav a[href='#catalog']")
             eventually(lambda: js("""const button=document.querySelector('#catalog-csv-open');

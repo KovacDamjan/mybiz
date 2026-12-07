@@ -392,3 +392,7 @@ download rehearsal also asserts UTF-8 XML starts at the declaration with
 no leading bytes, consistent with the
 [eDavki import FAQ](https://edavki.durs.si/EdavkiPortal/OpenPortal/Pages/Faq/Faq.aspx?qq=ddd).
 No application export, import or integration was added.
+
+### Temporary 2027 working view
+
+At Damjan’s request, the internal review for 2027 can show the same four Part VI reference rows as the 2026 view, clearly labelled as a working comparison with the 2026 form. It only displays saved or unsaved inputs for the selected 2027 review. It does not infer a 2027 rule, calculate tax, change the validation state, generate XML or use eDavki. The v11 wire format remains a 2026 reference only. Other unverified years do not show those rows.

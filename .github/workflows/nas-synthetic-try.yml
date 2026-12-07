@@ -2,7 +2,7 @@ name: Prepare private MyBiz TEST trial
 on:
   push:
     branches: [develop]
-    paths: [.github/workflows/nas-synthetic-try.yml]
+    paths: [.github/workflows/nas-synthetic-try.yml, frontend/src/tax-review.tsx]
 permissions:
   contents: read
   packages: write
