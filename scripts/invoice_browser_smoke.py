@@ -73,6 +73,20 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             def click(selector, by="css selector"):
                 call("POST", find(selector, by) + "/click", {})
 
+            def open_details(selector):
+                if not js("return document.querySelector(arguments[0])?.open;",selector):
+                    click(selector+" > summary")
+                eventually(lambda: js("return document.querySelector(arguments[0])?.open;",selector))
+
+            def open_workspace(route):
+                if route in ("invoice-drafts","catalog","tax-review"):
+                    click(f"nav.primary-nav a[href='#{route}']")
+                    return
+                open_details(".workspace-settings")
+                if route not in ("company-profile","partners","document-branding","account-security"):
+                    open_details(".workspace-settings-links > details")
+                click(f".workspace-settings-links a[href='#{route}']")
+
             def type_text(selector, value):
                 call("POST", find(selector) + "/value", {"text": value})
 
@@ -131,7 +145,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride","params":{
                 "width":390,"height":844,"deviceScaleFactor":2,"mobile":True,
             }})
-            click("nav a[href='#document-branding']")
+            open_workspace("document-branding")
             eventually(lambda: js("return document.querySelector('#document-branding h1')?.getClientRects().length;"))
             assert js("return document.documentElement.clientWidth===390 && document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             click("#theme option[value=system]")
@@ -141,7 +155,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#theme').getAttribute('aria-label')==='Barvna tema';"))
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
             print("Browser appearance passed: device preference, explicit overrides, reload, live device change and bilingual 390px toolbar")
-            click("nav a[href='#document-branding']")
+            open_workspace("document-branding")
             eventually(lambda: js("return document.querySelector('#document-logo-file')?.disabled===false;"))
             from branding_smoke import png
             with tempfile.TemporaryDirectory() as images:
@@ -163,7 +177,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 eventually(lambda: js("return document.querySelector('#document-branding h1').textContent==='Videz dokumentov';"))
                 call("POST", root + "/goog/cdp/execute", {"cmd":"Emulation.clearDeviceMetricsOverride", "params":{}})
             print("Browser branding passed: file upload, preview, removal and bilingual 390px layout")
-            click("nav a[href='#company-profile']")
+            open_workspace("company-profile")
             eventually(lambda: js("""const input=document.querySelector('#company-legalName');
                 return !!input && input.getClientRects().length>0 && input.value.length>0;"""))
             original_name=js("return document.querySelector('#company-legalName').value;")
@@ -194,9 +208,11 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#company-profile-title').textContent==='Podatki podjetja';"))
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
             print("Browser company details passed: IBAN check, normalized save, refreshed name and bilingual 390px layout")
+            assert js("return [...document.querySelectorAll('nav.primary-nav a')].map(a=>a.getAttribute('href')).join('|')==='#invoice-drafts|#catalog|#tax-review';")
             click("nav a[href='#invoice-drafts']")
             eventually(lambda: js("return document.querySelector('#invoice-drafts').closest('[hidden]')===null;"))
             click(f"#invoice-drafts button[data-document-id='{draft_id}']")
+            open_details("#invoice-drafts .document-actions details")
             click("#invoice-drafts button[aria-haspopup=dialog]")
             verify_dialog("Končni predogled računa", "Račun ni izdan", "1,55 EUR",
                 "Predogled ne preverja statusa kupca. Proračunskemu uporabniku moraš poslati e-račun, ki ga MyBiz še ne izdaja.")
@@ -349,7 +365,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return !document.querySelector('#invoice-copy-status');"))
             print("Browser invoice copy passed: unchanged originals, archived customer replacement, clean dates and status, bilingual mobile")
 
-            click("nav a[href='#quotes']")
+            open_workspace("quotes")
             eventually(lambda: js("return document.querySelector('#invoice-drafts').closest('[hidden]') !== null;"))
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             click("//section[@id='quotes']//header/button[normalize-space(.)='New quote']", "xpath")
@@ -380,7 +396,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser quote passed: manual and catalog lines, save, convert and open editable invoice draft on mobile")
 
-            click("nav a[href='#credits']")
+            open_workspace("credits")
             eventually(lambda: js("return document.querySelector('#credits').closest('[hidden]')===null;"))
             if credit_source:
                 click("//section[@id='credits']//button[normalize-space(.)='Test invoices']", "xpath")
@@ -418,7 +434,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 print("Browser credit passed: no TEST mode when disabled")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
 
-            click("nav a[href='#contracts']")
+            open_workspace("contracts")
             eventually(lambda: js("return document.querySelector('#contracts').closest('[hidden]')===null;"))
             click("//section[@id='contracts']//header/button[normalize-space(.)='New contract']", "xpath")
             type_text('#contracts input[maxlength="160"]', "Browser support agreement")
@@ -438,7 +454,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser contract passed: create, activate, generate and open the invoice draft on mobile")
 
-            click("nav a[href='#finance']")
+            open_workspace("finance")
             eventually(lambda: js("return document.querySelector('#finance').closest('[hidden]')===null;"))
             if finance_source:
                 click("//section[@id='finance']//button[normalize-space(.)='Test invoices']", "xpath")
@@ -457,7 +473,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 assert js("return !document.querySelector('#finance .credit-modes');")
                 print("Browser finance passed: TEST receipts are unavailable by default")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
-            click("nav a[href='#expenses']")
+            open_workspace("expenses")
             eventually(lambda: js("return document.querySelector('#expenses').closest('[hidden]')===null;"))
             click("//section[@id='expenses']//button[normalize-space(.)='New category']", "xpath")
             category_name = "#expense-category-editor input"
@@ -518,7 +534,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelector('#expense-xlsx').textContent.trim()==='Prenesi Excel';")
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser expenses passed: create, attach, search, archive and download filtered XLSX, bilingual at 390px")
-            click("nav a[href='#assets']")
+            open_workspace("assets")
             eventually(lambda: js("return document.querySelector('#assets')?.closest('[hidden]')===null && document.querySelector('#asset-heading').innerText==='Osnovna sredstva';"))
             click("#locale option[value='en']")
             eventually(lambda: js("return document.querySelector('#asset-heading').innerText==='Fixed assets';"))
@@ -533,7 +549,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#assets .asset-movements a")
             eventually(lambda: js("return document.querySelector('#expenses .expense-summary h2')?.textContent==='Browser expense sample' && location.hash.startsWith('#expenses/');"))
             assert js("return document.querySelector('#expenses .expense-files a')?.textContent==='browser-receipt.png';")
-            click("nav a[href='#assets']")
+            open_workspace("assets")
             eventually(lambda: js("return document.querySelector('#assets').closest('[hidden]')===null;"))
             click("//section[@id='assets']//button[normalize-space(.)='Record cost increase']", "xpath")
             type_text("#asset-amount", "14.01")
@@ -556,7 +572,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             js("""window.mybizDashboardFetch=window.fetch;
                 window.fetch=(input,init)=>typeof input==='string' && input.includes('/reports/annual?year=')
                     ? Promise.resolve(new Response(null,{status:503})) : window.mybizDashboardFetch(input,init);""")
-            click("nav a[href='#overview']")
+            open_workspace("overview")
             eventually(lambda: js("return !!document.querySelector('#business-snapshot [role=alert]');"))
             assert js("return !document.querySelector('#business-snapshot [data-snapshot-total]');")
             eventually(lambda: js("return document.querySelector('#receivable-snapshot [data-receivable=outstanding]')?.textContent==='0,00 €';"))
@@ -1092,6 +1108,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             print("Browser DDD field reference passed: 2026 and provisional 2027, exact saved inputs, bilingual mobile and no XML download")
             print("Browser annual tax review passed: choose separate year, save partial and reviewed inputs, inspect protected history, and switch language on mobile")
             click("nav a[href='#catalog']")
+            open_details("#catalog-workspace .catalog-option-panel:has(#catalog-csv-open)")
             eventually(lambda: js("""const button=document.querySelector('#catalog-csv-open');
                 return !!button && button.getClientRects().length>0 && !button.disabled;"""))
             click("#catalog-csv-open")
@@ -1143,8 +1160,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             def new_from_catalog(expected_price):
                 click("#invoice-drafts .sales-hero button")
                 click(f"//form[@id='invoice-drafts-editor']//select[@required]/option[normalize-space(.)='{buyer}']", "xpath")
-                click("//form[@id='invoice-drafts-editor']//div[contains(@class,'line-add')]//option[contains(.,'MOBILE-CSV ·')]", "xpath")
-                click("#invoice-drafts-editor .line-card:first-child button[aria-label=Remove]")
+                click("//select[@id='invoice-drafts-service']/option[contains(.,'Čas za storitev')]", "xpath")
                 chosen = "#invoice-drafts-editor .line-card label:has(input[step='0.0001']):nth-child(3) input"
                 eventually(lambda: js("return document.querySelectorAll('#invoice-drafts-editor .line-card').length===1 && document.querySelector(arguments[0])?.value===arguments[1];",chosen,expected_price))
                 return chosen
@@ -1176,13 +1192,15 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert catalog_saved["lines"][0]["product_id"] and catalog_saved["lines"][0]["description"]==override_name
             assert catalog_saved["total"]=="13.46" and catalog_saved["lines"][0]["price"]=="13.4600", catalog_saved
             if rehearsal:
-                click("//section[@id='invoice-drafts']//button[normalize-space(.)='Issue a test invoice']", "xpath")
+                click("#invoice-drafts .invoice-guide button.invoice-guide-action")
+                eventually(lambda: js("return !!document.querySelector('#invoice-drafts-preview');"))
+                click("//section[@id='invoice-drafts']//button[normalize-space(.)='Prepare test PDF']", "xpath")
                 assert "test number" in call("GET", root+"/alert/text")
                 call("POST", root+"/alert/accept", {})
                 eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale=en');"))
                 pdf_from_selected_invoice()
             else:
-                assert js("return ![...document.querySelectorAll('#invoice-drafts button')].some(b=>b.textContent.trim()==='Issue a test invoice');")
+                assert js("return ![...document.querySelectorAll('#invoice-drafts button')].some(b=>b.textContent.trim()==='Prepare test PDF');")
 
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
             eventually(lambda: js("return document.documentElement.clientWidth>900;"))
@@ -1272,7 +1290,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-filing-archive h2')?.textContent.startsWith('Arhiv oddanih obračunov');"))
             assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser tax archive passed: linked filing, XML upload/download, retained invalidation, and bilingual mobile layout")
-            click("nav a[href='#tax-calendar']")
+            open_workspace("tax-calendar")
             eventually(lambda: js("return document.querySelector('#calendar-heading').innerText==='Koledar obveznosti';"))
             click("#locale option[value='en']")
             eventually(lambda: js("return document.querySelector('#calendar-heading').innerText==='Obligations calendar';"))
@@ -1328,7 +1346,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("nav a[href='#tax-review']")
             eventually(lambda: js("return document.querySelector('#tax-year')?.value==='2024' && !document.querySelector('#tax-review').closest('[hidden]');"))
             replace_text("#tax-revenueSource","Unsaved source must survive cancellation")
-            click("nav a[href='#tax-calendar']")
+            open_workspace("tax-calendar")
             eventually(lambda: js("return !!document.querySelector('[data-key=FILING-2026] [data-open-tax-review]')?.getClientRects().length;"))
             js("window.mybizTestConfirm=window.confirm;window.confirm=()=>false;")
             click("[data-key=FILING-2026] [data-open-tax-review]")
@@ -1346,7 +1364,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Letni obračun FURS';"))
             print("Browser DDD calendar link passed: exact tax year, protected unsaved edits, bilingual label and focus")
             def partner_records(who):
-                click("nav a[href='#partners']")
+                open_workspace("partners")
                 eventually(lambda: js("return document.querySelector('#partners-workspace')?.closest('[hidden]')===null;"))
                 click(f"[data-partner-id='{linked[who]}'] [data-partner-action=activity]")
                 eventually(lambda: js("return document.querySelector('#partner-activity-heading')?.textContent==='Povezani zapisi';"))
@@ -1371,9 +1389,10 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             partner_records("buyer")
             link_record("INVOICE","invoice","invoice-drafts")
             eventually(lambda: js("return !!document.querySelector("+json.dumps("#invoice-drafts [data-document-id='"+linked["invoice"]+"'][aria-pressed=true]")+");"))
-            eventually(lambda: js("return [...document.querySelectorAll('#invoice-drafts .line-add select option')].some(o=>o.textContent.includes('MOBILE-CSV ·'));"))
+            eventually(lambda: js("return [...document.querySelectorAll('#invoice-drafts-service option')].some(o=>o.textContent.includes('Čas za storitev'));"))
+            open_details("#invoice-drafts .document-notes")
             type_text("#invoice-drafts .document-notes textarea"," Unsaved route check")
-            click("nav a[href='#partners']")
+            open_workspace("partners")
             click("nav a[href='#invoice-drafts']")
             eventually(lambda: js("return document.querySelector('#invoice-drafts .document-notes textarea')?.value.includes('Unsaved route check');"))
 

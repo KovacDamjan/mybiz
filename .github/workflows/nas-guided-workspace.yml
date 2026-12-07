@@ -2,7 +2,7 @@ name: Verify the guided MyBiz workspace
 on:
   push:
     branches: [develop]
-    paths: [.github/workflows/nas-guided-workspace.yml, backend/src/main/java/si/mybiz/directory/FursDirectorySync.java]
+    paths: [.github/workflows/nas-guided-workspace.yml, backend/src/main/java/si/mybiz/directory/FursDirectorySync.java, scripts/invoice_browser_smoke.py]
 permissions:
   contents: read
   packages: write
