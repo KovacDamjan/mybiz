@@ -47,7 +47,7 @@ class InvoicePdfRenderer {
         "Izdajatelj","Kupec","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Skupaj","Opombe","Stran");
     private static final Labels DRAFT_EN = new Labels("INVOICE DRAFT","Not a valid invoice. Do not pay.","","Draft date","Due date",
         "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Total","Notes","Page");
-    private enum Kind { TEST, DRAFT, BOOKED_SAMPLE, REVIEW_SAMPLE, QUOTE }
+    private enum Kind { TEST, DRAFT, REVIEWED, BOOKED_SAMPLE, REVIEW_SAMPLE, QUOTE }
 
     InvoicePdfRenderer(ObjectMapper json) { this.json=json; }
 
@@ -60,7 +60,9 @@ class InvoicePdfRenderer {
         var data=json.readTree(snapshot);
         if(!"DRAFT".equals(value(data,"mode")) || data.has("number") || !data.path("lines").isArray() || data.path("lines").isEmpty())
             throw new IllegalArgumentException("Only a saved unissued invoice draft can be rendered");
-        return render(data,"",sl?"osnutek-racuna":"invoice-draft",sl?DRAFT_SL:DRAFT_EN,sl,Kind.DRAFT,null);
+        var subtotal=new java.math.BigDecimal("0.00");
+        for(var line:data.path("lines"))subtotal=subtotal.add(new java.math.BigDecimal(value(line,"amount")));
+        return render(data,"",sl?"osnutek-racuna":"invoice-draft",sl?DRAFT_SL:DRAFT_EN,sl,Kind.DRAFT,subtotal.toPlainString());
     }
 
     Document renderTest(String snapshot, boolean sl) throws IOException {
@@ -74,7 +76,7 @@ class InvoicePdfRenderer {
                 || !"SI_SMALL_BUSINESS_EXEMPT".equals(value(data,"vatStatus")))
                 throw new IllegalArgumentException("Only a supported reviewed test snapshot can be rendered");
             var subtotal=BookedInvoiceContent.verifiedSubtotal(data,issue);
-            return render(data,number,number,sl?SL:EN,sl,Kind.BOOKED_SAMPLE,subtotal.toPlainString());
+            return render(data,number,number,sl?SL:EN,sl,Kind.REVIEWED,subtotal.toPlainString());
         }
         return render(data,number,number,sl?SL:EN,sl,Kind.TEST,null);
     }
@@ -151,21 +153,18 @@ class InvoicePdfRenderer {
             doc.getDocumentCatalog().setLanguage(sl?"sl-SI":"en");
             var encodedLogo=value(data,"logoPng");
             var logo=encodedLogo.isEmpty()?null:PDImageXObject.createFromByteArray(doc,Base64.getMimeDecoder().decode(encodedLogo),"company-logo");
-            try(var layout=new Layout(doc,font,t,number,kind,logo)) {
+            try(var layout=new Layout(doc,font,t,number,kind,logo,sl)) {
                 if(kind==Kind.QUOTE) {
                     layout.quoteDocument(data,sl);
+                } else if(kind==Kind.DRAFT||kind==Kind.REVIEWED) {
+                    layout.professionalInvoice(data,sl,subtotal);
                 } else if (kind==Kind.BOOKED_SAMPLE||kind==Kind.REVIEW_SAMPLE) {
                     layout.bookedDocument(data,sl,subtotal);
                     if(payment!=null)layout.syntheticPaymentPanel(payment,sl);
                 } else {
-                if(kind==Kind.DRAFT) {
-                    layout.body(t.draftDate()+": "+date(data,"draftDate",sl)
-                        +"    "+t.due()+": "+date(data,"dueDate",sl));
-                } else {
-                    layout.body(t.issued()+": "+date(data,"issuedOn",sl)
-                        +"    "+t.due()+": "+date(data,"dueDate",sl));
-                    layout.body(t.draftDate()+": "+date(data,"draftDate",sl));
-                }
+                layout.body(t.issued()+": "+date(data,"issuedOn",sl)
+                    +"    "+t.due()+": "+date(data,"dueDate",sl));
+                layout.body(t.draftDate()+": "+date(data,"draftDate",sl));
                 if(!value(data,"serviceDate").isBlank())
                     layout.body((sl?"Datum opravljene storitve":"Service date")+": "+date(data,"serviceDate",sl));
                 layout.heading(t.seller());
@@ -222,6 +221,7 @@ class InvoicePdfRenderer {
         private final Labels t;
         private final String number;
         private final Kind kind;
+        private final boolean sl;
         private final PDImageXObject logo;
         private static final float[] QUOTE_X={48,72,258,335,414,471};
         private static final float[] QUOTE_WIDTH={19,176,68,70,48,76};
@@ -230,8 +230,8 @@ class InvoicePdfRenderer {
         private float y;
         private int page;
 
-        Layout(PDDocument doc,PDType0Font font,Labels t,String number,Kind kind,PDImageXObject logo) throws IOException {
-            this.doc=doc;this.font=font;this.t=t;this.number=number;this.kind=kind;this.logo=logo;
+        Layout(PDDocument doc,PDType0Font font,Labels t,String number,Kind kind,PDImageXObject logo,boolean sl) throws IOException {
+            this.doc=doc;this.font=font;this.t=t;this.number=number;this.kind=kind;this.logo=logo;this.sl=sl;
             newPage();
         }
 
@@ -257,6 +257,20 @@ class InvoicePdfRenderer {
                 String footer=t.page()+" "+page;
                 right(footer,9,LEFT+WIDTH,25,.32f,.43f,.36f);
                 y=TOP-146;
+                return;
+            }
+            if(kind==Kind.DRAFT||kind==Kind.REVIEWED) {
+                rectangle(LEFT,TOP-43,32,3,.12f,.31f,.29f);
+                text(sl?"RAČUN":"INVOICE",30,LEFT,TOP-79,.08f,.16f,.21f);
+                if(page==1&&logo!=null)drawLogo();
+                String ref=number.isEmpty()?(sl?"Brez številke":"Unnumbered"):number;
+                text(ref,11,LEFT,TOP-100,.18f,.31f,.35f);
+                rectangle(LEFT,TOP-128,WIDTH,18,.98f,.95f,.89f);
+                text(t.title()+"  ·  "+t.warning(),9,LEFT+7,TOP-122,.36f,.25f,.13f);
+                rule(LEFT,40,WIDTH);
+                text(t.title(),8,LEFT,25,.45f,.34f,.23f);
+                right(t.page()+" "+page,8,LEFT+WIDTH,25,.32f,.43f,.46f);
+                y=TOP-149;
                 return;
             }
             if(kind==Kind.BOOKED_SAMPLE||kind==Kind.REVIEW_SAMPLE) {
@@ -292,6 +306,67 @@ class InvoicePdfRenderer {
             float scale=Math.min(102f/logo.getWidth(),44f/logo.getHeight());
             float width=logo.getWidth()*scale, height=logo.getHeight()*scale;
             stream.drawImage(logo,x+(118-width)/2,bottom+(60-height)/2,width,height);
+        }
+
+        void professionalInvoice(JsonNode data,boolean sl,String subtotal) throws IOException {
+            boolean draft=kind==Kind.DRAFT;
+            float w=(WIDTH-14)/2;
+            var seller=quoteParty(data.path("seller"),w-24);
+            var buyer=quoteParty(data.path("buyer"),w-24);
+            float parties=38+13*Math.max(seller.size(),buyer.size());
+            if(y-parties>=145) {
+                rectangle(LEFT,y-parties,w,parties,.95f,.97f,.97f);
+                rectangle(LEFT+w+14,y-parties,w,parties,.95f,.97f,.97f);
+                quotePartyBlock(t.seller(),seller,LEFT+12,y-17);
+                quotePartyBlock(t.buyer(),buyer,LEFT+w+26,y-17);
+                y-=parties+17;
+            } else {
+                heading(t.seller());party(this,data.path("seller"),t);
+                heading(t.buyer());party(this,data.path("buyer"),t);
+                space(14);
+            }
+            ensure(64);
+            float col=WIDTH/3;
+            metadata(draft?t.draftDate():(sl?"Datum izdaje":"Issue date"),date(data,draft?"draftDate":"issuedOn",sl),LEFT);
+            metadata(sl?"Datum storitve":"Service date",
+                value(data,"serviceDate").isBlank()?"—":date(data,"serviceDate",sl),LEFT+col);
+            metadata(t.due(),date(data,"dueDate",sl),LEFT+2*col);
+            y-=39;
+            rule(LEFT,y+4,WIDTH);
+            space(8);
+            quoteTableHeader(sl);
+            int i=0;
+            for(var item:data.path("lines"))quoteLine(++i,item,sl,true);
+            space(14);
+            boolean discount=new java.math.BigDecimal(value(data,"documentDiscount")).signum()!=0;
+            float width=WIDTH*.59f, end=LEFT+WIDTH-12, height=discount?66:49;
+            ensure(height+25);
+            rectangle(LEFT+WIDTH-width,y-height,width,height,.92f,.96f,.95f);
+            right((sl?"Vmesni seštevek":"Subtotal")+": "+invoiceDecimal(subtotal,sl,2)+" EUR",10,end,y-16,.22f,.33f,.34f);
+            if(discount)right(t.invoiceDiscount()+": "+concise(decimal(data,"documentDiscount",sl))+" %",10,end,y-32,.22f,.33f,.34f);
+            var total=(draft?t.total():(sl?"Za plačilo":"Amount due"))+": "+invoiceDecimal(value(data,"total"),sl,2)+" EUR";
+            float size=Math.min(17f,(width-24)*1000/font.getStringWidth(total));
+            right(total,size,end,y-height+13,.08f,.29f,.27f);
+            y-=height+8;
+            if(!draft){
+                ensure(82);
+                heading(sl?"Plačilo in DDV":"Payment and VAT");
+                body(sl?"Plačilo: bančno nakazilo":"Payment: bank transfer");
+                body("IBAN: "+BookedInvoiceContent.normalizedIban(value(data.path("seller"),"iban")));
+                body(sl?"DDV ni obračunan po 94. členu ZDDV-1.":"VAT not charged under Article 94 of the Slovenian VAT Act (ZDDV-1).");
+            }
+            if(!value(data,"notes").isBlank()){heading(t.notes());body(value(data,"notes"));}
+        }
+
+        private void metadata(String label,String content,float x) throws IOException {
+            text(label.toUpperCase(Locale.ROOT),8,x,y,.30f,.40f,.44f);
+            text(content,10,x,y-15,.08f,.16f,.21f);
+        }
+
+        private String invoiceDecimal(String raw,boolean sl,int minimumScale) {
+            var n=new java.math.BigDecimal(raw).stripTrailingZeros();
+            String number=n.setScale(Math.max(minimumScale,n.scale())).toPlainString();
+            return sl?number.replace('.',','):number;
         }
 
         void bookedDocument(JsonNode data,boolean sl,String subtotal) throws IOException {
@@ -427,10 +502,15 @@ class InvoicePdfRenderer {
         }
 
         private void quoteLine(int n,JsonNode item,boolean sl) throws IOException {
+            quoteLine(n,item,sl,false);
+        }
+
+        private void quoteLine(int n,JsonNode item,boolean sl,boolean invoice) throws IOException {
+            String unit=value(item,"unit");
             var values=java.util.List.of(String.valueOf(n),value(item,"description"),
-                concise(decimal(item,"quantity",sl))+" "+value(item,"unit"),
-                concise(decimal(item,"price",sl))+" EUR",concise(decimal(item,"discount",sl))+" %",
-                decimal(item,"amount",sl)+" EUR");
+                concise(decimal(item,"quantity",sl))+(invoice&&"1".equals(unit)?"":" "+unit),
+                (invoice?invoiceDecimal(value(item,"price"),sl,2):concise(decimal(item,"price",sl)))+" EUR",
+                concise(decimal(item,"discount",sl))+" %",decimal(item,"amount",sl)+" EUR");
             var columns=new ArrayList<ArrayList<String>>();
             for(int i=0;i<values.size();i++)columns.add(wrapped(values.get(i),i==1?10:9,QUOTE_WIDTH[i]));
             int rows=columns.stream().mapToInt(ArrayList::size).max().orElse(1);
