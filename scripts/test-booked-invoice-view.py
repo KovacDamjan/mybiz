@@ -60,7 +60,22 @@ with subprocess.Popen([driver,f"--port={port}"],stdout=subprocess.DEVNULL) as pr
         def click(selector):
             def hit():
                 return js("const e=document.querySelector(arguments[0]); if(!e?.offsetWidth) return false; e.click(); return true;",selector)
-            eventually(hit)
+            try:
+                eventually(hit)
+            except AssertionError as error:
+                raise AssertionError(f"Element not visible: {selector}") from error
+        def open_workspace(route):
+            if route in ("invoice-drafts", "catalog", "tax-review"):
+                click(f"nav.primary-nav a[href='#{route}']")
+                return
+            def open_details(selector):
+                if not js("return document.querySelector(arguments[0])?.open;",selector):
+                    click(selector+" > summary")
+                eventually(lambda: js("return document.querySelector(arguments[0])?.open;",selector))
+            open_details(".workspace-settings")
+            if route not in ("company-profile", "partners", "document-branding", "account-security"):
+                open_details(".workspace-settings-links > details")
+            click(f".workspace-settings-links a[href='#{route}']")
         def select_locale(locale):
             js("""const e=document.querySelector('#locale'); e.value=arguments[0];
                 e.dispatchEvent(new Event('change',{bubbles:true}));""",locale)
@@ -73,7 +88,7 @@ with subprocess.Popen([driver,f"--port={port}"],stdout=subprocess.DEVNULL) as pr
             element=call("POST",root+"/element",{"using":"css selector","value":selector})
             call("POST",root+"/element/"+next(iter(element.values()))+"/value",{"text":os.environ[key]})
         click(".login-form button")
-        click("nav a[href='#partners']")
+        open_workspace("partners")
         select_locale("sl")
         click(f"[data-partner-id='{buyer}'] [data-partner-action=activity]")
         click(f"[data-partner-record='{draft}'] a[href='#booked-invoice/{draft}']")
@@ -111,7 +126,7 @@ with subprocess.Popen([driver,f"--port={port}"],stdout=subprocess.DEVNULL) as pr
         assert js("return !document.querySelector('.booked-invoice').innerText.includes('Sample frozen buyer');")
         click(".booked-invoice a[href='#partners']")
         eventually(lambda: js("return !!document.querySelector('#partner-activity')?.offsetWidth;"))
-        click("nav a[href='#credits']")
+        open_workspace("credits")
         eventually(lambda: js("return [...(document.querySelector('#credits select')?.options||[])].some(o=>o.value===arguments[0]);",draft))
         js("""const select=document.querySelector('#credits select'); select.value=arguments[0];
             select.dispatchEvent(new Event('change',{bubbles:true}));""",draft)
@@ -173,18 +188,18 @@ with subprocess.Popen([driver,f"--port={port}"],stdout=subprocess.DEVNULL) as pr
               return {values:[before,partial,restored].map(x=>[x.outstanding,x.overdue]),denied:forbidden.status};
             })().then(done,e=>done({error:String(e)}));""",buyer,draft,absent,async_=True)
         assert balances=={"values":[["1.55","0.00"],["0.95","0.00"],["1.55","0.00"]],"denied":403},balances
-        click("nav a[href='#overview']")
+        open_workspace("overview")
         eventually(lambda: js('return document.querySelector(\'[data-receivable="outstanding"]\')?.textContent==="€1.55";'))
         assert js('return document.querySelector(\'[data-receivable="overdue"]\').textContent==="€0.00";')
         select_locale("sl")
         assert js('return document.querySelector(\'[data-receivable="outstanding"]\').textContent==="1,55 €";')
         assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
-        click("nav a[href='#partners']")
+        open_workspace("partners")
         eventually(lambda: js("return location.hash==='#partners' && !document.querySelector('#receivable-snapshot');"))
         js("""window.mybizReceivablesFetch=window.fetch;
             window.fetch=(input,init)=>typeof input==='string' && input.endsWith('/finance/receivables/summary')
                 ? Promise.resolve(new Response(null,{status:503})) : window.mybizReceivablesFetch(input,init);""")
-        click("nav a[href='#overview']")
+        open_workspace("overview")
         eventually(lambda: js("return !!document.querySelector('#receivable-snapshot [role=alert]') && !!document.querySelector('#business-snapshot [data-snapshot-total]');"))
         assert js("return !document.querySelector('#receivable-snapshot [data-receivable]');")
         js("window.fetch=window.mybizReceivablesFetch;delete window.mybizReceivablesFetch;")
@@ -199,7 +214,7 @@ with subprocess.Popen([driver,f"--port={port}"],stdout=subprocess.DEVNULL) as pr
         issue_day = date.fromisoformat(selected_date)
         year = issue_day.year
         year_start, year_end = f"{year}-01-01", f"{year}-12-31"
-        click("nav a[href='#tax-review']")
+        open_workspace("tax-review")
         select_locale("en")
         eventually(lambda: js("return !!document.querySelector('#tax-period-start')?.offsetWidth;"))
         def set_text(selector, value):
