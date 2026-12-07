@@ -1,4 +1,4 @@
-name: Promote private Synology MyBiz 1.0.0-rc.7
+name: Promote private Synology MyBiz 1.0.0-rc.8
 on:
   push:
     branches: [develop]
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   promote:
-    if: github.event.repository.private && github.event.before == 'd7f869275f3e84d958a5275a68b3f2b98c540e7e' && github.event.head_commit.message == '[mybiz-invoice-layout-latest] Promote reviewed A4 invoice layout'
+    if: github.event.repository.private && github.event.before == 'aaab134858dd392a2fb1bc16d686e149ba9660bd' && github.event.head_commit.message == '[mybiz-invoice-layout-latest] Promote FURS issuer statuses and invoice terminology'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -48,14 +48,14 @@ jobs:
           unset GHCR_TOKEN
           base=ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425
           db="$base-db@sha256:b801576b9389c727ffd2b9f9c2e0b3750efdb15707671ebfb2e3d12c8f49909c"
-          sha=0162b4bf34ee15e6f3e9f111cf7c8528a2e4ed91
+          sha=aaab134858dd392a2fb1bc16d686e149ba9660bd
           declare -A wanted=(
-            [backend]=sha256:89c0bb5c81edfab9062e1f663d001b34af5109a46eec30c4624903869cffa060
-            [frontend-loopback]=sha256:5856319e218e515cc9df83773e874d15cadf24a9ceea89b075ca7bc81a0eeda8
+            [backend]=sha256:117bdfe51181c3bf05c355bf1d1cd9cee89834b51c29ff44b8fbea408f459c7c
+            [frontend-loopback]=sha256:c500ce99c97019a9f2a604c898c13be20f580cdca73bd06a54c756b3ad88baf8
           )
           declare -A expected=(
-            [backend]=sha256:4d2e6742d26f79fbd29caec5101b460d27fae80c24a9a0b7a829268ab87e2b5f
-            [frontend-loopback]=sha256:1f86d2aae23b77bb92b6640c5f7c533a450061406a9004d8b51756d692fc291a
+            [backend]=sha256:89c0bb5c81edfab9062e1f663d001b34af5109a46eec30c4624903869cffa060
+            [frontend-loopback]=sha256:5856319e218e515cc9df83773e874d15cadf24a9ceea89b075ca7bc81a0eeda8
           )
           declare -A old replacing
           components=(backend frontend-loopback)
@@ -129,4 +129,4 @@ jobs:
             printf 'verified_latest_%s=%s\n' "$component" "${wanted[$component]}" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           test "$(digest "$db")" = "${db##*@}"
-          printf 'verified_db_unchanged=%s\nrc=1.0.0-rc.7\nsource=%s\n' "$db" "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'verified_db_unchanged=%s\nrc=1.0.0-rc.8\nsource=%s\n' "$db" "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
