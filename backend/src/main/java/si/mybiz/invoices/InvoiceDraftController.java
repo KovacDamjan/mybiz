@@ -264,6 +264,8 @@ public class InvoiceDraftController {
             """,org,id);
         if (drafts.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         var draft = drafts.getFirst();
+        // Existing single-day drafts keep their pre-upgrade JSON shape.
+        if(draft.get("service_start_date")==null)draft.remove("service_start_date");
         draft.put("lines", db.queryForList("""
             select product_id,description,unit,quantity::text as quantity,price::text as price,
                 discount::text as discount,amount::text as amount
