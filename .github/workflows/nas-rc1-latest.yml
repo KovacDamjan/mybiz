@@ -1,0 +1,107 @@
+name: Promote private Synology MyBiz 1.0.0-rc.1
+on:
+  push:
+    branches: [develop]
+    paths: [.github/workflows/nas-rc1-latest.yml]
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: mybiz-synology-latest
+  cancel-in-progress: false
+jobs:
+  promote:
+    if: github.event.repository.private && github.event.before == '3e5221f9545bda1dd2773913bfde5a273a6951d9' && github.event.head_commit.message == '[mybiz-rc1-latest] Promote the checked private Synology RC'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Promote and verify exact private linux/amd64 image digests
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$GITHUB_REPOSITORY" == KovacDamjan/mybiz && "$GITHUB_REF" == refs/heads/develop ]]
+          scratch=$(mktemp -d)
+          mkdir -m 700 "$scratch/auth" "$scratch/anon"
+          export DOCKER_CONFIG="$scratch/auth"
+          printf '%s' "${GHCR_TOKEN:?}" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GHCR_TOKEN
+          base=ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425
+          db="$base-db@sha256:b801576b9389c727ffd2b9f9c2e0b3750efdb15707671ebfb2e3d12c8f49909c"
+          sha=3e5221f9545bda1dd2773913bfde5a273a6951d9
+          declare -A wanted=(
+            [backend]=sha256:a1910cd24392509ebfd079b617543e721e0df15ea29c2f8601b7738fb392fdcf
+            [frontend-loopback]=sha256:db6755df18776425d75a11e21f703374ff253a1f67181d88aa52f6411f7055d9
+          )
+          declare -A old replacing
+          components=(backend frontend-loopback)
+          digest() {
+            local resolved
+            resolved=$(docker buildx imagetools inspect "$1" | awk '$1=="Digest:" {print $2; exit}')
+            [[ $resolved =~ ^sha256:[a-f0-9]{64}$ ]] || return 1
+            printf '%s\n' "$resolved"
+          }
+          private() {
+            if docker --config "$scratch/anon" manifest inspect "$1" >"$scratch/anonymous.log" 2>&1; then
+              echo "Refusing unexpectedly public image: $1" >&2
+              return 1
+            fi
+            grep -Eiq 'denied|unauthorized|authentication required|forbidden|insufficient_scope' "$scratch/anonymous.log"
+          }
+          retag() {
+            docker buildx imagetools create --prefer-index=false --tag "$1" "$2"
+          }
+          on_exit() {
+            local status=$? component repo now
+            trap - EXIT
+            if ((status != 0)); then
+              set +e
+              for component in frontend-loopback backend; do
+                [[ ${replacing[$component]:-} == yes ]] || continue
+                repo="$base-$component"
+                now=$(digest "$repo:latest")
+                if [[ $now == "${wanted[$component]}" && $now != "${old[$component]}" ]]; then
+                  if retag "$repo:latest" "$repo@${old[$component]}" && [[ $(digest "$repo:latest") == "${old[$component]}" ]]; then
+                    echo "Restored $component to ${old[$component]}"
+                  else
+                    echo "::error::Could not confirm rollback of $component"
+                  fi
+                elif [[ $now != "${old[$component]}" ]]; then
+                  echo "::error::Unrecognized latest for $component; not overwriting it"
+                fi
+              done
+            fi
+            rm -rf -- "$scratch"
+            exit "$status"
+          }
+          trap on_exit EXIT
+          test "$(digest "$db")" = "${db##*@}"
+          private "$db"
+          for component in "${components[@]}"; do
+            repo="$base-$component"
+            image="$repo@${wanted[$component]}"
+            old[$component]=$(digest "$repo:latest")
+            private "$repo:latest"
+            private "$image"
+            test "$(digest "$image")" = "${wanted[$component]}"
+            docker pull --platform linux/amd64 "$image"
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}' "$image")" = "linux/amd64 $sha"
+            printf 'previous_%s=%s\n' "$component" "${old[$component]}"
+          done
+          for component in "${components[@]}"; do
+            repo="$base-$component"
+            test "$(digest "$repo:latest")" = "${old[$component]}"
+            replacing[$component]=yes
+            if [[ ${old[$component]} != "${wanted[$component]}" ]]; then
+              retag "$repo:latest" "$repo@${wanted[$component]}"
+            fi
+            test "$(digest "$repo:latest")" = "${wanted[$component]}"
+          done
+          for component in "${components[@]}"; do
+            repo="$base-$component"
+            test "$(digest "$repo:latest")" = "${wanted[$component]}"
+            private "$repo:latest"
+            printf 'verified_latest_%s=%s\n' "$component" "${wanted[$component]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          test "$(digest "$db")" = "${db##*@}"
+          printf 'verified_db_unchanged=%s\nrc=1.0.0-rc.1\nsource=%s\n' "$db" "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
