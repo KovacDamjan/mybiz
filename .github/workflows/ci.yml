@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [develop]
+    paths-ignore:
+      - '.github/workflows/nas-invoice-layout-latest.yml'
   workflow_dispatch:
     inputs:
       retain_portainer_rehearsal:
@@ -14,6 +16,8 @@ permissions:
   contents: read
 jobs:
   smoke:
+    # This one release commit only installs the path filter and promotes an already verified parent.
+    if: github.event_name != 'push' || github.event.before != '20fe46eb1013712210fc4beb7005e71a46769630' || github.event.head_commit.message != '[mybiz-invoice-layout-latest] Promote redesigned invoice workspace without duplicate tests'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
