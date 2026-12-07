@@ -1,0 +1,27 @@
+name: Verify private MyBiz partner lookup
+on:
+  push:
+    branches: [develop]
+    paths: [.github/workflows/nas-partner-directory.yml, scripts/publish-partner-directory.sh]
+permissions:
+  contents: read
+  packages: write
+concurrency: mybiz-partner-directory
+jobs:
+  verify:
+    if: github.event.repository.private && startsWith(github.event.head_commit.message, '[mybiz-partner-directory] ')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash scripts/publish-partner-directory.sh
+        name: Check official source and retain exact private candidate
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mybiz-partner-directory-${{ github.sha }}
+          path: ${{ runner.temp }}/partner-handoff/
+          if-no-files-found: error
+          retention-days: 7

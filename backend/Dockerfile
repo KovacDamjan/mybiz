@@ -6,6 +6,8 @@ RUN mvn -B verify
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /src/target/mybiz-0.1.0-SNAPSHOT.jar app.jar
+COPY --from=build /src/target/classes/si/mybiz/directory/FursDirectorySync*.class /app/directory/si/mybiz/directory/
+RUN install -d -m 0750 -o 10001 -g 10001 /app/partner-directory && touch /app/partner-directory/.mybiz
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java","-jar","app.jar"]

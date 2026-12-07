@@ -1,0 +1,23 @@
+# Merge with the existing private loopback stack. No changes to its existing networks or DB.
+services:
+  backend:
+    volumes:
+      - partner-directory:/app/partner-directory:ro
+  partner-directory:
+    image: ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425-backend:latest
+    platform: linux/amd64
+    entrypoint: ["java", "-Xmx256m", "-cp", "/app/directory", "si.mybiz.directory.FursDirectorySync"]
+    restart: unless-stopped
+    networks: [partner-feed]
+    volumes:
+      - partner-directory:/app/partner-directory
+    read_only: true
+    tmpfs:
+      - /tmp:size=104857600,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+networks:
+  partner-feed:
+    driver: bridge
+volumes:
+  partner-directory:
