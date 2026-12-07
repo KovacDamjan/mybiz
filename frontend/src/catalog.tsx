@@ -32,6 +32,11 @@ const labels={
   conflict:'Nothing was saved. Check the code and selected unit or category.',amountError:'Use up to four decimals for price and up to two for discounts from 0 to 100.',
   discard:'Discard unsaved changes?',retry:'Retry',reloadError:'Saved, but the list could not be refreshed.',results:'Results'}
 };
+const guide={
+ sl:{title:'Storitve',add:'Dodaj storitev',advanced:'Dodatne možnosti',unit:'Storitev (privzeta enota)',first:'Dodaj storitev z nazivom in ceno. Ko pripravljaš račun, jo lahko izbereš brez ponovnega tipkanja.',addTitle:'Nova storitev',editTitle:'Uredi storitev',more:'Opis, šifra in popust',import:'Uvoz in izvoz storitev'},
+ en:{title:'Services',add:'Add service',advanced:'Additional settings',unit:'Service (default unit)',first:'Add a service with its name and price, then pick it when preparing an invoice instead of typing it again.',addTitle:'New service',editTitle:'Edit service',more:'Description, code and discount',import:'Import and export services'}
+};
+const serviceDefault='__mybiz_service_unit__';
 const companyFields=['legal_name','address','postal_code','city','tax_number','registration_number','iban'] as const;
 const companyKeys=['legalName','address','postalCode','city','taxNumber','registrationNumber','iban'];
 const fold=(s:string)=>s.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'');
@@ -53,7 +58,7 @@ const decimals=(raw:string|number|undefined,scale:number)=>{
 };
 
 export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite:boolean}){
- const t=labels[locale],base='/api/v1/organizations/'+encodeURIComponent(org);
+ const t=labels[locale],g=guide[locale],base='/api/v1/organizations/'+encodeURIComponent(org);
  const [data,setData]=useState<Record<Kind,Row[]>>({categories:[],units:[],products:[]});
  const [company,setCompany]=useState<Record<string,string>>({});
  const [tab,setTab]=useState<Kind|'company'>('products');
@@ -82,6 +87,11 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
   if(!canLeave())return;
   opener.current=element;setHistory(null);setDirty(false);setSaved(false);setError(null);
   const row=source?{...source,price:source.price_text??source.price,discount:source.discount_text??source.discount}:blank();
+  if(mode==='new'&&tab==='products'){
+   const codes=new Set(data.products.map(p=>p.code));
+   for(let code=1;;code++){const candidate='ST-'+String(code).padStart(3,'0');if(!codes.has(candidate)){row.code=candidate;break}}
+   row.unit_id=serviceDefault;row.price='';
+  }
   if(mode==='duplicate'){row.id=crypto.randomUUID();row.code=''}
   setDraft({row,mode});
  }
@@ -99,9 +109,9 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
    if(tab==='company')await request(base,Object.fromEntries(companyFields.map((f,i)=>[companyKeys[i],company[f]??''])));
    else if(row){
     const body=tab==='products'?{code:row.code,name:row.name,description:row.description??'',categoryId:row.category_id||null,
-     unitId:row.unit_id,price:decimals(row.price,4),discount:decimals(row.discount,2),active:row.active}
+     unitId:row.unit_id===serviceDefault?null:row.unit_id,price:decimals(row.price,4),discount:decimals(row.discount,2),active:row.active}
      :tab==='units'?{name:row.name,symbol:row.symbol,active:row.active}:{name:row.name,active:row.active};
-    await request(base+'/'+tab+'/'+row.id,body);
+    await request(base+'/'+tab+'/'+row.id+(tab==='products'&&row.unit_id===serviceDefault?'/service':''),body);
     closeDraft();
    }
    setDirty(false);setSaved(true);
@@ -116,10 +126,11 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
  const visible=tab==='company'?[]:data[tab].filter(x=>(filter==='all'||x.active===(filter==='active'))&&
   fold([x.name,x.code,x.symbol,x.description,category(x),unit(x)].filter(Boolean).join(' ')).includes(needle));
  return <section id="catalog-workspace" className="sales-workspace" aria-labelledby="catalog-heading">
-  <header className="sales-hero"><div><h1 id="catalog-heading">{t.catalog}</h1><p>{t.intro}</p></div></header>
-  <div className="catalog-tabs">{(['company','products','categories','units'] as const).map(k=><button key={k} type="button" disabled={busy}
+  <header className="sales-hero"><div><h1 id="catalog-heading">{g.title}</h1><p>{g.first}</p></div>
+   {canWrite&&tab==='products'&&<button type="button" className="primary-button" disabled={busy} onClick={e=>open('new',e.currentTarget)}>{g.add}</button>}</header>
+  <details className="catalog-option-panel" open={tab!=='products'||undefined}><summary>{g.advanced}</summary><div className="catalog-tabs">{(['company','products','categories','units'] as const).map(k=><button key={k} type="button" disabled={busy}
    aria-pressed={tab===k} onClick={()=>{if(k===tab||!canLeave())return;setTab(k);setDraft(null);setHistory(null);setDirty(false);setSearch('');
-    setFilter('all');setSaved(false);setError(null)}}>{t[k]}</button>)}</div>
+    setFilter('all');setSaved(false);setError(null)}}>{t[k]}</button>)}</div></details>
   {error&&<p className="feedback error" role="alert">{t[error]}</p>}{saved&&<p className="feedback success" role="status">{t.saved}</p>}
   {tab==='company'?<form className="catalog-form" onSubmit={save}>{companyFields.map(k=><label key={k}>{t[k]}
    <input disabled={!canWrite||busy} required={k==='legal_name'} value={company[k]??''}
@@ -128,28 +139,34 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
    <label>{t.search}<input id="catalog-search" type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
    <label>{t.filter}<select id="catalog-status-filter" value={filter} onChange={e=>setFilter(e.target.value as Filter)}>
     <option value="all">{t.all}</option><option value="active">{t.active}</option><option value="archived">{t.archived}</option></select></label>
-   {canWrite&&<button type="button" className="primary-button" disabled={busy} onClick={e=>open('new',e.currentTarget)}>{t.add}</button>}
+   {canWrite&&tab!=='products'&&<button type="button" className="primary-button" disabled={busy} onClick={e=>open('new',e.currentTarget)}>{t.add}</button>}
   </div>
-  {tab==='products'&&<CatalogCsv key={org} base={base} locale={locale} canWrite={canWrite} onImported={load}/>}
+  {tab==='products'&&<details className="catalog-option-panel"><summary>{g.import}</summary><div><CatalogCsv key={org} base={base} locale={locale} canWrite={canWrite} onImported={load}/></div></details>}
   {draft&&row&&<form id="catalog-editor" className="catalog-form paper-card" onSubmit={save}>
-   <header className="paper-heading"><div><h2>{t[draft.mode==='duplicate'?'copying':draft.mode==='edit'?'editing':'creating']}</h2>
+   <header className="paper-heading"><div><h2>{tab==='products'&&draft.mode!=='duplicate'?(draft.mode==='new'?g.addTitle:g.editTitle):t[draft.mode==='duplicate'?'copying':draft.mode==='edit'?'editing':'creating']}</h2>
     {draft.mode==='duplicate'&&<p id="catalog-copy-note">{t.copyNote}</p>}</div></header>
    <label>{t.name}<input ref={formField} id="catalog-name" required maxLength={tab==='products'?200:tab==='units'?80:120}
     value={row.name} onChange={e=>field('name',e.target.value)}/></label>
    {tab==='units'&&<label>{t.symbol}<input required maxLength={20} value={row.symbol??''} onChange={e=>field('symbol',e.target.value)}/></label>}
    {tab==='products'&&<>
-    <label>{t.code}<input id="catalog-code" ref={codeField} required maxLength={40} value={row.code??''}
-     aria-invalid={codeClash||undefined} aria-describedby={codeClash?'catalog-code-error':draft.mode==='duplicate'?'catalog-code-hint':undefined}
-     onChange={e=>field('code',e.target.value)}/></label>
-    {codeClash?<p id="catalog-code-error" className="feedback error" role="alert">{t.duplicateCode}</p>
-     :draft.mode==='duplicate'&&<p id="catalog-code-hint">{t.codeRequired}</p>}
-    <label>{t.description}<textarea maxLength={10000} value={row.description??''} onChange={e=>field('description',e.target.value)}/></label>
-    <div className="finance-fields"><label>{t.category}<select value={row.category_id??''} onChange={e=>field('category_id',e.target.value)}>
-     <option value="">{t.none}</option>{data.categories.filter(x=>x.active||x.id===row.category_id).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
-     <label>{t.unit}<select required value={row.unit_id??''} onChange={e=>field('unit_id',e.target.value)}>
-      <option value="">{t.choose}</option>{data.units.filter(x=>x.active||x.id===row.unit_id).map(x=><option key={x.id} value={x.id}>{x.name} ({x.symbol})</option>)}</select></label>
+    <div className="finance-fields">
      <label>{t.price}<input id="catalog-price" inputMode="decimal" required maxLength={17} value={row.price??''} onChange={e=>field('price',e.target.value)}/></label>
-     <label>{t.discount}<input id="catalog-discount" inputMode="decimal" required maxLength={6} value={row.discount??''} onChange={e=>field('discount',e.target.value)}/></label></div>
+     <label>{t.unit}<select required value={row.unit_id??''} onChange={e=>field('unit_id',e.target.value)}>
+      <option value="">{t.choose}</option><option value={serviceDefault}>{g.unit}</option>{data.units.filter(x=>x.active||x.id===row.unit_id).map(x=><option key={x.id} value={x.id}>{x.name} ({x.symbol})</option>)}</select></label>
+    </div>
+    <details className="catalog-option-panel" open={draft.mode==='duplicate'||codeClash||undefined}><summary>{g.more}</summary>
+     <div className="finance-fields">
+      <label>{t.code}<input id="catalog-code" ref={codeField} required maxLength={40} value={row.code??''}
+       aria-invalid={codeClash||undefined} aria-describedby={codeClash?'catalog-code-error':draft.mode==='duplicate'?'catalog-code-hint':undefined}
+       onChange={e=>field('code',e.target.value)}/></label>
+      <label>{t.category}<select value={row.category_id??''} onChange={e=>field('category_id',e.target.value)}>
+       <option value="">{t.none}</option>{data.categories.filter(x=>x.active||x.id===row.category_id).map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+      <label>{t.discount}<input id="catalog-discount" inputMode="decimal" required maxLength={6} value={row.discount??''} onChange={e=>field('discount',e.target.value)}/></label>
+     </div>
+     <label>{t.description}<textarea maxLength={10000} value={row.description??''} onChange={e=>field('description',e.target.value)}/></label>
+     {codeClash?<p id="catalog-code-error" className="feedback error" role="alert">{t.duplicateCode}</p>
+      :draft.mode==='duplicate'&&<p id="catalog-code-hint">{t.codeRequired}</p>}
+    </details>
    </>}
    <label><input id="catalog-active" type="checkbox" checked={row.active} onChange={e=>field('active',e.target.checked)}/> {t.active}</label>
    <div className="catalog-tabs"><button type="submit" className="primary-button" disabled={busy||codeClash}>{t.save}</button>

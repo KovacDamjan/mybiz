@@ -42,6 +42,11 @@ const copyLabels={
  en:{action:'Copy to new draft',copied:'The copy is not saved. Lines and prices were copied. Check the new dates and add any notes.',customer:'The original customer is no longer available. Choose a customer for the copy.'}
 };
 const dueDate=(input:string,days:number)=>{const d=new Date(input+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+days);return d.toISOString().slice(0,10)};
+const guides={
+ sl:{title:'Računi',start:'Pripravi račun',intro:'Izberi kupca in storitev, nato preveri predogled.',customers:'Uredi kupce',services:'Uredi storitve',first:'Kupec',second:'Storitve',third:'Predogled in PDF',selectBuyer:'Izberi kupca. Rok plačila se izpolni sam.',selectService:'Izberi predpripravljeno storitev. Naziv, cena in enota se prenesejo na račun.',noService:'Še nimaš aktivnih storitev. Dodaj prvo ali vnesi postavko ročno.',saveReview:'Shrani in odpri predogled',reviewHint:'Preveri znesek in podatke. Testni PDF ne velja za plačilo.',liveOff:'Izdaja veljavnega računa še ni omogočena.',testOff:'Testni PDF je v tej namestitvi izklopljen.',issuePdf:'Pripravi testni PDF',linePick:'Izberi storitev',optional:'Neobvezno: opombe in popust',advanced:'Nastavitve računov in DDV',reviewTools:'Dodatna preverjanja',manage:'Dodaj ali uredi storitve'},
+ en:{title:'Invoices',start:'Prepare invoice',intro:'Select a customer and service, then review the preview.',customers:'Manage customers',services:'Manage services',first:'Customer',second:'Services',third:'Preview and PDF',selectBuyer:'Select a customer. Their payment terms are filled in for you.',selectService:'Choose a saved service to copy its name, price and unit to the invoice.',noService:'You have no active services yet. Add one or enter a line manually.',saveReview:'Save and open preview',reviewHint:'Review the amount and details. A test PDF is not valid for payment.',liveOff:'Issuing a valid invoice is not enabled yet.',testOff:'Test PDF is disabled in this installation.',issuePdf:'Prepare test PDF',linePick:'Select a service',optional:'Optional: notes and discount',advanced:'Invoice and VAT settings',reviewTools:'Additional checks',manage:'Add or edit services'}
+};
+function emptyLine(l:Line){return !l.productId&&!l.description&&!l.unit&&l.quantity==='1'&&l.price==='0'&&l.discount==='0'}
 const line=():Line=>({key:crypto.randomUUID(),productId:null,description:'',unit:'',quantity:'1',price:'0',discount:'0'});
 const blank=():Draft=>({id:crypto.randomUUID(),partnerId:'',invoiceDate:today(),dueDate:today(),serviceDate:'',notes:'',documentDiscount:'0',version:0,lines:[line()]});
 const tidy=(raw:string)=>String(raw).includes('.')?String(raw).replace(/0+$/,'').replace(/\.$/,''):String(raw);
@@ -86,7 +91,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  const [historyPage,setHistoryPage]=useState(0),[history,setHistory]=useState<RecurringRun[]|null>(null);
  const handledHash=useRef('');
  const [rows,setRows]=useState<ListRow[]>([]),[partners,setPartners]=useState<Partner[]>([]),[products,setProducts]=useState<Product[]>([]),[units,setUnits]=useState<Unit[]>([]);
- const officialTrigger=useRef<HTMLButtonElement>(null);
+ const officialTrigger=useRef<HTMLButtonElement>(null),previewAfterSave=useRef(false);
  const [official,setOfficial]=useState<{id:string;version:number;data:OfficialSnapshot}|null>(null);
  const [readiness,setReadiness]=useState<Readiness|null>(null);
  const [canIssue,setCanIssue]=useState(false),[snapshot,setSnapshot]=useState<Snapshot|null>(null);
@@ -164,12 +169,14 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  }
  async function save(e:FormEvent){
   e.preventDefault();if(!draft||busy)return;
+  const showPreview=previewAfterSave.current;previewAfterSave.current=false;
   setBusy(true);setNotice(null);
   try{
    const token=await csrf();
    const payload={...draft,dueDate:draft.dueDate||null,serviceDate:draft.serviceDate||null,lines:draft.lines.map(({key,...rest})=>rest)};
    const saved=await api<Saved>(path+'/'+draft.id,{method:'PUT',headers:{'Content-Type':'application/json',[token.headerName]:token.token},body:JSON.stringify(payload)});
    setCopyState(null);setDraft(fromSaved(saved));setHistory(null);setHistoryPage(0);setRunResult(null);setDirty(false);setNotice('saved');
+   if(showPreview){setPreview(true);requestAnimationFrame(()=>document.getElementById(sectionId+'-preview')?.focus())}
    if(page===0)setRows(await api<ListRow[]>(path+'?page=0'));else setPage(0);
   }catch(e){setNotice(e instanceof Error&&e.message==='409'?'conflict':'error')}finally{setBusy(false)}
  }
@@ -270,17 +277,36 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  const editable=!!(draft&&canWrite&&!draft.testIssuance?.test_number&&!draft.convertedDraftId);
  const currentRuns=history??draft?.runs??[];
  const buyer=draft&&(snapshot?.buyer.name??(quote&&!dirty?draft.savedBuyerName:null)??partners.find(p=>p.id===draft.partnerId)?.name);
+ const g=guides[locale],activeServices=products.filter(p=>p.active);
+ const guideStep=!draft?.partnerId?1:!draft.lines.some(l=>l.description.trim()&&l.unit.trim())?2:3;
+ const focusBuyer=()=>requestAnimationFrame(()=>document.getElementById(sectionId+'-buyer')?.focus());
  const startNew=()=>{if(canReplace()){
   clearInvoiceLink();const initial=blank();replace(recurring?{...initial,dueDate:'',title:'',active:false,intervalMonths:1}:quote?{...initial,dueDate:dueDate(initial.invoiceDate,30)}:initial);
+  if(invoice)focusBuyer();
  }};
- const newButton=canWrite&&<button className="primary-button" type="button" disabled={busy} onClick={startNew}><Icon name="plus"/>{t.new}</button>;
+ function chooseService(id:string){
+  const p=activeServices.find(x=>x.id===id);
+  if(!p||!draft)return;
+  const next={...line(),productId:p.id,description:(p.name+(p.description?'\n'+p.description:'')).slice(0,10000),
+   unit:units.find(u=>u.id===p.unit_id)?.symbol??'',price:tidy(p.price_text),discount:tidy(p.discount_text)};
+  change({lines:draft.lines.length===1&&emptyLine(draft.lines[0])?[next]:[...draft.lines,next]});
+ }
+ function reviewDraft(){
+  if(!draft||busy)return;
+  if(draft.version>0&&!dirty){
+   setPreview(true);requestAnimationFrame(()=>document.getElementById(sectionId+'-preview')?.focus());return;
+  }
+  const form=document.getElementById(formId) as HTMLFormElement|null;
+  if(form?.reportValidity()){previewAfterSave.current=true;form.requestSubmit()}
+ }
+ const newButton=canWrite&&<button className="primary-button" type="button" disabled={busy} onClick={startNew}><Icon name="plus"/>{invoice?g.start:t.new}</button>;
  return <section id={sectionId} className="sales-workspace" aria-labelledby={sectionId+'-heading'}>
   <header className="sales-hero">
-   <div><span className="eyebrow">{recurring?(locale==='sl'?'PONAVLJANJE':'RECURRING'):ui.sales}</span><h1 id={sectionId+'-heading'}>{t.title}</h1>
-   <p>{quote?(locale==='sl'?'Pripravi ponudbo, izvozi PDF in po potrebi ustvari osnutek računa.':'Prepare a quote, export a PDF and create an invoice draft when needed.'):t.notice}</p></div>
+   <div><span className="eyebrow">{recurring?(locale==='sl'?'PONAVLJANJE':'RECURRING'):ui.sales}</span><h1 id={sectionId+'-heading'}>{invoice?g.title:t.title}</h1>
+   <p>{quote?(locale==='sl'?'Pripravi ponudbo, izvozi PDF in po potrebi ustvari osnutek računa.':'Prepare a quote, export a PDF and create an invoice draft when needed.'):invoice?g.intro:t.notice}</p></div>
    {newButton}
   </header>
-  {invoice&&<div className="vat-card"><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} onSaved={()=>{setReadiness(null);setOfficial(null)}}/></div>}
+  {invoice&&<div className="guided-shortcuts"><a href="#partners">{g.customers}</a><a href="#catalog">{g.services}</a></div>}
   {notice&&<p className={notice==='saved'?'feedback success':'feedback error'} role={notice==='saved'?'status':'alert'}>{notice==='notConvertible'?qt.notConvertible:t[notice]}</p>}
   {loading?<p className="loading" role="status">{t.loading}</p>:rows.length>0&&<div className="saved-documents">
    <h2>{ui.documents}</h2><ul className="document-list">{rows.map(r=><li key={r.id}>
@@ -297,6 +323,16 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    <span className="empty-icon"><Icon name={recurring?'contract':quote?'quote':'invoice'} size={28}/></span>
    <div><h2>{!rows.length?(recurring?ct.empty:quote?ui.quoteEmpty:ui.empty):ui.empty}</h2>{!rows.length&&recurring&&<p>{ct.emptyHint}</p>}{quote&&!rows.length&&<p>{ui.quoteEmptyHint}</p>}</div>
   </div>}
+  {invoice&&draft&&<section className="invoice-guide" aria-label={g.intro}>
+   <ol>{[g.first,g.second,g.third].map((step,i)=><li key={step} aria-current={i+1===guideStep?'step':undefined}>{i+1}. {step}</li>)}</ol>
+   {!draft.testIssuance?.test_number&&<p>{guideStep===1?g.selectBuyer:guideStep===2?(activeServices.length?g.selectService:g.noService):g.reviewHint}</p>}
+   {guideStep===1&&editable&&<button className="secondary-button invoice-guide-action" type="button" onClick={focusBuyer}>{t.choose}</button>}
+   {guideStep===2&&editable&&(activeServices.length?<button className="secondary-button invoice-guide-action" type="button" onClick={()=>document.getElementById(sectionId+'-service')?.focus()}>{g.linePick}</button>:<a href="#catalog">{g.manage}</a>)}
+   {guideStep===3&&editable&&(!preview||dirty)&&<button className="primary-button invoice-guide-action" type="button" disabled={busy} onClick={reviewDraft}>{g.saveReview}</button>}
+   {guideStep===3&&preview&&editable&&draft.version>0&&!dirty&&canIssue&&<button className="primary-button invoice-guide-action" type="button" disabled={busy} onClick={()=>void issueTest()}>{g.issuePdf}</button>}
+   {snapshot&&<a className="secondary-button invoice-guide-action" download href={base+'/invoice-drafts/'+draft.id+'/test-issuance/pdf?locale='+locale}>{t.downloadPdf}</a>}
+   <small className="invoice-pdf-state">{g.liveOff}{!canIssue&&!snapshot?' '+g.testOff:''}</small>
+  </section>}
   {draft&&<div className="document-workbench">
    <div className="document-editor">
     {copyState&&<div className="feedback" role="status" id="invoice-copy-status">
@@ -306,7 +342,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
      <div className="paper-card"><header className="paper-heading"><div><h2>{recurring?ct.details:quote?ui.quoteDetails:ui.details}</h2><p>{recurring?ct.shortHint:quote?ui.draftHint:ui.detailsHint}</p></div><span className="pill">{draft.version===0||dirty?ui.unsaved:ui.stored}</span></header>
       <div className={recurring?'document-details contract-fields':'document-details'}>
        {recurring&&<label>{ct.label}<input required maxLength={160} value={draft.title??''} onChange={e=>change({title:e.target.value})}/></label>}
-       <label>{t.partner}<select required value={draft.partnerId} onChange={e=>{const p=customers.find(q=>q.id===e.target.value);change({partnerId:e.target.value,dueDate:invoice&&p?dueDate(draft.invoiceDate,p.payment_days):draft.dueDate})}}><option value="">{t.choose}</option>{customers.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
+       <label>{t.partner}<select id={sectionId+'-buyer'} required value={draft.partnerId} onChange={e=>{const p=customers.find(q=>q.id===e.target.value);change({partnerId:e.target.value,dueDate:invoice&&p?dueDate(draft.invoiceDate,p.payment_days):draft.dueDate})}}><option value="">{t.choose}</option>{customers.map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
        <label>{t.date}<span className="date-control"><span aria-hidden="true">{shortDate(draft.invoiceDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" required min="1900-01-01" max="9999-12-31" value={draft.invoiceDate} onChange={e=>{const date=e.target.value;if(date&&/^\d{4}-\d{2}-\d{2}$/.test(date))change({invoiceDate:date,dueDate:recurring?draft.dueDate:quote?(draft.dueDate>=date?draft.dueDate:dueDate(date,30)):dueDate(date,customers.find(p=>p.id===draft.partnerId)?.payment_days??0)})}}/></span></label>
        <label>{t.due}<span className="date-control"><span aria-hidden="true">{shortDate(draft.dueDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" required={!recurring} min={draft.invoiceDate} max="9999-12-31" value={draft.dueDate} onChange={e=>change({dueDate:e.target.value})}/></span></label>
        {invoice&&<label>{t.serviceDate}<span className="date-control"><span aria-hidden="true">{shortDate(draft.serviceDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} type="date" min="1900-01-01" max={draft.invoiceDate} value={draft.serviceDate} onChange={e=>change({serviceDate:e.target.value})}/></span></label>}
@@ -315,6 +351,11 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
       </div>
      </div>
      <div className="paper-card document-items"><header className="paper-heading"><div><h2>{ui.items}<span className="count-pill">{draft.lines.length}</span></h2><p>{ui.lineHint}</p></div></header>
+      {invoice&&<div className="line-add guided-line-picker">
+       {activeServices.length>0&&<label>{g.linePick}<select id={sectionId+'-service'} value="" onChange={e=>chooseService(e.target.value)}>
+        <option value="">{g.linePick}</option>{activeServices.map(p=><option key={p.id} value={p.id}>{p.name} · {money(tidy(p.price_text),locale)}</option>)}</select></label>}
+       {activeServices.length===0&&<p>{g.noService} <a href="#catalog">{g.manage}</a></p>}
+      </div>}
       <div className="line-list">{draft.lines.map((l,i)=>{const update=(p:Partial<Line>)=>change({lines:draft.lines.map((x,j)=>j===i?{...x,...p}:x)});return <fieldset key={l.key} className="line-card">
        <legend className="sr-only">{ui.items} {i+1}</legend>
        <div className="line-meta"><span className="line-number">{String(i+1).padStart(2,'0')}</span><span className="line-source">{l.productId?ui.catalogTag:ui.manualTag}</span><strong>{money(lineAmount(l),locale)}</strong>
@@ -334,13 +375,13 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
       </fieldset>})}</div>
       <div className="line-add">
        <button className="secondary-button" type="button" onClick={()=>change({lines:[...draft.lines,line()]})}><Icon name="plus" size={17}/>{t.manual}</button>
-       <label><span className="sr-only">{t.catalog}</span><select value="" onChange={e=>{const p=products.find(x=>x.id===e.target.value);if(p)change({lines:[...draft.lines,{...line(),productId:p.id,description:(p.name+(p.description?'\n'+p.description:'')).slice(0,10000),unit:units.find(u=>u.id===p.unit_id)?.symbol??'',price:tidy(p.price_text),discount:tidy(p.discount_text)}]})}}><option value="">{ui.selectCatalog}</option>{products.filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>
+       {!invoice&&<label><span className="sr-only">{t.catalog}</span><select value="" onChange={e=>chooseService(e.target.value)}><option value="">{ui.selectCatalog}</option>{activeServices.map(p=><option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}</select></label>}
       </div>
      </div>
-     <div className="paper-card document-notes"><header className="paper-heading"><h2>{t.notes}</h2></header>
+     <details className="paper-card document-notes" open={!!draft.notes||tidy(draft.documentDiscount)!=='0'||undefined}><summary>{g.optional}</summary>
       {numeric(t.grandDiscount,draft.documentDiscount,documentDiscount=>change({documentDiscount}),2,0,100)}
       <label>{t.notes}<textarea rows={3} maxLength={10000} value={draft.notes} onChange={e=>change({notes:e.target.value})}/></label>
-     </div>
+     </details>
     </fieldset></form>}
     {recurring&&((draft.runs?.length??0)>0||historyPage>0)&&<div className="paper-card contract-history"><header className="paper-heading"><h2>{ct.history}</h2></header>
      <ul className="contract-runs">{currentRuns.map(run=><li key={run.draftId}><span>{ct.period}: <strong>{shortDate(run.periodOn,locale)}</strong></span><a href={'#invoice-drafts/'+run.draftId}>{ct.openDraft} <Icon name="arrow" size={16}/></a></li>)}</ul>
@@ -349,7 +390,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
     </div>}
     {draft.testIssuance?.test_number&&<div className="paper-card issued-status"><p><strong>{t.issued}</strong></p><p>{draft.testIssuance.test_number} · {shortDate(draft.testIssuance.issued_on??'',locale)}</p></div>}
     {draft.convertedDraftId&&<div className="paper-card issued-status" role="status"><Icon name="check"/><p>{qt.converted} <a href={'#invoice-drafts/'+draft.convertedDraftId}>{qt.openDraft}</a></p></div>}
-    {preview&&<div className="paper-card invoice-preview"><header className="paper-heading"><h2>{t.preview}</h2><Icon name="preview"/></header>
+    {preview&&<div className="paper-card invoice-preview" id={sectionId+'-preview'} tabIndex={-1}><header className="paper-heading"><h2>{t.preview}</h2><Icon name="preview"/></header>
      {snapshot&&<p>{t.issuer}: <strong>{snapshot.seller.name}</strong></p>}
      <div className="preview-meta"><strong>{buyer??t.choose}</strong><span>{shortDate(snapshot?.draftDate??draft.invoiceDate,locale)} → {shortDate(snapshot?.dueDate??draft.dueDate,locale)}</span></div>
      {(snapshot?snapshot.serviceDate:draft.serviceDate)&&<p>{t.serviceDate}: {shortDate((snapshot?snapshot.serviceDate:draft.serviceDate)??'',locale)}</p>}
@@ -366,7 +407,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
     </div>
     <div className="document-actions">
      {editable&&<button className="primary-button" type="submit" form={formId} disabled={busy}><Icon name="check"/>{busy?ui.working:t.save}</button>}
-     <button className="secondary-button" type="button" aria-expanded={preview} onClick={()=>setPreview(!preview)}><Icon name="preview"/>{t.preview}</button>
+     {(!invoice||!editable)&&<button className="secondary-button" type="button" aria-expanded={preview} onClick={()=>setPreview(!preview)}><Icon name="preview"/>{t.preview}</button>}
      {invoice&&canWrite&&draft.version>0&&<button id="invoice-copy-draft" className="secondary-button" type="button"
       disabled={busy||dirty||!!(draft.testIssuance?.test_number&&!snapshot)} onClick={()=>void copyInvoice()}>
       <Icon name="invoice"/>{copyLabels[locale].action}
@@ -380,16 +421,15 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
      {runResult&&<p className="contract-run-status" role="status">{runResult.outcome==='GENERATED'?ct.generated+': '+runResult.created.length:
       runResult.outcome==='PAUSED'?ct.paused:runResult.outcome==='NOT_DUE'?ct.notDue:runResult.outcome==='ENDED'?ct.ended:ct.ineligible}
       {runResult.remainingDue&&<small>{ct.remaining}</small>}</p>}
-     {invoice&&editable&&draft.version>0&&!dirty&&<>
-      <button className="secondary-button" type="button" disabled={busy} onClick={()=>void checkReadiness()}>{t.check}</button>
-      <button className="secondary-button" ref={officialTrigger} type="button" aria-haspopup="dialog" disabled={busy} onClick={()=>void openOfficialPreview()}>{locale==='sl'?'Končni predogled':'Final review'}</button>
-      {canIssue&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void issueTest()}>{t.issue}</button>}
-     </>}
-     {snapshot&&<a className="secondary-button" download href={base+'/invoice-drafts/'+draft.id+'/test-issuance/pdf?locale='+locale}><Icon name="download"/>{t.downloadPdf}</a>}
+     {invoice&&editable&&draft.version>0&&!dirty&&<details className="catalog-option-panel"><summary>{g.reviewTools}</summary>
+      <div><button className="secondary-button" type="button" disabled={busy} onClick={()=>void checkReadiness()}>{t.check}</button>
+      <button className="secondary-button" ref={officialTrigger} type="button" aria-haspopup="dialog" disabled={busy} onClick={()=>void openOfficialPreview()}>{locale==='sl'?'Končni predogled':'Final review'}</button></div>
+     </details>}
      <small>{ui.footerHint}</small>
     </div>
    </div>
   </div>}
+  {invoice&&<details className="catalog-option-panel"><summary>{g.advanced}</summary><div className="vat-card"><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} onSaved={()=>{setReadiness(null);setOfficial(null)}}/></div></details>}
   {invoice&&canIssue&&snapshot&&draft&&<InvoiceDelivery key={draft.id} base={base} id={draft.id} locale={locale} canWrite={canWrite}/>}
   {readiness&&<div className="paper-card feedback" role="status">
    <p><strong>{readiness.dataComplete?t.checkReady:t.checkIssues}</strong></p>

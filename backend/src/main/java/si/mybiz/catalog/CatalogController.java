@@ -69,12 +69,33 @@ public class CatalogController {
   access.require(p,org,false);return db.queryForList("select id,code,name,description,category_id,unit_id,price,discount,price::text as price_text,discount::text as discount_text,active from products where organization_id=? order by code",org);
  }
  @PutMapping("/products/{id}") @Transactional public void product(Principal p,@PathVariable UUID org,@PathVariable UUID id,@RequestBody Product s){
+  storeProduct(p,org,id,s,false);
+ }
+ // The guided form may request a standard service unit, in the same transaction as the product.
+ @PutMapping("/products/{id}/service") @Transactional public void service(Principal p,@PathVariable UUID org,@PathVariable UUID id,@RequestBody Product s){
+  storeProduct(p,org,id,s,true);
+ }
+ private void storeProduct(Principal p,UUID org,UUID id,Product s,boolean defaultAllowed){
   access.require(p,org,true);
-  if(s.unitId()==null||s.price()==null||s.discount()==null||s.price().signum()<0||s.price().scale()>4||s.price().precision()-s.price().scale()>12||s.discount().signum()<0||s.discount().compareTo(BigDecimal.valueOf(100))>0||s.discount().scale()>2)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid price or discount");
+  if((s.unitId()==null&&!defaultAllowed)||s.price()==null||s.discount()==null||s.price().signum()<0||s.price().scale()>4||s.price().precision()-s.price().scale()>12||s.discount().signum()<0||s.discount().compareTo(BigDecimal.valueOf(100))>0||s.discount().scale()>2)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid price or discount");
   db.queryForObject("select id from organizations where id=? for update",UUID.class,org);
+  UUID unit=s.unitId()!=null?s.unitId():standardServiceUnit(org);
   var old=db.queryForList("select price from products where id=? and organization_id=?",BigDecimal.class,id,org);
-  found(db.update("insert into products(id,organization_id,code,name,description,category_id,unit_id,price,discount,active) values(?,?,?,?,?,?,?,?,?,?) on conflict(id) do update set code=excluded.code,name=excluded.name,description=excluded.description,category_id=excluded.category_id,unit_id=excluded.unit_id,price=excluded.price,discount=excluded.discount,active=excluded.active where products.organization_id=excluded.organization_id",id,org,value(s.code(),40,true),value(s.name(),200,true),value(s.description(),10000,false),s.categoryId(),s.unitId(),s.price(),s.discount(),s.active()));
+  found(db.update("insert into products(id,organization_id,code,name,description,category_id,unit_id,price,discount,active) values(?,?,?,?,?,?,?,?,?,?) on conflict(id) do update set code=excluded.code,name=excluded.name,description=excluded.description,category_id=excluded.category_id,unit_id=excluded.unit_id,price=excluded.price,discount=excluded.discount,active=excluded.active where products.organization_id=excluded.organization_id",id,org,value(s.code(),40,true),value(s.name(),200,true),value(s.description(),10000,false),s.categoryId(),unit,s.price(),s.discount(),s.active()));
   if(old.isEmpty()||old.getFirst().compareTo(s.price())!=0)db.update("insert into price_history(id,organization_id,product_id,price) values(?,?,?,?)",UUID.randomUUID(),org,id,s.price());
+ }
+ private UUID standardServiceUnit(UUID org){
+  for(String symbol:List.of("stor.","storitev","mybiz-stor.")){
+   var prior=db.queryForList("select id,active from units where organization_id=? and symbol=?",org,symbol);
+   if(prior.isEmpty()){
+    var proposed=UUID.randomUUID();
+    var inserted=db.queryForList("insert into units(id,organization_id,name,symbol,active) values(?,?,?,?,true) on conflict do nothing returning id",UUID.class,proposed,org,"Storitev",symbol);
+    if(!inserted.isEmpty())return inserted.getFirst();
+    prior=db.queryForList("select id,active from units where organization_id=? and symbol=?",org,symbol);
+   }
+   if(!prior.isEmpty()&&Boolean.TRUE.equals(prior.getFirst().get("active")))return (UUID)prior.getFirst().get("id");
+  }
+  throw new ResponseStatusException(HttpStatus.CONFLICT,"Choose an active service unit");
  }
  @GetMapping("/products/{id}/prices") public List<Map<String,Object>> prices(Principal p,@PathVariable UUID org,@PathVariable UUID id){
   access.require(p,org,false);return db.queryForList("select price,changed_at from price_history where organization_id=? and product_id=? order by changed_at desc",org,id);

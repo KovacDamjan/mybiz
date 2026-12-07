@@ -31,15 +31,20 @@ const themeCopy={
 };
 
 const nav={
- sl:{'booked-invoice':'Knjiženi račun',overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',finance:'Finance',expenses:'Stroški',assets:'Osnovna sredstva',reports:'Letni pregled','tax-review':'FURS','tax-calendar':'Koledar',partners:'Partnerji',catalog:'Šifrant',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Poslovanje na enem mestu',intro:'Preveri letošnje poslovanje ali nadaljuj z delom.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino','account-security':'Varnost','document-branding':'Videz dokumentov','company-profile':'Podatki podjetja',secondFactor:'Koda iz aplikacije ali obnovitvena koda',secondHelp:'Vnesi svežo kodo ali eno od obnovitvenih kod.',loginLimited:'Preveč poskusov prijave. Počakaj pol minute in poskusi znova.'},
- en:{'booked-invoice':'Booked invoice',overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',contracts:'Contracts',finance:'Finance',expenses:'Expenses',assets:'Fixed assets',reports:'Annual overview','tax-review':'Tax review','tax-calendar':'Calendar',partners:'Partners',catalog:'Catalog',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Your business at a glance',intro:'Check this year’s activity or pick up where you left off.',sales:'Sales',directory:'Business',skip:'Skip to content','account-security':'Security','document-branding':'Document appearance','company-profile':'Company details',secondFactor:'Authenticator or recovery code',secondHelp:'Enter a fresh code or one of your recovery codes.',loginLimited:'Too many sign-in attempts. Wait half a minute and try again.'}
+ sl:{'booked-invoice':'Knjiženi račun',overview:'Pregled',quotes:'Ponudbe','invoice-drafts':'Računi',credits:'Dobropisi',contracts:'Pogodbe',finance:'Finance',expenses:'Stroški',assets:'Osnovna sredstva',reports:'Letni pregled','tax-review':'Letni obračun','tax-calendar':'Koledar',partners:'Partnerji',catalog:'Storitve',workspace:'DELOVNI PROSTOR',account:'Račun',demo:'Razvojna različica',welcome:'Poslovanje na enem mestu',intro:'Preveri letošnje poslovanje ali nadaljuj z delom.',sales:'Prodaja',directory:'Poslovanje',skip:'Preskoči na vsebino','account-security':'Varnost','document-branding':'Videz dokumentov','company-profile':'Podatki podjetja',secondFactor:'Koda iz aplikacije ali obnovitvena koda',secondHelp:'Vnesi svežo kodo ali eno od obnovitvenih kod.',loginLimited:'Preveč poskusov prijave. Počakaj pol minute in poskusi znova.'},
+ en:{'booked-invoice':'Booked invoice',overview:'Overview',quotes:'Quotes','invoice-drafts':'Invoices',credits:'Credit notes',contracts:'Contracts',finance:'Finance',expenses:'Expenses',assets:'Fixed assets',reports:'Annual overview','tax-review':'Annual return','tax-calendar':'Calendar',partners:'Partners',catalog:'Services',workspace:'WORKSPACE',account:'Account',demo:'Development preview',welcome:'Your business at a glance',intro:'Check this year’s activity or pick up where you left off.',sales:'Sales',directory:'Business',skip:'Skip to content','account-security':'Security','document-branding':'Document appearance','company-profile':'Company details',secondFactor:'Authenticator or recovery code',secondHelp:'Enter a fresh code or one of your recovery codes.',loginLimited:'Too many sign-in attempts. Wait half a minute and try again.'}
 };
 const routes=['overview','quotes','invoice-drafts','credits','contracts','finance','expenses','assets','reports','tax-review','tax-calendar','partners','catalog','company-profile','document-branding','account-security'] as const;
 type Route=typeof routes[number]|'booked-invoice';
+const primaryRoutes=['invoice-drafts','catalog','tax-review'] as const;
+const simple={
+ sl:{menu:'Glavni meni',settings:'Nastavitve',extras:'Dodatna orodja',annual:'Letni obračun',tax:'DDD-DDD',report:'Pregled leta',annualHint:'Najprej preveri podatke za izbrano leto. Izvoz za eDavke bo v tem koraku, ko bo uradno preverjen.'},
+ en:{menu:'Main menu',settings:'Settings',extras:'Additional tools',annual:'Annual return',tax:'DDD-DDD',report:'Annual overview',annualHint:'Check the figures for the selected year first. The eDavki export will appear here once verified.'}
+};
 const routeIcon={overview:'overview',quotes:'quote','invoice-drafts':'invoice',credits:'credit',contracts:'contract',finance:'finance',expenses:'expense',assets:'asset',reports:'report','tax-review':'tax','tax-calendar':'calendar',partners:'people',catalog:'catalog','account-security':'security','document-branding':'brief','company-profile':'brief'} as const;
 function readRoute():Route{
  const hash=window.location.hash.slice(1).split('/')[0];
- return hash==='booked-invoice'?hash:(routes.find(x=>x===hash)??'overview');
+ return hash==='booked-invoice'?hash:(routes.find(x=>x===hash)??'invoice-drafts');
 }
 
 function App(){
@@ -54,7 +59,7 @@ function App(){
  const [secondNeeded,setSecondNeeded]=useState(false),[secondFactor,setSecondFactor]=useState(''),[limited,setLimited]=useState(false);
  const secondRef=useRef<HTMLInputElement>(null);
  const taxReviewRef=useRef<TaxReviewNavigation>(null);
- const t=messages[locale],n=nav[locale];
+ const t=messages[locale],n=nav[locale],simpleText=simple[locale];
  const org=user?.organizations.find(o=>o.id===selectedOrg)??user?.organizations[0];
  useEffect(()=>{document.documentElement.lang=locale;saveLocale(locale)},[locale]);
  useEffect(()=>{saveTheme(theme);return applyTheme(theme)},[theme]);
@@ -91,13 +96,22 @@ function App(){
  return <div className={user?'layout':'auth-shell'}>
   <a className="skip-link" href="#main-content">{n.skip}</a>
   {user&&<aside className="sidebar">
-   <a className="brand-link" href="#overview" aria-label="MyBiz"><Brand/></a>
+   <a className="brand-link" href="#invoice-drafts" aria-label="MyBiz"><Brand/></a>
    <div className="workspace-id"><span className="org-icon"><Icon name="brief" size={17}/></span><div><span className="eyebrow">{n.workspace}</span><strong>{org?.legal_name??'MyBiz'}</strong></div></div>
-   <nav aria-label={n.workspace}>{routes.filter(item=>item==='overview'||item==='account-security'||org).map(item=><a key={item} href={'#'+item} aria-current={route===item?'page':undefined}><Icon name={routeIcon[item]}/>{n[item]}</a>)}</nav>
+   {org&&<nav className="primary-nav" aria-label={simpleText.menu}>{primaryRoutes.map(item=><a key={item} href={'#'+item}
+    aria-current={route===item||(item==='invoice-drafts'&&route==='booked-invoice')||(item==='tax-review'&&route==='reports')?'page':undefined}><Icon name={routeIcon[item]}/>{n[item]}</a>)}</nav>}
    <div className="sidebar-footer"><span className="environment-tag"><span/>{n.demo}</span><button className="logout" type="button" aria-label={t.logout} disabled={busy} onClick={signOut}><Icon name="exit" size={17}/><span>{t.logout}</span></button></div>
   </aside>}
   <main id="main-content" className={user?'main-shell':'auth-main'} tabIndex={-1}>
-   {user?<header className="workspace-top"><div className="breadcrumbs"><span>{route==='quotes'||route==='invoice-drafts'||route==='booked-invoice'||route==='credits'||route==='contracts'?n.sales:n.directory}</span><span aria-hidden="true">/</span><strong>{n[route]}</strong></div><div className="workspace-tools">{themePicker}{language}<span className="avatar" title={user.username} aria-label={user.username}>{user.username.slice(0,2).toUpperCase()}</span></div></header>:<header className="auth-top"><Brand/><div className="workspace-tools">{themePicker}{language}</div></header>}
+   {user?<header className="workspace-top"><div className="breadcrumbs"><span>{route==='quotes'||route==='invoice-drafts'||route==='booked-invoice'||route==='credits'||route==='contracts'?n.sales:n.directory}</span><span aria-hidden="true">/</span><strong>{n[route]}</strong></div><div className="workspace-tools">{themePicker}{language}<details className="workspace-settings" onClick={e=>{if((e.target as HTMLElement).closest('a'))e.currentTarget.open=false}}>
+   <summary>{simpleText.settings}</summary>
+   <div className="workspace-settings-links">
+    {org&&(['company-profile','partners','document-branding'] as const).map(item=><a key={item} href={'#'+item}>{n[item]}</a>)}
+    <a href="#account-security">{n['account-security']}</a>
+    {org&&user.organizations.length>1&&<label>{t.organizations}<select value={org.id} onChange={e=>setSelectedOrg(e.target.value)}>{user.organizations.map(o=><option key={o.id} value={o.id}>{o.legal_name}</option>)}</select></label>}
+    {org&&<details><summary>{simpleText.extras}</summary>{(['overview','quotes','credits','contracts','finance','expenses','assets','tax-calendar'] as const).map(item=><a key={item} href={'#'+item}>{n[item]}</a>)}</details>}
+   </div>
+   </details></div></header>:<header className="auth-top"><Brand/><div className="workspace-tools">{themePicker}{language}</div></header>}
    {error&&<p className="feedback error" role="alert">{t.authError}</p>}
    {limited&&!user&&<p className="feedback error" role="alert">{n.loginLimited}</p>}
    {loading?<p className="loading" role="status">{t.checking}</p>:user?<div className="workspace-body">
@@ -114,7 +128,12 @@ function App(){
       onSaved={legal_name=>setUser(previous=>previous?{...previous,organizations:previous.organizations.map(o=>o.id===org.id?{...o,legal_name}:o)}:previous)}/></div>}
     {org&&route==='document-branding'&&<DocumentBranding key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/>}
     {org&&route==='booked-invoice'&&<BookedInvoice key={org.id+'/'+bookedId} org={org.id} id={bookedId} locale={locale}/>}
+    {user&&!org&&route==='invoice-drafts'&&<p>{t.noOrganizations}</p>}
     {org&&<>
+     {(route==='tax-review'||route==='reports')&&<section className="simple-annual-path" aria-label={simpleText.annual}>
+      <nav className="simple-return-tabs" aria-label={simpleText.annual}><a href="#tax-review" aria-current={route==='tax-review'?'page':undefined}>{simpleText.tax}</a><a href="#reports" aria-current={route==='reports'?'page':undefined}>{simpleText.report}</a></nav>
+      {route==='tax-review'&&<p>{simpleText.annualHint}</p>}
+     </section>}
      <div hidden={route!=='catalog'}><Catalog key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='partners'}><Partners key={'partners-'+org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/></div>
      <div hidden={route!=='quotes'}><Invoices key={'quotes-'+org.id} active={route==='quotes'} org={org.id} locale={locale} canWrite={org.role==='OWNER'} quote/></div>
