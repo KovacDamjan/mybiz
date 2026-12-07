@@ -25,28 +25,28 @@ class InvoicePdfRenderer {
     private final ObjectMapper json;
     private static final DateTimeFormatter SL_DATE = DateTimeFormatter.ofPattern("d. M. uuuu",Locale.forLanguageTag("sl"));
     private static final Labels SL = new Labels("TESTNI RAČUN","Ni veljaven račun","Testna izdaja","Datum osnutka","Rok plačila",
-        "Izdajatelj","Kupec","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Skupaj","Opombe","Stran");
+        "Izdajatelj","Stranka","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Skupaj","Opombe","Stran");
     private static final Labels EN = new Labels("TEST INVOICE","Not a valid invoice","Test issue date","Draft date","Due date",
-        "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Total","Notes","Page");
+        "Issuer","Client","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Total","Notes","Page");
 
     private static final Labels SAMPLE_SL = new Labels("VZOREC RAČUNA","Ni veljaven račun","Datum izdaje","","Rok plačila",
-        "Izdajatelj","Kupec","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Za plačilo","Opombe","Stran");
+        "Izdajatelj","Stranka","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Za plačilo","Opombe","Stran");
     private static final Labels SAMPLE_EN = new Labels("INVOICE SAMPLE","Not a valid invoice","Issue date","","Due date",
-        "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Amount due","Notes","Page");
+        "Issuer","Client","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Amount due","Notes","Page");
 
     private static final Labels REVIEW_SL = new Labels("PREDOGLED RAČUNA","Ni veljaven račun. Brez številke.","Predvideni datum izdaje","","Rok plačila",
-        "Izdajatelj","Kupec","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Za plačilo","Opombe","Stran");
+        "Izdajatelj","Stranka","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Za plačilo","Opombe","Stran");
     private static final Labels REVIEW_EN = new Labels("INVOICE PREVIEW","Not a valid invoice. No invoice number.","Proposed issue date","","Due date",
-        "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Amount due","Notes","Page");
+        "Issuer","Client","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Amount due","Notes","Page");
 
     private static final Labels QUOTE_SL = new Labels("PONUDBA","Informativna ponudba, ni račun","Datum ponudbe","","Velja do",
         "Ponudnik","Kupec","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na ponudbo","Skupaj","Opombe","Stran");
     private static final Labels QUOTE_EN = new Labels("QUOTE","This quote is not an invoice","Quote date","","Valid through",
         "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Quote discount","Total","Notes","Page");
     private static final Labels DRAFT_SL = new Labels("OSNUTEK RAČUNA","Ni veljaven račun. Ni za plačilo.","","Datum osnutka","Rok plačila",
-        "Izdajatelj","Kupec","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Skupaj","Opombe","Stran");
+        "Izdajatelj","Stranka","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Skupaj","Opombe","Stran");
     private static final Labels DRAFT_EN = new Labels("INVOICE DRAFT","Not a valid invoice. Do not pay.","","Draft date","Due date",
-        "Seller","Customer","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Total","Notes","Page");
+        "Issuer","Client","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Total","Notes","Page");
     private enum Kind { TEST, DRAFT, REVIEWED, BOOKED_SAMPLE, REVIEW_SAMPLE, QUOTE }
 
     InvoicePdfRenderer(ObjectMapper json) { this.json=json; }

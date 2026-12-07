@@ -26,8 +26,8 @@ class InvoicePrintLayoutTest {
             try(var pdf=Loader.loadPDF(doc.bytes())){
                 assertEquals(1,pdf.getNumberOfPages());
                 var text=new PDFTextStripper().getText(pdf);
-                for(String part: sl?new String[]{"OSNUTEK RAČUNA","Ni za plačilo","Brez številke","KOLIČINA","CENA / EN.","ZNESEK","20,00 EUR","Skupaj: 1200,00 EUR"}
-                                      :new String[]{"INVOICE DRAFT","Do not pay","Unnumbered","QTY","UNIT PRICE","AMOUNT","20.00 EUR","Total: 1200.00 EUR"})
+                for(String part: sl?new String[]{"OSNUTEK RAČUNA","Ni za plačilo","Brez številke","IZDAJATELJ","STRANKA","KOLIČINA","CENA / EN.","ZNESEK","20,00 EUR","Skupaj: 1200,00 EUR"}
+                                      :new String[]{"INVOICE DRAFT","Do not pay","Unnumbered","ISSUER","CLIENT","QTY","UNIT PRICE","AMOUNT","20.00 EUR","Total: 1200.00 EUR"})
                     assertTrue(text.contains(part),text);
                 assertTrue(text.contains("Vzorčno podjetje")&&text.contains("Razvoj programske opreme"));
                 assertFalse(text.contains("TEST-")||text.contains("IBAN:")||text.contains("20,0000"));
@@ -44,11 +44,16 @@ class InvoicePrintLayoutTest {
         try(var pdf=Loader.loadPDF(doc.bytes())){
             assertEquals(1,pdf.getNumberOfPages());
             var text=new PDFTextStripper().getText(pdf);
-            for(String part: new String[]{"TESTNI RAČUN","TEST-2027-1","Ni veljaven račun","KOLIČINA","20,00 EUR",
+            for(String part: new String[]{"TESTNI RAČUN","TEST-2027-1","Ni veljaven račun","STRANKA","KOLIČINA","20,00 EUR",
                          "Za plačilo: 1200,00 EUR","IBAN: SI83000000000000097","94. členu"})
                 assertTrue(text.contains(part),text);
         }
+        try(var pdf=Loader.loadPDF(renderer.renderTest(sample,false).bytes())){
+            var text=new PDFTextStripper().getText(pdf);
+            assertTrue(text.contains("ISSUER")&&text.contains("CLIENT")&&text.contains("TEST-2027-1"),text);
+        }
     }
+
     @Test void longDraftRepeatsWarningAndTableOnContinuationPages() throws Exception {
         var rowStart=ONE_LINE.indexOf("[{")+1;
         var rowEnd=ONE_LINE.indexOf("}]",rowStart)+1;
