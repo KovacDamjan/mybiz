@@ -29,7 +29,7 @@ public class InvoiceVatSettings {
 
     public record DirectoryCheck(Profile profile,PartnerDirectory.VatEvidence evidence,boolean applied) {}
 
-    /** Only an affirmative public identifier can initialize a previously unset status.
+    /** An affirmative public identifier can resolve an unconfirmed status, even if it was explicitly saved.
      * VAT exemption remains a separate, explicit attestation. */
     @PostMapping("/from-directory")
     @Transactional
@@ -42,9 +42,9 @@ public class InvoiceVatSettings {
             case IDENTIFIED,LIMITED,GROUP->true;
             default->false;
         };
-        if(!identified||current.revision()!=0||current.status()!=Status.UNCONFIRMED)
+        if(!identified||current.status()!=Status.UNCONFIRMED)
             return new DirectoryCheck(current,evidence,false);
-        var next=save(user,org,new Change(0L,Status.OTHER,null,null,false));
+        var next=save(user,org,new Change(current.revision(),Status.OTHER,null,null,false));
         return new DirectoryCheck(next,evidence,true);
     }
 

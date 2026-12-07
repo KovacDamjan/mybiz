@@ -12,8 +12,8 @@ const copy={
 } as const;
 
 const directoryCopy={
- sl:{retry:'Znova preveri v FURS',set:'MyBiz je nastavil »Drug status DDV«.',source:'Vir: javni seznam FURS',IDENTIFIED:'FURS prikazuje identifikacijo za DDV brez oznake omejenega obsega.',LIMITED:'FURS prikazuje posebno ali omejeno identifikacijo za DDV. Za domače in čezmejne račune lahko veljajo različna pravila.',GROUP:'FURS prikazuje vpis v skupino za DDV. Preveri podrobnosti pred izdajo.',NOT_LISTED:'Poslovni subjekt je najden, ni pa vpisan na pregledanem seznamu DDV. To samo po sebi ne potrjuje oprostitve.',NOT_FOUND:'Davčna številka ni najdena med javnimi poslovnimi zapisi. Status ostane nepotrjen.',UNKNOWN:'Oznake FURS ni mogoče zanesljivo prepoznati. Statusa nisem spreminjal.',INVALID_TAX_NUMBER:'Najprej vnesi davčno številko v podatke podjetja. Za testni PDF ni potrebna.',UNAVAILABLE:'Javni seznam FURS trenutno ni na voljo. Statusa nisem spreminjal.'},
- en:{retry:'Check FURS again',set:'MyBiz set the status to “Other VAT status”.',source:'Source: FURS public register',IDENTIFIED:'FURS shows VAT identification without a limited-scope flag.',LIMITED:'FURS shows special or limited VAT identification. Domestic and cross-border invoices may be treated differently.',GROUP:'FURS shows VAT group registration. Review the details before invoicing.',NOT_LISTED:'The business was found but does not appear on the checked VAT list. This does not confirm an exemption.',NOT_FOUND:'The tax number was not found in the public business records. The status remains unconfirmed.',UNKNOWN:'The FURS flag could not be verified. No changes were made.',INVALID_TAX_NUMBER:'Enter a tax number in the company details first. Test PDFs do not need one.',UNAVAILABLE:'The FURS public register is currently unavailable. No changes were made.'}
+ sl:{retry:'Preveri DDV v FURS',checking:'Preverjam status DDV v FURS …',refreshed:'Podatki nazadnje osveženi:',failed:'Preverjanje FURS ni uspelo. Poskusi znova.',keep:'Shranjeni status »Drug status DDV« se ni spremenil.',review:'Shranjene oprostitve nisem spremenil. Pred izdajo preveri, ali vpis FURS vpliva na njeno uporabo.',set:'Na podlagi vpisa je MyBiz samodejno nastavil »Drug status DDV«.',source:'Vir: javni seznam FURS',IDENTIFIED:'FURS prikazuje identifikacijo za DDV brez oznake omejenega obsega.',LIMITED:'FURS prikazuje posebno ali omejeno identifikacijo za DDV. Za domače in čezmejne račune lahko veljajo različna pravila.',GROUP:'FURS prikazuje vpis v skupino za DDV. Preveri podrobnosti pred izdajo.',NOT_LISTED:'Poslovni subjekt je najden, ni pa vpisan na pregledanem seznamu DDV. To samo po sebi ne potrjuje oprostitve.',NOT_FOUND:'Davčna številka ni najdena med javnimi poslovnimi zapisi. Status ostane nepotrjen.',UNKNOWN:'Oznake FURS ni mogoče zanesljivo prepoznati. Statusa nisem spreminjal.',INVALID_TAX_NUMBER:'Najprej vnesi davčno številko v podatke podjetja. Za testni PDF ni potrebna.',UNAVAILABLE:'Javni seznam FURS trenutno ni na voljo. Statusa nisem spreminjal.'},
+ en:{retry:'Check VAT with FURS',checking:'Checking VAT status with FURS…',refreshed:'Data last refreshed:',failed:'The FURS check failed. Try again.',keep:'The saved “Other VAT status” did not change.',review:'The saved exemption was kept. Before invoicing, check whether the FURS registration affects it.',set:'MyBiz automatically set “Other VAT status” based on the FURS registration.',source:'Source: FURS public register',IDENTIFIED:'FURS shows VAT identification without a limited-scope flag.',LIMITED:'FURS shows special or limited VAT identification. Domestic and cross-border invoices may be treated differently.',GROUP:'FURS shows VAT group registration. Review the details before invoicing.',NOT_LISTED:'The business was found but does not appear on the checked VAT list. This does not confirm an exemption.',NOT_FOUND:'The tax number was not found in the public business records. The status remains unconfirmed.',UNKNOWN:'The FURS flag could not be verified. No changes were made.',INVALID_TAX_NUMBER:'Enter a tax number in the company details first. Test PDFs do not need one.',UNAVAILABLE:'The FURS public register is currently unavailable. No changes were made.'}
 };
 export function InvoiceVatSettings({base,locale,canWrite,onSaved,issuerRevision=0}:{base:string;locale:Locale;canWrite:boolean;onSaved:()=>void;issuerRevision?:number}){
  const t=copy[locale],lookupText=directoryCopy[locale];
@@ -23,6 +23,7 @@ export function InvoiceVatSettings({base,locale,canWrite,onSaved,issuerRevision=
  const [from,setFrom]=useState(''),[through,setThrough]=useState(''),[attested,setAttested]=useState(false);
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[reload,setReload]=useState(0);
  const [directory,setDirectory]=useState<DirectoryCheck|null>(null);
+ const [directoryFailed,setDirectoryFailed]=useState(false);
  const [notice,setNotice]=useState<'saved'|'conflict'|'error'|null>(null);
  function show(next:Profile){
   setProfile(next);setStatus(next.status);setFrom(next.validFrom??'');setThrough(next.validThrough??'');setAttested(false);
@@ -31,7 +32,7 @@ export function InvoiceVatSettings({base,locale,canWrite,onSaved,issuerRevision=
   let active=true;setLoading(true);setNotice(null);
   const controller=new AbortController();
   const options={cache:'no-store' as const,signal:controller.signal};
-  setDirectory(null);
+  setDirectory(null);setDirectoryFailed(false);
   async function load(){
    if(canWrite){
     try{
@@ -40,10 +41,11 @@ export function InvoiceVatSettings({base,locale,canWrite,onSaved,issuerRevision=
      const checked=await fetch(url+'/from-directory',{...options,method:'POST',headers:{[token.headerName]:token.token}});
      if(checked.ok){
       const result:DirectoryCheck=await checked.json();
-      if(active){setDirectory(result);show(result.profile)}
+      if(active){setDirectory(result);show(result.profile);if(result.applied)onSaved()}
       return;
      }
     }catch{if(!active)return}
+    if(active)setDirectoryFailed(true);
    }
    const response=await fetch(url,options);
    if(!response.ok)throw Error('load');
@@ -52,6 +54,7 @@ export function InvoiceVatSettings({base,locale,canWrite,onSaved,issuerRevision=
   load().catch(()=>{if(active)setNotice('error')}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false;controller.abort()};
  },[url,reload,canWrite,issuerRevision]);
+ const matched=directory&&(['IDENTIFIED','LIMITED','GROUP'] as EvidenceCode[]).includes(directory.evidence.status);
  const exempt=status==='SI_SMALL_BUSINESS_EXEMPT';
  async function save(e:FormEvent){
   e.preventDefault();if(!profile||busy||!canWrite)return;
@@ -67,13 +70,15 @@ export function InvoiceVatSettings({base,locale,canWrite,onSaved,issuerRevision=
  }
  return <details className="invoice-vat"><summary>{t.title}</summary>
   <p>{t.warning}</p>
-  {loading&&<p role="status">{t.loading}</p>}
+  {loading&&<p role="status">{canWrite?lookupText.checking:t.loading}</p>}
+  {directoryFailed&&!loading&&<p role="alert">{lookupText.failed}</p>}
   {notice&&<p role={notice==='saved'?'status':'alert'}>{t[notice]}</p>}
   {(notice==='conflict'||notice==='error')&&<button type="button" disabled={busy||loading} onClick={()=>setReload(reload+1)}>{t.reload}</button>}
   {profile&&!loading&&<>
    <p><strong>{t.current}:</strong> {t[profile.status]}{profile.validFrom&&' ('+profile.validFrom+' → '+profile.validThrough+')'}</p>
    {directory&&<div role="status" data-vat-directory={directory.evidence.status}>
-    <p>{lookupText[directory.evidence.status]} {directory.applied&&lookupText.set}</p>
+    <p>{lookupText[directory.evidence.status]} {directory.applied?lookupText.set:matched&&(profile.status==='SI_SMALL_BUSINESS_EXEMPT'?lookupText.review:profile.status==='OTHER'?lookupText.keep:'')}</p>
+    {directory.evidence.refreshedAt&&<p>{lookupText.refreshed} <time dateTime={directory.evidence.refreshedAt}>{new Date(directory.evidence.refreshedAt).toLocaleString(locale==='sl'?'sl-SI':'en-GB')}</time></p>}
     <a href="https://www.fu.gov.si/e_storitve/seznami_davcnih_zavezancev" target="_blank" rel="noopener noreferrer">{lookupText.source}</a>
    </div>}
    {canWrite&&<p><button type="button" className="secondary-button" disabled={busy} onClick={()=>setReload(reload+1)}>{lookupText.retry}</button></p>}
