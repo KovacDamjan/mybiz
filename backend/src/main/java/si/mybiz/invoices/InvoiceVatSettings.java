@@ -44,7 +44,8 @@ public class InvoiceVatSettings {
         };
         if(!identified||current.status()==Status.SI_SMALL_BUSINESS_EXEMPT||current.fursStatus()==evidence.status())
             return new DirectoryCheck(current,evidence,false);
-        var next=save(user,org,new Change(current.revision(),Status.OTHER,null,null,false),evidence.status());
+        var next=save(user,org,new Change(current.revision(),Status.OTHER,null,null,false),evidence.status(),
+            PartnerDirectory.normalize(issuerTax).orElseThrow());
         return new DirectoryCheck(next,evidence,true);
     }
 
@@ -57,10 +58,10 @@ public class InvoiceVatSettings {
     @PutMapping
     @Transactional
     public Profile save(Principal user,@PathVariable UUID org,@RequestBody Change command) {
-        return save(user,org,command,null);
+        return save(user,org,command,null,null);
     }
 
-    private Profile save(Principal user,UUID org,Change command,PartnerDirectory.VatStatus fursStatus) {
+    private Profile save(Principal user,UUID org,Change command,PartnerDirectory.VatStatus fursStatus,String fursTaxNumber) {
         access.require(user,org,true);
         validate(command);
         db.queryForObject("select id from organizations where id=? for update",UUID.class,org);
@@ -73,9 +74,9 @@ public class InvoiceVatSettings {
         var previous=read(org);
         if(previous.revision()!=command.expectedRevision())throw new ResponseStatusException(HttpStatus.CONFLICT,"VAT settings changed");
         db.update("""
-            insert into invoice_vat_attestations(organization_id,status,valid_from,valid_through,recorded_by,furs_status)
-            values(?,?,?,?,?,?)
-            """,org,command.status().name(),command.validFrom(),command.validThrough(),actors.getFirst(),fursStatus==null?null:fursStatus.name());
+            insert into invoice_vat_attestations(organization_id,status,valid_from,valid_through,recorded_by,furs_status,furs_tax_number)
+            values(?,?,?,?,?,?,?)
+            """,org,command.status().name(),command.validFrom(),command.validThrough(),actors.getFirst(),fursStatus==null?null:fursStatus.name(),fursTaxNumber);
         return read(org);
     }
 
@@ -90,10 +91,14 @@ public class InvoiceVatSettings {
 
     private Profile read(UUID org){
         var rows=db.query("""
-            select id,status,valid_from,valid_through,furs_status,to_char(recorded_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') as recorded_at
-            from invoice_vat_attestations where organization_id=? order by id desc limit 1
+            select a.id,a.status,a.valid_from,a.valid_through,a.furs_status,a.furs_tax_number,o.tax_number,to_char(a.recorded_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"') as recorded_at
+            from invoice_vat_attestations a join organizations o on o.id=a.organization_id
+            where a.organization_id=? order by a.id desc limit 1
             """,(rs,row)->{
                 String furs=rs.getString("furs_status");
+                // A historic FURS match does not describe a different issuer tax number.
+                if(furs!=null&&!PartnerDirectory.normalize(rs.getString("tax_number")).orElse("").equals(rs.getString("furs_tax_number")))
+                    return new Profile(rs.getLong("id"),Status.UNCONFIRMED,null,null,null,null);
                 return new Profile(rs.getLong("id"),Status.valueOf(rs.getString("status")),
                     rs.getObject("valid_from",LocalDate.class),rs.getObject("valid_through",LocalDate.class),rs.getString("recorded_at"),
                     furs==null?null:PartnerDirectory.VatStatus.valueOf(furs));

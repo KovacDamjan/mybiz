@@ -42,7 +42,7 @@ class InvoiceVatDirectoryTest {
         assertEquals(code,first.profile().fursStatus());
         assertEquals(2,first.profile().revision());
         assertFalse(settings.fromDirectory(actor,orgId).applied());
-        verify(db,times(1)).update(contains("insert into invoice_vat_attestations"),eq(orgId),eq("OTHER"),isNull(),isNull(),eq(owner),eq(code.name()));
+        verify(db,times(1)).update(contains("insert into invoice_vat_attestations"),eq(orgId),eq("OTHER"),isNull(),isNull(),eq(owner),eq(code.name()),eq("12345678"));
     }
 
     @Test void positiveMatchReportsEvidenceButKeepsManuallyConfirmedExemption() {
