@@ -147,4 +147,8 @@ END;
 $$;
 ROLLBACK;
 
-SELECT (not exists(select 1 from official_invoices) and not exists(select 1 from official_invoice_sequences)) AS no_persistent_fixtures;
+-- Deliberate live HTTP rehearsals may already be present in this disposable database.
+SELECT (not exists(select 1 from official_invoices where live_review_fingerprint is null)
+    and not exists(select 1 from official_invoice_sequences s where not exists(
+        select 1 from official_invoices i where i.organization_id=s.organization_id and i.issue_year=s.issue_year
+    ))) AS no_persistent_fixtures;
