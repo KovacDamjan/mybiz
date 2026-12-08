@@ -2,7 +2,7 @@ name: Verify the guided MyBiz workspace
 on:
   push:
     branches: [develop]
-    paths: [scripts/publish-partner-directory.sh, scripts/test_admin_maintenance.py, backend/src/main/java/si/mybiz/administration/TestInvoiceMaintenanceController.java, frontend/src/administration.css, frontend/src/administration.tsx, backend/src/main/resources/db/migration/V31__test_invoice_maintenance.sql, frontend/src/style.css, frontend/src/invoices.tsx, backend/src/main/java/si/mybiz/invoices/InvoiceDraftController.java, backend/src/main/java/si/mybiz/invoices/InvoiceVatSettings.java, frontend/src/invoice-vat.tsx, .github/workflows/nas-guided-workspace.yml, backend/src/main/java/si/mybiz/directory/FursDirectorySync.java, scripts/invoice_browser_smoke.py, backend/src/main/java/si/mybiz/invoices/InvoicePdfRenderer.java]
+    paths: [scripts/test_domestic_standard_vat.py, backend/src/main/resources/db/migration/V32__reviewed_domestic_standard_vat.sql, frontend/src/official-invoice-preview.tsx, scripts/publish-partner-directory.sh, scripts/test_admin_maintenance.py, backend/src/main/java/si/mybiz/administration/TestInvoiceMaintenanceController.java, frontend/src/administration.css, frontend/src/administration.tsx, backend/src/main/resources/db/migration/V31__test_invoice_maintenance.sql, frontend/src/style.css, frontend/src/invoices.tsx, backend/src/main/java/si/mybiz/invoices/InvoiceDraftController.java, backend/src/main/java/si/mybiz/invoices/InvoiceVatSettings.java, frontend/src/invoice-vat.tsx, .github/workflows/nas-guided-workspace.yml, backend/src/main/java/si/mybiz/directory/FursDirectorySync.java, scripts/invoice_browser_smoke.py, backend/src/main/java/si/mybiz/invoices/InvoicePdfRenderer.java]
 permissions:
   contents: read
 concurrency: mybiz-guided-workspace
