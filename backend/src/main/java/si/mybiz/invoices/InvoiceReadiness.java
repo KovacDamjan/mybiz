@@ -12,40 +12,63 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import si.mybiz.directory.PartnerDirectory;
 
 @Service
 class InvoiceReadiness {
     private static final ZoneId BUSINESS_ZONE=ZoneId.of("Europe/Ljubljana");
     private final JdbcTemplate db;
 
-    InvoiceReadiness(JdbcTemplate db) { this.db=db; }
+    private final PartnerDirectory directory;
+
+    InvoiceReadiness(JdbcTemplate db, PartnerDirectory directory) { this.db=db;this.directory=directory; }
+
+    boolean currentVatEvidencePermits(UUID org, UUID id) {
+        var rows=db.queryForList("""
+            select d.domestic_standard_vat,o.tax_number from invoice_drafts d
+            join organizations o on o.id=d.organization_id where d.organization_id=? and d.id=?
+            """,org,id);
+        if(rows.isEmpty())return true; // Caller preserves its not-found semantics.
+        var row=rows.getFirst();
+        return !Boolean.TRUE.equals(row.get("domestic_standard_vat"))
+            || directory.vat(value(row,"tax_number")).status()==PartnerDirectory.VatStatus.IDENTIFIED;
+    }
 
     record Result(boolean dataComplete, boolean liveIssuanceEnabled, List<String> errors, List<String> activationBlocks) {}
 
     Result check(UUID org,UUID id) {
         var rows=db.queryForList("""
             select d.invoice_date::text as invoice_date,d.service_date::text as service_date,d.service_start_date::text as service_start_date,
-                d.due_date::text as due_date,d.total,
+                d.due_date::text as due_date,d.total,d.domestic_standard_vat,
                 o.legal_name,o.address,o.postal_code,o.city,o.tax_number,o.iban,
                 p.name as buyer_name,p.address as buyer_address,p.postal_code as buyer_postal_code,p.city as buyer_city,
                 p.country as buyer_country,p.kind as buyer_kind,p.active as buyer_active,
                 vat.status as vat_status,vat.valid_from::text as vat_from,vat.valid_through::text as vat_through,
+                vat.furs_status,vat.furs_tax_number,
                 exists (select 1 from test_invoice_issuances t where t.organization_id=d.organization_id and t.draft_id=d.id) as test_issued,
                 exists (select 1 from invoice_draft_lines l where l.organization_id=d.organization_id and l.draft_id=d.id) as has_lines
             from invoice_drafts d join organizations o on o.id=d.organization_id
             join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
-            left join lateral (select status,valid_from,valid_through from invoice_vat_attestations
+            left join lateral (select status,valid_from,valid_through,furs_status,furs_tax_number from invoice_vat_attestations
                 where organization_id=d.organization_id order by id desc limit 1) vat on true
             where d.organization_id=? and d.id=?
             """,org,id);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         var data=rows.getFirst();
         var errors=validate(data,LocalDate.now(BUSINESS_ZONE));
+        if (Boolean.TRUE.equals(data.get("domestic_standard_vat")) && !currentVatEvidencePermits(org,id))
+            return new Result(errors.isEmpty(),false,errors,List.of("VAT_STATUS_STANDARD_EVIDENCE","LIVE_ISSUANCE_DISABLED"));
         return new Result(errors.isEmpty(),false,errors,activationBlocks(data));
     }
 
     static List<String> activationBlocks(Map<String,Object> d) {
         String status=value(d,"vat_status");
+        if(Boolean.TRUE.equals(d.get("domestic_standard_vat"))) {
+            if("OTHER".equals(status)&&"IDENTIFIED".equals(value(d,"furs_status"))
+                &&taxNumber(value(d,"tax_number"))&&value(d,"tax_number").equals(value(d,"furs_tax_number")))
+                return List.of("LIVE_ISSUANCE_DISABLED");
+            return List.of("VAT_STATUS_STANDARD_EVIDENCE","LIVE_ISSUANCE_DISABLED");
+        }
         if(status.isEmpty()||"UNCONFIRMED".equals(status))return List.of("VAT_STATUS_UNVERIFIED","LIVE_ISSUANCE_DISABLED");
         if(!"SI_SMALL_BUSINESS_EXEMPT".equals(status))return List.of("VAT_STATUS_UNSUPPORTED","LIVE_ISSUANCE_DISABLED");
         var from=LocalDate.parse(value(d,"vat_from"));

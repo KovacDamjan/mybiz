@@ -284,7 +284,7 @@ class BookedInvoiceTransactionRehearsalTest {
     private Captured capture(Principal principal,UUID organization,UUID draftId,String review,boolean allowSamples,InvoicePdfRenderer renderer) {
         return nested.execute(status->{
             access.require(principal,organization,true);
-            var mode=new TestInvoiceIssuance(db,allowSamples);
+            var mode=new TestInvoiceIssuance(db,new InvoiceReadiness(db,new si.mybiz.directory.PartnerDirectory("/nonexistent/synthetic-index.tsv")),allowSamples);
             if(!mode.enabled())throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             UUID actor=db.queryForObject("select id from users where username=? and enabled",UUID.class,principal.getName());
             long number=db.queryForObject("select sequence_number from book_official_invoice(?,?,1,?,?)",

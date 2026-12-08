@@ -153,8 +153,8 @@ class BookedInvoicePdfTest {
         var source=new DriverManagerDataSource(System.getenv("MYBIZ_PDF_DB_URL"),"mybiz",System.getenv("MYBIZ_PDF_DB_PASSWORD"));
         var db=new JdbcTemplate(source);
         var access=new OrganizationAccess(db);
-        var enabled=new BookedInvoicePdf(db,access,new TestInvoiceIssuance(db,true),renderer);
-        var disabled=new BookedInvoicePdf(db,access,new TestInvoiceIssuance(db,false),renderer);
+        var enabled=new BookedInvoicePdf(db,access,new TestInvoiceIssuance(db,new InvoiceReadiness(db,new si.mybiz.directory.PartnerDirectory("/nonexistent/synthetic-index.tsv")),true),renderer);
+        var disabled=new BookedInvoicePdf(db,access,new TestInvoiceIssuance(db,new InvoiceReadiness(db,new si.mybiz.directory.PartnerDirectory("/nonexistent/synthetic-index.tsv")),false),renderer);
         var tx=new TransactionTemplate(new DataSourceTransactionManager(source));
         var org=UUID.randomUUID();var other=UUID.randomUUID();var ownerId=UUID.randomUUID();var viewerId=UUID.randomUUID();
         var buyer=UUID.randomUUID();var draft=UUID.randomUUID();
@@ -292,7 +292,7 @@ class BookedInvoicePdfTest {
             assertEquals(1,laterDraft.revision());
             assertEquals(AnnualTaxReviewController.Status.DRAFT,laterDraft.status());
             assertEquals("10.00",laterDraft.evidenceTotal());
-            var payments=new PaymentReceiptsController(db,access,new TestInvoiceIssuance(db,false));
+            var payments=new PaymentReceiptsController(db,access,new TestInvoiceIssuance(db,new InvoiceReadiness(db,new si.mybiz.directory.PartnerDirectory("/nonexistent/synthetic-index.tsv")),false));
             var receiptId=UUID.randomUUID();
             var receipt=new PaymentReceiptsController.OpenReceipt(PaymentReceiptsController.Mode.OFFICIAL,buyer,today,
                 "EUR",new java.math.BigDecimal("7.50"),"Synthetic booked receipt",
@@ -323,7 +323,7 @@ class BookedInvoicePdfTest {
             assertEquals(new AnnualReportController.Totals("10.00","0.00","0.00"),
                 reports.annual(owner,org,today.getYear()).getBody().totals());
             assertEquals("10.00",payments.receivables(owner,org,PaymentReceiptsController.Mode.OFFICIAL,0,null,false).getFirst().get("open_total"));
-            var credits=new CreditNoteDraftController(db,access,new TestInvoiceIssuance(db,false),json);
+            var credits=new CreditNoteDraftController(db,access,new TestInvoiceIssuance(db,new InvoiceReadiness(db,new si.mybiz.directory.PartnerDirectory("/nonexistent/synthetic-index.tsv")),false),json);
             var creditId=UUID.randomUUID();
             assertEquals(draft,credits.sources(owner,org,CreditNoteDraftController.Mode.OFFICIAL,0).getFirst().id());
             assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
@@ -361,8 +361,8 @@ class BookedInvoicePdfTest {
             assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,
                 ()->enabled.renderSample(viewer,org,draft,true)).getStatusCode());
             try {
-                var archive=new BookedSampleArchive(db,access,new TestInvoiceIssuance(db,true),renderer);
-                var off=new BookedSampleArchive(db,access,new TestInvoiceIssuance(db,false),renderer);
+                var archive=new BookedSampleArchive(db,access,new TestInvoiceIssuance(db,new InvoiceReadiness(db,new si.mybiz.directory.PartnerDirectory("/nonexistent/synthetic-index.tsv")),true),renderer);
+                var off=new BookedSampleArchive(db,access,new TestInvoiceIssuance(db,new InvoiceReadiness(db,new si.mybiz.directory.PartnerDirectory("/nonexistent/synthetic-index.tsv")),false),renderer);
                 assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,
                     ()->off.archivePair(owner,org,draft)).getStatusCode());
                 assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,

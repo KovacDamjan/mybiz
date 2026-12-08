@@ -41,7 +41,7 @@ public class InvoiceDraftController {
 
     public record Line(UUID productId, String description, String unit, BigDecimal quantity, BigDecimal price, BigDecimal discount) {}
     public record Draft(Long version, UUID partnerId, LocalDate invoiceDate, LocalDate dueDate, LocalDate serviceDate, LocalDate serviceStartDate,
-                        String notes, BigDecimal documentDiscount, List<Line> lines) {}
+                        String notes, BigDecimal documentDiscount, List<Line> lines, Boolean domesticStandardVat) {}
 
     record IssueRequest(Long version) {}
     record ReviewRehearsal(Long version, String reviewFingerprint, Boolean acknowledged) {}
@@ -99,11 +99,12 @@ public class InvoiceDraftController {
     }
 
     private PreviewData loadOfficialPreview(UUID org, UUID id, long version, boolean forPdf) {
+        if (!readiness.currentVatEvidencePermits(org,id)) throw new ResponseStatusException(HttpStatus.CONFLICT,"Current FURS VAT registration unavailable");
         try {
             return db.queryForObject("""
                 with input(org,draft,version) as (values (?::uuid,?::uuid,?::bigint)),
                 reviewed as materialized (
-                    select *,build_official_invoice_snapshot(org,draft,version,
+                    select *,build_reviewed_invoice_snapshot(org,draft,version,
                         (statement_timestamp() at time zone 'Europe/Ljubljana')::date) as payload from input
                 ), fingerprints as (
                     select org,payload,official_invoice_review_fingerprint(org,draft,version,payload) as fingerprint from reviewed
@@ -156,7 +157,7 @@ public class InvoiceDraftController {
                 or exists(select 1 from official_invoices i where i.organization_id=d.organization_id and i.draft_id=d.id),
                 document_pdf_snapshot(d.organization_id,jsonb_build_object(
                     'mode','DRAFT','draftDate',d.invoice_date,'dueDate',d.due_date,'serviceDate',d.service_date,'serviceStartDate',d.service_start_date,'notes',d.notes,
-                    'documentDiscount',d.document_discount::text,'total',d.total::text,
+                    'documentDiscount',d.document_discount::text,'total',d.total::text,'domesticStandardVat',d.domestic_standard_vat,
                     'seller',jsonb_build_object('name',o.legal_name,'address',o.address,'postalCode',o.postal_code,
                         'city',o.city,'taxNumber',o.tax_number,'registrationNumber',o.registration_number),
                     'buyer',jsonb_build_object('name',p.name,'address',p.address,'postalCode',p.postal_code,
@@ -293,14 +294,14 @@ public class InvoiceDraftController {
         int changed;
         if (draft.version()==0) {
             changed = db.update("""
-                insert into invoice_drafts(id,organization_id,partner_id,invoice_date,due_date,service_date,service_start_date,notes,document_discount,total,version)
-                values(?,?,?,?,?,?,?,?,?,?,1) on conflict(id) do nothing
-                """, id,org,draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),draft.serviceStartDate(),values.notes(),values.discount(),values.total());
+                insert into invoice_drafts(id,organization_id,partner_id,invoice_date,due_date,service_date,service_start_date,notes,document_discount,total,domestic_standard_vat,version)
+                values(?,?,?,?,?,?,?,?,?,?,?,1) on conflict(id) do nothing
+                """, id,org,draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),draft.serviceStartDate(),values.notes(),values.discount(),values.total(),Boolean.TRUE.equals(draft.domesticStandardVat()));
         } else {
             changed = db.update("""
-                update invoice_drafts set partner_id=?,invoice_date=?,due_date=?,service_date=?,service_start_date=?,notes=?,document_discount=?,total=?,
+                update invoice_drafts set partner_id=?,invoice_date=?,due_date=?,service_date=?,service_start_date=?,notes=?,document_discount=?,total=?,domestic_standard_vat=?,
                     version=version+1,updated_at=now() where organization_id=? and id=? and version=?
-                """, draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),draft.serviceStartDate(),values.notes(),values.discount(),values.total(),org,id,draft.version());
+                """, draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),draft.serviceStartDate(),values.notes(),values.discount(),values.total(),Boolean.TRUE.equals(draft.domesticStandardVat()),org,id,draft.version());
         }
         if (changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or cannot be saved");
         db.update("delete from invoice_draft_lines where organization_id=? and draft_id=?",org,id);
@@ -314,13 +315,14 @@ public class InvoiceDraftController {
     private Map<String,Object> read(UUID org, UUID id) {
         var drafts = db.queryForList("""
             select id,partner_id,invoice_date::text as invoice_date,due_date::text as due_date,service_date::text as service_date,service_start_date::text as service_start_date,notes,
-                document_discount::text as document_discount,total::text as total,version
+                document_discount::text as document_discount,total::text as total,version,domestic_standard_vat
             from invoice_drafts where organization_id=? and id=?
             """,org,id);
         if (drafts.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         var draft = drafts.getFirst();
         // Existing single-day drafts keep their pre-upgrade JSON shape.
         if(draft.get("service_start_date")==null)draft.remove("service_start_date");
+        if(!Boolean.TRUE.equals(draft.get("domestic_standard_vat")))draft.remove("domestic_standard_vat");
         draft.put("lines", db.queryForList("""
             select product_id,description,unit,quantity::text as quantity,price::text as price,
                 discount::text as discount,amount::text as amount

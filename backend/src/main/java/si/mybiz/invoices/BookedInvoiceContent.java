@@ -40,7 +40,17 @@ final class BookedInvoiceContent {
             subtotal=subtotal.add(line);
         }
         var total=number(data,"total",22,2);
-        if(total.signum()<=0||InvoiceAmounts.discounted(subtotal,percent(data,"documentDiscount")).compareTo(total)!=0)throw invalid();
+        var net=InvoiceAmounts.discounted(subtotal,percent(data,"documentDiscount"));
+        if(total.signum()<=0)throw invalid();
+        if("SI_STANDARD_SERVICE_NET".equals(data.path("vatStatus").asText())) {
+            if(!"SI".equals(text(data.path("buyer"),"country"))||
+                !("SI"+text(seller,"taxNumber").strip()).equals(text(data,"sellerVatNumber")))throw invalid();
+            var vat=DomesticStandardVat.fromDiscountedNet(net);
+            if(vat.ratePercent().compareTo(number(data,"vatRate",3,2))!=0
+                ||vat.net().compareTo(number(data,"netTotal",22,2))!=0
+                ||vat.vat().compareTo(number(data,"vatAmount",22,2))!=0
+                ||vat.gross().compareTo(total)!=0)throw invalid();
+        } else if(net.compareTo(total)!=0)throw invalid();
         return subtotal;
     }
 

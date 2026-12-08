@@ -17,10 +17,12 @@ class TestInvoiceIssuance {
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Europe/Ljubljana");
     private final JdbcTemplate db;
     private final boolean enabled;
+    private final InvoiceReadiness readiness;
 
-    TestInvoiceIssuance(JdbcTemplate db, @Value("${MYBIZ_TEST_ISSUANCE:false}") boolean enabled) {
+    TestInvoiceIssuance(JdbcTemplate db, InvoiceReadiness readiness, @Value("${MYBIZ_TEST_ISSUANCE:false}") boolean enabled) {
         this.db=db;
         this.enabled=enabled;
+        this.readiness=readiness;
     }
 
     boolean enabled() { return enabled; }
@@ -55,6 +57,7 @@ class TestInvoiceIssuance {
             from invoice_drafts d join organizations o on o.id=d.organization_id
             join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
             where d.organization_id=? and d.id=? and p.country='SI' and p.kind in ('CUSTOMER','BOTH')
+                and not d.domestic_standard_vat
                 and (d.service_start_date is null or d.service_date<=?)
                 and exists (select 1 from invoice_draft_lines l where l.organization_id=d.organization_id and l.draft_id=d.id)
             """,actor.getName(),org,id,issuedOn);
@@ -93,12 +96,13 @@ class TestInvoiceIssuance {
             if (!Boolean.TRUE.equals(same)) throw reviewChanged();
             return previous;
         }
+        if (!readiness.currentVatEvidencePermits(org,id)) throw reviewChanged();
         try {
             var rows=db.queryForList("""
                 with input(org,draft,version,issue_day) as (values (?::uuid,?::uuid,?::bigint,
                     (clock_timestamp() at time zone 'Europe/Ljubljana')::date)),
                 reviewed as materialized (
-                    select *,build_official_invoice_snapshot(org,draft,version,issue_day) as payload from input
+                    select *,build_reviewed_invoice_snapshot(org,draft,version,issue_day) as payload from input
                 ), approved as (
                     select *,extract(year from issue_day)::integer as issue_year from reviewed
                     where official_invoice_review_fingerprint(org,draft,version,payload)=?

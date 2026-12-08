@@ -62,6 +62,15 @@ class InvoicePdfRenderer {
             throw new IllegalArgumentException("Only a saved unissued invoice draft can be rendered");
         var subtotal=new java.math.BigDecimal("0.00");
         for(var line:data.path("lines"))subtotal=subtotal.add(new java.math.BigDecimal(value(line,"amount")));
+        if(data.path("domesticStandardVat").asBoolean(false)) {
+            var vat=DomesticStandardVat.fromDiscountedNet(new java.math.BigDecimal(value(data,"total")));
+            var draft=(tools.jackson.databind.node.ObjectNode)data;
+            draft.put("vatStatus","SI_STANDARD_SERVICE_NET");
+            draft.put("netTotal",vat.net().toPlainString());
+            draft.put("vatRate",vat.ratePercent().toPlainString());
+            draft.put("vatAmount",vat.vat().toPlainString());
+            draft.put("total",vat.gross().toPlainString());
+        }
         var pdf=render(data,"","draft",sl?DRAFT_SL:DRAFT_EN,sl,Kind.DRAFT,subtotal.toPlainString());
         return new Document(namedInvoice("Osnutek",data,"draftDate"),pdf.bytes());
     }
@@ -74,7 +83,7 @@ class InvoicePdfRenderer {
         if (value(data,"reviewFingerprint").matches("[0-9a-f]{64}")) {
             var issue=LocalDate.parse(value(data,"issuedOn"));
             if (!number.startsWith("TEST-"+issue.getYear()+"-")
-                || !"SI_SMALL_BUSINESS_EXEMPT".equals(value(data,"vatStatus")))
+                || !supportedReviewedVat(data))
                 throw new IllegalArgumentException("Only a supported reviewed test snapshot can be rendered");
             var subtotal=BookedInvoiceContent.verifiedSubtotal(data,issue);
             var pdf=render(data,number,number,sl?SL:EN,sl,Kind.REVIEWED,subtotal.toPlainString());
@@ -121,7 +130,7 @@ class InvoicePdfRenderer {
         if(!"PREVIEW".equals(value(data,"mode"))||!"1".equals(value(data,"schemaVersion"))
             ||!value(data,"reviewFingerprint").matches("[0-9a-f]{64}")
             ||!value(data,"vatAttestationId").matches("[1-9][0-9]{0,18}")
-            ||!"SI_SMALL_BUSINESS_EXEMPT".equals(value(data,"vatStatus"))
+            ||!supportedReviewedVat(data)
             ||!"EUR".equals(value(data,"currency"))||!"BANK_TRANSFER".equals(value(data,"paymentMethod"))
             ||!"SI".equals(value(data.path("buyer"),"country"))
             ||!data.path("lines").isArray()||data.path("lines").isEmpty()||data.has("number"))
@@ -228,6 +237,14 @@ class InvoicePdfRenderer {
         if(!value(party,"taxNumber").isBlank())layout.body(t.tax()+": "+value(party,"taxNumber"));
         if(!value(party,"registrationNumber").isBlank())layout.body(t.reg()+": "+value(party,"registrationNumber"));
         if(!value(party,"iban").isBlank())layout.body("IBAN: "+value(party,"iban"));
+    }
+
+    private static boolean standardVat(JsonNode data) {
+        return "SI_STANDARD_SERVICE_NET".equals(value(data,"vatStatus"));
+    }
+
+    private static boolean supportedReviewedVat(JsonNode data) {
+        return standardVat(data)||"SI_SMALL_BUSINESS_EXEMPT".equals(value(data,"vatStatus"));
     }
 
     private static String value(JsonNode n,String key) { return n.path(key).asText(""); }
@@ -372,12 +389,19 @@ class InvoicePdfRenderer {
             float size=Math.min(17f,(width-24)*1000/font.getStringWidth(total));
             right(total,size,end,y-height+13,.1373f,.2980f,.5176f);
             y-=height+8;
+            if(standardVat(data)){
+                ensure(54);
+                body((sl?"Davčna osnova":"Taxable amount")+": "+invoiceDecimal(value(data,"netTotal"),sl,2)+" EUR");
+                body((sl?"DDV":"VAT")+" "+value(data,"vatRate")+" %: "+invoiceDecimal(value(data,"vatAmount"),sl,2)+" EUR");
+                if(!value(data,"sellerVatNumber").isBlank())
+                    body((sl?"ID za DDV izdajatelja":"Seller VAT ID")+": "+value(data,"sellerVatNumber"));
+            }
             if(!draft){
                 ensure(82);
                 heading(sl?"Plačilo in DDV":"Payment and VAT");
                 body(sl?"Plačilo: bančno nakazilo":"Payment: bank transfer");
                 body("IBAN: "+BookedInvoiceContent.normalizedIban(value(data.path("seller"),"iban")));
-                body(sl?"DDV ni obračunan po 94. členu ZDDV-1.":"VAT not charged under Article 94 of the Slovenian VAT Act (ZDDV-1).");
+                if(!standardVat(data))body(sl?"DDV ni obračunan po 94. členu ZDDV-1.":"VAT not charged under Article 94 of the Slovenian VAT Act (ZDDV-1).");
             }
             if(!value(data,"notes").isBlank()){heading(t.notes());body(value(data,"notes"));}
         }
@@ -428,11 +452,18 @@ class InvoicePdfRenderer {
             float size=Math.min(18f,(totalWidth-26)*1000/font.getStringWidth(total));
             right(total,size,end,y-57,.1373f,.2980f,.5176f);
             y-=80;
+            if(standardVat(data)){
+                ensure(54);
+                body((sl?"Davčna osnova":"Taxable amount")+": "+invoiceDecimal(value(data,"netTotal"),sl,2)+" EUR");
+                body((sl?"DDV":"VAT")+" "+value(data,"vatRate")+" %: "+invoiceDecimal(value(data,"vatAmount"),sl,2)+" EUR");
+                if(!value(data,"sellerVatNumber").isBlank())
+                    body((sl?"ID za DDV izdajatelja":"Seller VAT ID")+": "+value(data,"sellerVatNumber"));
+            }
             ensure(82);
             heading(sl?"Plačilo in DDV":"Payment and VAT");
             body(sl?"Plačilo: bančno nakazilo":"Payment: bank transfer");
             body("IBAN: "+BookedInvoiceContent.normalizedIban(value(data.path("seller"),"iban")));
-            body(sl?"DDV ni obračunan po 94. členu ZDDV-1.":"VAT not charged under Article 94 of the Slovenian VAT Act (ZDDV-1).");
+            if(!standardVat(data))body(sl?"DDV ni obračunan po 94. členu ZDDV-1.":"VAT not charged under Article 94 of the Slovenian VAT Act (ZDDV-1).");
             if(!value(data,"notes").isBlank()){heading(t.notes());body(value(data,"notes"));}
         }
 

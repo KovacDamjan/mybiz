@@ -753,3 +753,7 @@ print("Invoice lookup passed: exact invoice number, case-insensitive customer, l
 
 from test_admin_maintenance import verify_test_maintenance
 verify_test_maintenance(req,api,other_org,period_path,range_snapshot,planned_path)
+
+if os.environ.get("MYBIZ_DOMESTIC_VAT_SMOKE") == "true":
+    from test_domestic_standard_vat import verify_domestic_vat
+    verify_domestic_vat(req, api)

@@ -4,7 +4,7 @@ import {type Locale} from './i18n';
 type Party={name:string;address:string;postalCode:string;city:string;taxNumber:string|null;registrationNumber:string|null};
 export type OfficialSnapshot={
  mode:'PREVIEW';reviewFingerprint:string;seller:Party&{iban:string};buyer:Party;issuedOn:string;dueDate:string;serviceDate:string;serviceStartDate?:string;
- total:string;documentDiscount:string;notes:string;currency:'EUR';paymentMethod:'BANK_TRANSFER';vatStatus:'SI_SMALL_BUSINESS_EXEMPT';
+ total:string;documentDiscount:string;notes:string;currency:'EUR';paymentMethod:'BANK_TRANSFER';vatStatus:'SI_SMALL_BUSINESS_EXEMPT'|'SI_STANDARD_SERVICE_NET';netTotal?:string;vatAmount?:string;vatRate?:string;sellerVatNumber?:string;
  lines:{description:string;unit:string;quantity:string;price:string;discount:string;amount:string}[];
 };
 
@@ -64,10 +64,15 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
    :'This review does not verify the customer’s status. Budget users require a structured e-invoice, which MyBiz does not yet issue.'}</p>
   <div className="official-parties">{party(t.seller,data.seller)}{party(t.buyer,data.buyer)}</div>
   <dl><dt>{t.issue}</dt><dd>{data.issuedOn}</dd><dt>{data.serviceStartDate?t.period:t.service}</dt><dd>{data.serviceStartDate&&data.serviceStartDate+' – '}{data.serviceDate}</dd><dt>{t.due}</dt><dd>{data.dueDate}</dd>
-   <dt>{t.payment}</dt><dd>{t.transfer} · IBAN {data.seller.iban}</dd><dt>{t.vat}</dt><dd>{t.exempt}</dd></dl>
+   <dt>{t.payment}</dt><dd>{t.transfer} · IBAN {data.seller.iban}</dd><dt>{t.vat}</dt><dd>{data.vatStatus==='SI_STANDARD_SERVICE_NET'?((locale==='sl'?'ID za DDV izdajatelja: ':'Seller VAT ID: ')+data.sellerVatNumber):t.exempt}</dd></dl>
   <h4>{t.items}</h4>
   <ol>{data.lines.map((l,i)=><li key={i}><strong className="official-review-text">{l.description}</strong><div>{decimal(l.quantity)} {l.unit} × {decimal(l.price)} {data.currency} ({decimal(l.discount)} %) = {decimal(l.amount)} {data.currency}</div></li>)}</ol>
-  <dl><dt>{t.discount}</dt><dd>{decimal(data.documentDiscount)} %</dd><dt><strong>{t.total}</strong></dt><dd><strong>{decimal(data.total)} {data.currency}</strong></dd></dl>
+  <dl><dt>{t.discount}</dt><dd>{decimal(data.documentDiscount)} %</dd>
+   {data.vatStatus==='SI_STANDARD_SERVICE_NET'&&data.netTotal&&data.vatAmount&&data.vatRate&&<>
+    <dt>{locale==='sl'?'Davčna osnova':'Taxable amount'}</dt><dd>{decimal(data.netTotal)} {data.currency}</dd>
+    <dt>{locale==='sl'?'DDV':'VAT'} {decimal(data.vatRate)} %</dt><dd>{decimal(data.vatAmount)} {data.currency}</dd>
+   </>}
+   <dt><strong>{t.total}</strong></dt><dd><strong>{decimal(data.total)} {data.currency}</strong></dd></dl>
   {data.notes&&<><h4>{t.notes}</h4><p className="official-review-text">{data.notes}</p></>}
   {(onRehearse||onIssue)&&<form className="official-rehearsal" onSubmit={rehearse} aria-labelledby="official-rehearsal-title">
    <h4 id="official-rehearsal-title">{onIssue?(locale==='sl'?'Izdaja računa':'Invoice issuance'):t.rehearsal}</h4>
