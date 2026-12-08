@@ -43,7 +43,7 @@ jobs:
           fi
           # A fresh runner has intermittently received a missing response for
           # the published Boot parent. Retry that exact resolver failure once.
-          if grep -Eq 'Non-resolvable parent POM.*spring-boot-starter-parent.*Could not find artifact.*in central' "$build_log"; then
+          if grep -Eq 'Non-resolvable parent POM.*spring-boot-starter-parent.*(Could not find artifact.*in central|from/to central.*status code: 429)' "$build_log"; then
             echo 'Maven Central could not resolve the pinned Spring Boot parent; retrying the same build once.'
             sleep 5
             docker compose up -d --build
@@ -319,6 +319,11 @@ jobs:
           MYBIZ_OWNER_USERNAME: ci-owner
           MYBIZ_OWNER_PASSWORD: ci-ephemeral-owner-only
         run: |
+          # Run this exact-balance fixture on a fresh CI-only data volume, not the live-issue fixture's DB.
+          test "$GITHUB_ACTIONS" = true
+          docker compose down -v
+          MYBIZ_SECURE_COOKIE=false MYBIZ_TEST_ISSUANCE=false MYBIZ_RECURRING_DRAFTS=false docker compose up -d --no-build
+          curl --fail --retry 30 --retry-all-errors --retry-delay 3 http://127.0.0.1:8088/health
           docker compose exec -T db psql -X -qw -U mybiz -d mybiz -v ON_ERROR_STOP=1 -v viewer_owner="$MYBIZ_OWNER_USERNAME" < scripts/fixtures/booked-invoice-view.sql
           python3 scripts/test-booked-invoice-view.py
           docker compose exec -T db psql -X -qw -At -U mybiz -d mybiz -v ON_ERROR_STOP=1 -c "select count(*)=1 and not exists(select 1 from booked_invoice_sample_pdfs) from official_invoices" | grep -Fx t
