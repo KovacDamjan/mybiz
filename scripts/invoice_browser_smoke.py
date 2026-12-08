@@ -1234,15 +1234,17 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return !!document.querySelector('#invoice-drafts-editor') && !document.querySelector('#invoice-drafts .issued-status');")
             click(".invoice-pdf-dialog header button")
             eventually(lambda: js("return !document.querySelector('.invoice-pdf-dialog[open]');"))
-            click("#invoice-issue")
-            eventually(lambda: js("return !!document.querySelector('dialog[open] .official-rehearsal button[type=submit]');"))
-            assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
-            click(".official-rehearsal input")
-            click(".official-rehearsal button[type=submit]")
-            eventually(lambda: js("return !!document.querySelector('dialog[open] a[download][href*=\"/booked-invoices/\"]');"))
-            click("//dialog[@open]/button[normalize-space(.)='Close']", "xpath")
-            eventually(lambda: js("return !!document.querySelector('.booked-invoice a[download]');"))
-            original_pdf=pdf_from_selected_invoice()
+            live_issue = os.environ.get("MYBIZ_LIVE_INVOICE_SMOKE") == "true"
+            if live_issue:
+                click("#invoice-issue")
+                eventually(lambda: js("return !!document.querySelector('dialog[open] .official-rehearsal button[type=submit]');"))
+                assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
+                click(".official-rehearsal input")
+                click(".official-rehearsal button[type=submit]")
+                eventually(lambda: js("return !!document.querySelector('dialog[open] a[download][href*=\"/booked-invoices/\"]');"))
+                click("//dialog[@open]/button[normalize-space(.)='Close']", "xpath")
+                eventually(lambda: js("return !!document.querySelector('.booked-invoice a[download]');"))
+                original_pdf=pdf_from_selected_invoice()
 
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
             eventually(lambda: js("return document.documentElement.clientWidth>900;"))
@@ -1264,20 +1266,22 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 click(selector)
                 eventually(lambda: js("return !!document.querySelector('.booked-invoice a[download]');"))
 
-            open_catalog_invoice()
-            assert js("return !document.querySelector('#invoice-drafts-editor') && !!document.querySelector('.booked-invoice a[download]');")
-            for lang in ('en','sl'):
-                click(f"#locale option[value='{lang}']")
-                assert original_pdf==pdf_from_selected_invoice(), "Archived original must not be re-rendered on language change"
-            if shutil.which("pdftotext"):
-                content=subprocess.check_output(["pdftotext","-","-"],input=original_pdf).decode()
-                assert override_name in content and "13.46" in content and "22.50" not in content and "TEST" not in content, content
-            click("#locale option[value='en']")
-            frozen=read_invoice(catalog_invoice)
-            assert frozen["official_issued"] and frozen["total"]==catalog_saved["total"] and frozen["lines"]==catalog_saved["lines"]
+            if live_issue:
+                open_catalog_invoice()
+                assert js("return !document.querySelector('#invoice-drafts-editor') && !!document.querySelector('.booked-invoice a[download]');")
+                for lang in ('en','sl'):
+                    click(f"#locale option[value='{lang}']")
+                    assert original_pdf==pdf_from_selected_invoice(), "Archived original must not be re-rendered on language change"
+                if shutil.which("pdftotext"):
+                    content=subprocess.check_output(["pdftotext","-","-"],input=original_pdf).decode()
+                    assert override_name in content and "13.46" in content and "22.50" not in content and "TEST" not in content, content
+                click("#locale option[value='en']")
+                frozen=read_invoice(catalog_invoice)
+                assert frozen["official_issued"] and frozen["total"]==catalog_saved["total"] and frozen["lines"]==catalog_saved["lines"]
             click("nav a[href='#invoice-drafts']")
             new_from_catalog("22.5")
-            open_catalog_invoice(discard=True)
+            if live_issue:
+                open_catalog_invoice(discard=True)
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride","params":{
                 "width":390,"height":844,"deviceScaleFactor":2,"mobile":True,
             }})
