@@ -1282,6 +1282,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             new_from_catalog("22.5")
             if live_issue:
                 open_catalog_invoice(discard=True)
+            else:
+                invoice_list(discard=True)
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride","params":{
                 "width":390,"height":844,"deviceScaleFactor":2,"mobile":True,
             }})
