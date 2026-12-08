@@ -21,7 +21,7 @@ public class CatalogController {
  record Company(String legalName,String address,String postalCode,String city,String taxNumber,String registrationNumber,String iban){}
  record Category(String name,boolean active){}
  record Unit(String name,String symbol,boolean active){}
- record Product(String code,String name,String description,UUID categoryId,UUID unitId,BigDecimal price,BigDecimal discount,boolean active){}
+ record Product(String code,String name,String description,UUID categoryId,UUID unitId,BigDecimal price,BigDecimal discount,boolean active,si.mybiz.invoices.InvoiceVatRates.Code vatRateCode){}
  private String value(String s,int max,boolean required){
   if(s==null)s="";s=s.trim();
   if(s.length()>max || (required&&s.isBlank()))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Invalid field");
@@ -66,7 +66,7 @@ public class CatalogController {
   access.require(p,org,true);found(db.update("insert into units(id,organization_id,name,symbol,active) values(?,?,?,?,?) on conflict(id) do update set name=excluded.name,symbol=excluded.symbol,active=excluded.active where units.organization_id=excluded.organization_id",id,org,value(u.name(),80,true),value(u.symbol(),20,true),u.active()));
  }
  @GetMapping("/products") public List<Map<String,Object>> products(Principal p,@PathVariable UUID org){
-  access.require(p,org,false);return db.queryForList("select id,code,name,description,category_id,unit_id,price,discount,price::text as price_text,discount::text as discount_text,active from products where organization_id=? order by code",org);
+  access.require(p,org,false);return db.queryForList("select id,code,name,description,category_id,unit_id,price,discount,price::text as price_text,discount::text as discount_text,active,vat_rate_code from products where organization_id=? order by code",org);
  }
  @PutMapping("/products/{id}") @Transactional public void product(Principal p,@PathVariable UUID org,@PathVariable UUID id,@RequestBody Product s){
   storeProduct(p,org,id,s,false);
@@ -81,7 +81,7 @@ public class CatalogController {
   db.queryForObject("select id from organizations where id=? for update",UUID.class,org);
   UUID unit=s.unitId()!=null?s.unitId():standardServiceUnit(org);
   var old=db.queryForList("select price from products where id=? and organization_id=?",BigDecimal.class,id,org);
-  found(db.update("insert into products(id,organization_id,code,name,description,category_id,unit_id,price,discount,active) values(?,?,?,?,?,?,?,?,?,?) on conflict(id) do update set code=excluded.code,name=excluded.name,description=excluded.description,category_id=excluded.category_id,unit_id=excluded.unit_id,price=excluded.price,discount=excluded.discount,active=excluded.active where products.organization_id=excluded.organization_id",id,org,value(s.code(),40,true),value(s.name(),200,true),value(s.description(),10000,false),s.categoryId(),unit,s.price(),s.discount(),s.active()));
+  found(db.update("insert into products(id,organization_id,code,name,description,category_id,unit_id,price,discount,active,vat_rate_code) values(?,?,?,?,?,?,?,?,?,?,?) on conflict(id) do update set code=excluded.code,name=excluded.name,description=excluded.description,category_id=excluded.category_id,unit_id=excluded.unit_id,price=excluded.price,discount=excluded.discount,active=excluded.active,vat_rate_code=excluded.vat_rate_code where products.organization_id=excluded.organization_id",id,org,value(s.code(),40,true),value(s.name(),200,true),value(s.description(),10000,false),s.categoryId(),unit,s.price(),s.discount(),s.active(),s.vatRateCode()==null?null:s.vatRateCode().name()));
   if(old.isEmpty()||old.getFirst().compareTo(s.price())!=0)db.update("insert into price_history(id,organization_id,product_id,price) values(?,?,?,?)",UUID.randomUUID(),org,id,s.price());
  }
  private UUID standardServiceUnit(UUID org){

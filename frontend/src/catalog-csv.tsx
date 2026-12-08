@@ -1,8 +1,9 @@
+import {type VatRateCode,vatLabel,vatUi} from './vat-rates';
 import {useRef,useState} from 'react';
 import {csrf} from './auth';
 import type {Locale} from './i18n';
 
-type Row={row:number;code:string;name:string;description:string;unit:string;category:string;price:string;discount:string;active:boolean};
+type Row={row:number;code:string;name:string;description:string;unit:string;category:string;price:string;discount:string;active:boolean;vatRateCode?:VatRateCode|null};
 type Issue={row:number;code:string};
 type Preview={rows:Row[];issues:Issue[];token:string|null};
 const labels={
@@ -93,7 +94,7 @@ export function CatalogCsv({base,locale,canWrite,onImported}:{base:string;locale
      <li key={issue.row}>{t.row} {issue.row}: {t.issues[issue.code as keyof typeof t.issues]??t.bad}</li>)}</ul>}
    {preview.rows.length>0&&<ul className="catalog-list">{preview.rows.slice(page*size,(page+1)*size).map(row=>
     <li key={row.row} style={{overflowWrap:'anywhere'}}><span><strong>{row.code} · {row.name}</strong><br/>
-     {format(row.price)} {t.currency} · {t.unit}: {row.unit} · {t.discount}: {format(row.discount)}% · {row.active?t.active:t.archived}
+     {format(row.price)} {t.currency}{row.vatRateCode&&<> · {vatUi[locale].rate}: {vatLabel(row.vatRateCode,locale)}</>} · {t.unit}: {row.unit} · {t.discount}: {format(row.discount)}% · {row.active?t.active:t.archived}
      {row.category&&<><br/>{t.category}: {row.category}</>}
      {row.description&&<details><summary>{t.description}</summary><p style={{whiteSpace:'pre-wrap'}}>{row.description}</p></details>}</span></li>)}</ul>}
    {count>size&&<div className="catalog-tabs">

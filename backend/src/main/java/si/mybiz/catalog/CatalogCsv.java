@@ -8,7 +8,8 @@ import java.util.List;
 
 final class CatalogCsv {
     static final int MAX_BYTES=512*1024, MAX_ROWS=500;
-    static final List<String> HEADER=List.of("code","name","description","category","unit","price_eur","discount_pct","active");
+    static final List<String> LEGACY_HEADER=List.of("code","name","description","category","unit","price_eur","discount_pct","active");
+    static final List<String> HEADER=List.of("code","name","description","category","unit","price_eur","discount_pct","active","vat_rate_code");
     private CatalogCsv() {}
 
     static List<List<String>> parse(byte[] bytes) {
@@ -51,10 +52,11 @@ final class CatalogCsv {
                 if(i==text.length()||text.charAt(i)!='\n')throw new Invalid(number,"QUOTING");
                 i++;
             }
-            if(row.size()!=HEADER.size())throw new Invalid(number,"COLUMNS");
+            if(number==1 ? row.size()!=HEADER.size()&&row.size()!=LEGACY_HEADER.size() : row.size()!=rows.getFirst().size())
+                throw new Invalid(number,"COLUMNS");
             rows.add(List.copyOf(row));
         }
-        if(rows.isEmpty()||!HEADER.equals(rows.getFirst()))throw new Invalid(1,"HEADER");
+        if(rows.isEmpty()||!HEADER.equals(rows.getFirst())&&!LEGACY_HEADER.equals(rows.getFirst()))throw new Invalid(1,"HEADER");
         return rows.subList(1,rows.size());
     }
 

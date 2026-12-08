@@ -1229,6 +1229,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert draft_pdf==[200,"application/pdf","Download draft PDF"],draft_pdf
             assert catalog_saved["lines"][0]["product_id"] and catalog_saved["lines"][0]["description"]==override_name
             assert catalog_saved["total"]=="13.46" and catalog_saved["lines"][0]["price"]=="13.4600", catalog_saved
+            assert catalog_saved["prices_include_vat"] is True, catalog_saved
+            assert js("return !document.querySelector('#invoice-standard-vat') && !!document.querySelector('#invoice-drafts-editor .line-card input[step=\"0.0001\"]');")
             click("#invoice-view-draft-pdf")
             eventually(lambda: js("return document.querySelector('.invoice-pdf-dialog[open] iframe')?.getAttribute('src').startsWith('blob:');"))
             assert js("return !!document.querySelector('#invoice-drafts-editor') && !document.querySelector('#invoice-drafts .issued-status');")
@@ -1238,8 +1240,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             if live_issue:
                 click("#invoice-issue")
                 eventually(lambda: js("return !!document.querySelector('dialog[open] .official-rehearsal button[type=submit]');"))
-                assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
-                click(".official-rehearsal input")
+                assert js("return !document.querySelector('.official-rehearsal input[type=checkbox]') && !document.querySelector('.official-rehearsal button[type=submit]').disabled;")
                 click(".official-rehearsal button[type=submit]")
                 eventually(lambda: js("return !!document.querySelector('dialog[open] a[download][href*=\"/booked-invoices/\"]');"))
                 click("//dialog[@open]/button[normalize-space(.)='Close']", "xpath")
@@ -1253,6 +1254,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("//li[@data-product-code='MOBILE-CSV']//button[normalize-space(.)='Edit']", "xpath")
             assert js("return document.querySelector('#catalog-price').value==='10.1234';")
             replace_text("#catalog-price","22.50")
+            eventually(lambda: js("return !!document.querySelector('#catalog-vat-rate option[value=STANDARD_22]');"))
+            click("#catalog-vat-rate option[value=STANDARD_22]")
             click("#catalog-editor button[type=submit]")
             eventually(lambda: js("""return document.querySelector("li[data-product-code=MOBILE-CSV] .catalog-meta")?.textContent.includes("22.50 EUR");"""))
             click("nav a[href='#invoice-drafts']")

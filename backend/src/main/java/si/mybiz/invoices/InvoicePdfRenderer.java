@@ -264,8 +264,12 @@ class InvoicePdfRenderer {
         return "SI_STANDARD_SERVICE_NET".equals(value(data,"vatStatus"));
     }
 
+    private static boolean grossVat(JsonNode data){
+        return "SI_DOMESTIC_SERVICE_GROSS".equals(value(data,"vatStatus"));
+    }
+
     private static boolean supportedReviewedVat(JsonNode data) {
-        return standardVat(data)||"SI_SMALL_BUSINESS_EXEMPT".equals(value(data,"vatStatus"));
+        return standardVat(data)||grossVat(data)||"SI_SMALL_BUSINESS_EXEMPT".equals(value(data,"vatStatus"));
     }
 
     private static String value(JsonNode n,String key) { return n.path(key).asText(""); }
@@ -398,9 +402,14 @@ class InvoicePdfRenderer {
             y-=39;
             rule(LEFT,y+4,WIDTH);
             space(8);
+            boolean gross=data.path("pricesIncludeVat").asBoolean(false);
+            if(gross)body(sl?"Cene in zneski postavk vključujejo morebitni DDV.":"Line prices and amounts include any applicable VAT.");
             quoteTableHeader(sl);
             int i=0;
-            for(var item:data.path("lines"))quoteLine(++i,item,sl,true);
+            for(var item:data.path("lines")) {
+                quoteLine(++i,item,sl,true);
+                if(gross)showLineVat(data,item,sl);
+            }
             space(14);
             boolean discount=new java.math.BigDecimal(value(data,"documentDiscount")).signum()!=0;
             float width=WIDTH*.59f, end=LEFT+WIDTH-12, height=discount?66:49;
@@ -419,15 +428,49 @@ class InvoicePdfRenderer {
                 if(!value(data,"sellerVatNumber").isBlank())
                     body((sl?"ID za DDV izdajatelja":"Seller VAT ID")+": "+value(data,"sellerVatNumber"));
             }
+            if(gross)showGrossTax(data,sl);
             if(!draft){
                 ensure(82);
                 heading(sl?"Plačilo in DDV":"Payment and VAT");
                 body(sl?"Plačilo: bančno nakazilo":"Payment: bank transfer");
                 body("IBAN: "+BookedInvoiceContent.normalizedIban(value(data.path("seller"),"iban")));
-                if(!standardVat(data))body(sl?"DDV ni obračunan po 94. členu ZDDV-1.":"VAT not charged under Article 94 of the Slovenian VAT Act (ZDDV-1).");
+                if(!standardVat(data)&&!grossVat(data))body(sl?"DDV ni obračunan po 94. členu ZDDV-1.":"VAT not charged under Article 94 of the Slovenian VAT Act (ZDDV-1).");
             }
             if(!value(data,"notes").isBlank()){heading(t.notes());body(value(data,"notes"));}
         }
+
+        private void showLineVat(JsonNode data,JsonNode item,boolean sl) throws IOException {
+            var code=value(item,"vatRateCode");
+            var breakdown=data.path("vatBreakdown");
+            if(breakdown.size()==1&&"SMALL_BUSINESS_EXEMPT".equals(value(breakdown.path(0),"code")))
+                code="SMALL_BUSINESS_EXEMPT";
+            if(code.isBlank())return;
+            var rate=GrossVatAmounts.rate(InvoiceVatRates.Code.valueOf(code));
+            if(rate==null){
+                body(sl?"Oprostitev za male davčne zavezance":"Small-business exemption");
+            }else{
+                var netUnit=new java.math.BigDecimal(value(item,"price")).multiply(java.math.BigDecimal.valueOf(100))
+                    .divide(rate.add(java.math.BigDecimal.valueOf(100)),4,java.math.RoundingMode.HALF_UP);
+                body((sl?"DDV ":"VAT ")+localize(rate.stripTrailingZeros().toPlainString(),sl)+" % · "
+                    +(sl?"Enota brez DDV: ":"Unit price excl. VAT: ")+invoiceDecimal(netUnit.toPlainString(),sl,2)+" EUR");
+            }
+        }
+
+        private void showGrossTax(JsonNode data,boolean sl) throws IOException {
+            var breakdown=data.path("vatBreakdown");
+            if(!breakdown.isArray()||breakdown.isEmpty())return;
+            heading(sl?"Razčlenitev DDV":"VAT breakdown");
+            if(!value(data,"sellerVatNumber").isBlank())
+                body((sl?"ID za DDV izdajatelja":"Seller VAT ID")+": "+value(data,"sellerVatNumber"));
+            for(var row:breakdown){
+                String heading=row.path("rate").isNull()?(sl?"Oproščeno":"Exempt"):(sl?"DDV ":"VAT ")+decimal(row,"rate",sl)+" %";
+                body(heading+": "+(sl?"osnova ":"net ")+invoiceDecimal(value(row,"net"),sl,2)+" EUR · "
+                    +(sl?"DDV ":"VAT ")+invoiceDecimal(value(row,"vat"),sl,2)+" EUR · "
+                    +(sl?"skupaj ":"gross ")+invoiceDecimal(value(row,"gross"),sl,2)+" EUR");
+            }
+        }
+
+        private static String localize(String decimal,boolean sl){return sl?decimal.replace('.',','):decimal;}
 
         private void metadata(String label,String content,float x) throws IOException {
             text(label.toUpperCase(Locale.ROOT),8,x,y,.3216f,.3765f,.4431f);
@@ -463,7 +506,10 @@ class InvoicePdfRenderer {
             }
             quoteTableHeader(sl);
             int i=0;
-            for(var item:data.path("lines"))quoteLine(++i,item,sl);
+            for(var item:data.path("lines")){
+                quoteLine(++i,item,sl);
+                if(data.path("pricesIncludeVat").asBoolean(false))showLineVat(data,item,sl);
+            }
             space(16);
             ensure(91);
             float totalWidth=WIDTH*.66f, end=LEFT+WIDTH-13;
@@ -482,11 +528,12 @@ class InvoicePdfRenderer {
                 if(!value(data,"sellerVatNumber").isBlank())
                     body((sl?"ID za DDV izdajatelja":"Seller VAT ID")+": "+value(data,"sellerVatNumber"));
             }
+            if(data.path("pricesIncludeVat").asBoolean(false))showGrossTax(data,sl);
             ensure(82);
             heading(sl?"Plačilo in DDV":"Payment and VAT");
             body(sl?"Plačilo: bančno nakazilo":"Payment: bank transfer");
             body("IBAN: "+BookedInvoiceContent.normalizedIban(value(data.path("seller"),"iban")));
-            if(!standardVat(data))body(sl?"DDV ni obračunan po 94. členu ZDDV-1.":"VAT not charged under Article 94 of the Slovenian VAT Act (ZDDV-1).");
+            if(!standardVat(data)&&!grossVat(data))body(sl?"DDV ni obračunan po 94. členu ZDDV-1.":"VAT not charged under Article 94 of the Slovenian VAT Act (ZDDV-1).");
             if(!value(data,"notes").isBlank()){heading(t.notes());body(value(data,"notes"));}
         }
 

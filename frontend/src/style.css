@@ -526,3 +526,5 @@ button.icon-button:disabled{opacity:.42}
 .invoice-extra-views{position:relative;font-size:.82rem;color:var(--muted)}
 .invoice-extra-views summary{cursor:pointer;padding:.35rem .5rem;font-weight:650}
 .invoice-extra-views[open] button{position:absolute;z-index:5;top:calc(100% + .35rem);left:0;white-space:nowrap;box-shadow:var(--shadow)}
+
+.line-vat-note{align-self:center;margin:0;color:var(--muted);font-size:.875rem}

@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 import si.mybiz.identity.OrganizationAccess;
+import si.mybiz.invoices.InvoiceVatRates.Code;
 
 @RestController
 @RequestMapping("/api/v1/organizations/{org}/catalog-csv")
@@ -39,7 +40,7 @@ public class CatalogCsvController {
 
     public CatalogCsvController(JdbcTemplate db,OrganizationAccess access){this.db=db;this.access=access;}
 
-    public record Row(int row,String code,String name,String description,String category,String unit,String price,String discount,boolean active) {}
+    public record Row(int row,String code,String name,String description,String category,String unit,String price,String discount,boolean active,Code vatRateCode) {}
     public record Issue(int row,String code) {}
     public record Preview(List<Row> rows,List<Issue> issues,String token) {}
     private record Product(Row row,UUID unit,UUID category) {}
@@ -54,12 +55,12 @@ public class CatalogCsvController {
     public ResponseEntity<byte[]> download(Principal user,@PathVariable UUID org){
         access.require(user,org,false);
         var rows=db.query("""
-            select p.code,p.name,p.description,coalesce(c.name,''),u.symbol,p.price::text,p.discount::text,p.active::text
+            select p.code,p.name,p.description,coalesce(c.name,''),u.symbol,p.price::text,p.discount::text,p.active::text,coalesce(p.vat_rate_code,'')
             from products p join units u on u.organization_id=p.organization_id and u.id=p.unit_id
             left join service_categories c on c.organization_id=p.organization_id and c.id=p.category_id
             where p.organization_id=? order by p.code limit ?
             """,(rs,n)->List.of(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),
-                rs.getString(5),rs.getString(6),rs.getString(7),rs.getString(8)),org,CatalogCsv.MAX_ROWS+1);
+                rs.getString(5),rs.getString(6),rs.getString(7),rs.getString(8),rs.getString(9)),org,CatalogCsv.MAX_ROWS+1);
         if(rows.size()>CatalogCsv.MAX_ROWS)throw large();
         var out=header();
         for(var row:rows){
@@ -92,10 +93,10 @@ public class CatalogCsvController {
         for(var row:plan.rows()){
             UUID id=UUID.randomUUID();
             db.update("""
-                insert into products(id,organization_id,code,name,description,category_id,unit_id,price,discount,active)
-                values(?,?,?,?,?,?,?,?,?,?)
+                insert into products(id,organization_id,code,name,description,category_id,unit_id,price,discount,active,vat_rate_code)
+                values(?,?,?,?,?,?,?,?,?,?,?)
                 """,id,org,row.code(),row.name(),row.description(),categories.get(row.category()),units.get(row.unit()),
-                new BigDecimal(row.price()),new BigDecimal(row.discount()),row.active());
+                new BigDecimal(row.price()),new BigDecimal(row.discount()),row.active(),row.vatRateCode()==null?null:row.vatRateCode().name());
             db.update("insert into price_history(id,organization_id,product_id,price) values(?,?,?,?)",
                 UUID.randomUUID(),org,id,new BigDecimal(row.price()));
         }
@@ -134,7 +135,7 @@ public class CatalogCsvController {
                 if(new BigDecimal(discount).compareTo(new BigDecimal("100"))>0||
                     !List.of("true","false").contains(fields.get(7)))throw new IllegalArgumentException();
                 newRows.add(new Product(new Row(position,code,name,description,category,unit,price,discount,
-                    Boolean.parseBoolean(fields.get(7))),units.get(unit),cats.get(category)));
+                    Boolean.parseBoolean(fields.get(7)),fields.size()==8||fields.get(8).isEmpty()?null:Code.valueOf(fields.get(8))),units.get(unit),cats.get(category)));
             } catch(IllegalArgumentException ex){issues.add(new Issue(position,"DATA"));}
         }
         return new Preview(newRows.stream().map(Product::row).toList(),List.copyOf(issues),

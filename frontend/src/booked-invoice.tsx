@@ -2,11 +2,12 @@ import {useEffect,useRef,useState} from 'react';
 import {exactCatalogPrice} from './catalog-prices';
 import type {Locale} from './i18n';
 import './booked-invoice.css';
+import {type VatRateCode,vatLabel,vatUi} from './vat-rates';
 
 type Party={name:string;address:string;postalCode:string;city:string;taxNumber:string};
-type Line={description:string;unit:string;quantity:string;price:string;discount:string;amount:string};
+type Line={description:string;unit:string;quantity:string;price:string;discount:string;amount:string;vatRateCode?:VatRateCode};
 type Detail={reference:string;issuedOn:string;serviceOn:string;serviceStartOn?:string;dueOn:string;seller:Party;buyer:Party;lines:Line[];
- subtotal:string;documentDiscount:string;total:string;note:string;netTotal?:string;vatRate?:string;vatAmount?:string;sellerVatNumber?:string;originalPdf?:boolean};
+ subtotal:string;documentDiscount:string;total:string;note:string;netTotal?:string;vatRate?:string;vatAmount?:string;sellerVatNumber?:string;pricesIncludeVat?:boolean;vatBreakdown?:{code:VatRateCode;rate:string|null;net:string;vat:string;gross:string}[];originalPdf?:boolean};
 const labels={
  sl:{title:'Knjiženi račun',badge:'Samo za branje',intro:'Podatki so povzeti iz zaklenjenega zapisa. Ta prikaz ni izvirnik računa.',
   loading:'Nalagam račun …',missing:'Račun ni na voljo.',error:'Računa ni bilo mogoče naložiti.',retry:'Poskusi znova',
@@ -55,6 +56,7 @@ export function BookedInvoice({org,id,locale}:{org:string;id:string;locale:Local
    <a className="secondary-button" href="#partners">{t.partners}</a>
   </header>
   <p>{data?.originalPdf?(locale==='sl'?'Račun je izdan in zaklenjen.':'This invoice has been issued and locked.'):t.intro}</p>
+  {data?.originalPdf&&<a className="secondary-button" href={'#reports/'+data.issuedOn.slice(0,4)}>{locale==='sl'?'Odpri letni pregled':'Open annual overview'}</a>}
   {data?.originalPdf&&<a className="secondary-button" download href={'/api/v1/organizations/'+encodeURIComponent(org)+'/booked-invoices/'+encodeURIComponent(id)+'/pdf'}>{locale==='sl'?'Prenesi izvirni PDF':'Download original PDF'}</a>}
   {!id||[401,403,404,409].includes(error)?<p role="status">{t.missing}</p>
    :error?<div><p className="feedback error" role="alert">{t.error}</p>
@@ -62,7 +64,7 @@ export function BookedInvoice({org,id,locale}:{org:string;id:string;locale:Local
    :!data?<p role="status">{t.loading}</p>:<>
     <dl className="booked-dates">
      <div><dt>{t.issued}</dt><dd>{date(data.issuedOn)}</dd></div>
-     <div><dt>{data.serviceStartOn?t.period:t.service}</dt><dd>{data.serviceStartOn&&date(data.serviceStartOn)+' – '}{date(data.serviceOn)}</dd></div>
+     <div><dt>{data.serviceStartOn?t.period:t.service}</dt><dd>{data.serviceStartOn&&<>{date(data.serviceStartOn)} {' – '}</>}{date(data.serviceOn)}</dd></div>
      <div><dt>{t.due}</dt><dd>{date(data.dueOn)}</dd></div>
     </dl>
     <div className="booked-parties">{party(t.seller,data.seller)}{party(t.buyer,data.buyer)}</div>
@@ -70,14 +72,18 @@ export function BookedInvoice({org,id,locale}:{org:string;id:string;locale:Local
     <ol className="booked-lines">{data.lines.map((line,i)=><li key={i}>
      <h3>{line.description}</h3>
      <dl><div><dt>{t.qty}</dt><dd>{decimal(line.quantity)} {line.unit}</dd></div>
-      <div><dt>{t.price}</dt><dd>{money(line.price)}</dd></div>
+      <div><dt>{data.pricesIncludeVat?vatUi[locale].grossUnit:t.price}</dt><dd>{money(line.price)}</dd></div>
       <div><dt>{t.discount}</dt><dd>{decimal(line.discount)} %</dd></div>
+      {line.vatRateCode&&<div><dt>{vatUi[locale].rate}</dt><dd>{vatLabel(line.vatRateCode,locale)}</dd></div>}
       <div><dt>{t.amount}</dt><dd>{money(line.amount)}</dd></div></dl>
     </li>)}</ol>
     <dl className="booked-totals">
      <div><dt>{t.subtotal}</dt><dd>{money(data.subtotal)}</dd></div>
      <div><dt>{t.docDiscount}</dt><dd>{decimal(data.documentDiscount)} %</dd></div>
-     {data.netTotal&&data.vatRate&&data.vatAmount&&<>
+     {data.pricesIncludeVat&&data.vatBreakdown?.filter(row=>row.rate!==null).map(row=><div key={row.code}>
+      <dt>{locale==='sl'?'DDV':'VAT'} {vatLabel(row.code,locale)} · {locale==='sl'?'osnova':'base'} {money(row.net)}</dt><dd>{money(row.vat)}</dd>
+     </div>)}
+     {!data.pricesIncludeVat&&data.netTotal&&data.vatRate&&data.vatAmount&&<>
       <div><dt>{locale==='sl'?'Davčna osnova':'Taxable amount'}</dt><dd>{money(data.netTotal)}</dd></div>
       <div><dt>{locale==='sl'?'DDV':'VAT'} {decimal(data.vatRate)} %</dt><dd>{money(data.vatAmount)}</dd></div>
      </>}

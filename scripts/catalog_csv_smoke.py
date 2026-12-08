@@ -6,10 +6,10 @@ from uuid import uuid4
 
 HEADER = ["code", "name", "description", "category", "unit", "price_eur", "discount_pct", "active"]
 
-def csv_bytes(*rows):
+def csv_bytes(*rows, extended=False):
     out = io.StringIO(newline="")
     writer = csv.writer(out)
-    writer.writerow(HEADER)
+    writer.writerow(HEADER+["vat_rate_code"] if extended else HEADER)
     writer.writerows(rows)
     return out.getvalue().encode()
 
@@ -77,7 +77,17 @@ def verify_catalog_csv(req, api, other_org, unit_id, existing_code):
     exported={row["code"]:row for row in csv.DictReader(io.StringIO(req(root).decode("utf-8-sig"),newline=""))}
     assert exported[tag]["name"]=="'=Vzorčna storitev" and exported[tag]["description"]==first[2]
     assert exported[tag+"-2"]["name"]=="''Oznaka" and exported[tag]["price_eur"]==first[5]
-    assert list(csv.reader(io.StringIO(req(root+"/template").decode("utf-8-sig"))))==[HEADER]
+    assert list(csv.reader(io.StringIO(req(root+"/template").decode("utf-8-sig"))))==[HEADER+["vat_rate_code"]]
+    tax_row=first.copy()
+    tax_row[0]=tag+"-VAT"
+    invalid=preview(csv_bytes(tax_row+["FAKE_RATE"],extended=True))
+    assert invalid["issues"]==[{"row":2,"code":"DATA"}] and not invalid["token"], invalid
+    rated=csv_bytes(tax_row+["REDUCED_9_5"],extended=True)
+    rated_plan=preview(rated)
+    assert rated_plan["rows"][0]["vatRateCode"]=="REDUCED_9_5"
+    assert commit(rated,rated_plan["token"],200)=={"created":1}
+    again={row["code"]:row for row in csv.DictReader(io.StringIO(req(root).decode("utf-8-sig"),newline=""))}
+    assert again[tax_row[0]]["vat_rate_code"]=="REDUCED_9_5" and again[tag]["vat_rate_code"]=="", again
     # The MyBiz escape is reversible when used as a catalog file rather than evaluated.
     restored=[exported[tag][field] for field in HEADER]
     restored[0]=tag+"-COPY"

@@ -4,8 +4,8 @@ import {type Locale} from './i18n';
 type Party={name:string;address:string;postalCode:string;city:string;taxNumber:string|null;registrationNumber:string|null};
 export type OfficialSnapshot={
  mode:'PREVIEW';reviewFingerprint:string;seller:Party&{iban:string};buyer:Party;issuedOn:string;dueDate:string;serviceDate:string;serviceStartDate?:string;
- total:string;documentDiscount:string;notes:string;currency:'EUR';paymentMethod:'BANK_TRANSFER';vatStatus:'SI_SMALL_BUSINESS_EXEMPT'|'SI_STANDARD_SERVICE_NET';netTotal?:string;vatAmount?:string;vatRate?:string;sellerVatNumber?:string;
- lines:{description:string;unit:string;quantity:string;price:string;discount:string;amount:string}[];
+ total:string;documentDiscount:string;notes:string;currency:'EUR';paymentMethod:'BANK_TRANSFER';vatStatus:'SI_SMALL_BUSINESS_EXEMPT'|'SI_STANDARD_SERVICE_NET'|'SI_DOMESTIC_SERVICE_GROSS';pricesIncludeVat?:boolean;vatBreakdown?:{code:string;rate:string|null;net:string;vat:string;gross:string}[];netTotal?:string;vatAmount?:string;vatRate?:string;sellerVatNumber?:string;
+ lines:{description:string;unit:string;quantity:string;price:string;discount:string;amount:string;vatRateCode?:string}[];
 };
 
 const labels={
@@ -22,7 +22,7 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
  const working=useRef(false);
  async function rehearse(event:FormEvent){
   event.preventDefault();
-  if((!onRehearse&&!onIssue)||!ack||working.current||!mayConfirm)return;
+  if((!onRehearse&&!onIssue)||(!onIssue&&!ack)||working.current||!mayConfirm)return;
   working.current=true;setPhase('checking');
   try{if(onIssue)setIssuedNumber(await onIssue(data.reviewFingerprint));else await onRehearse?.(data.reviewFingerprint);setPhase('confirmed')}
   catch(e){setAck(false);setPhase(e instanceof Error&&['409','404'].includes(e.message)?'stale':'error')}
@@ -64,8 +64,9 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
    :'This review does not verify the customer’s status. Budget users require a structured e-invoice, which MyBiz does not yet issue.'}</p>
   <div className="official-parties">{party(t.seller,data.seller)}{party(t.buyer,data.buyer)}</div>
   <dl><dt>{t.issue}</dt><dd>{data.issuedOn}</dd><dt>{data.serviceStartDate?t.period:t.service}</dt><dd>{data.serviceStartDate&&data.serviceStartDate+' – '}{data.serviceDate}</dd><dt>{t.due}</dt><dd>{data.dueDate}</dd>
-   <dt>{t.payment}</dt><dd>{t.transfer} · IBAN {data.seller.iban}</dd><dt>{t.vat}</dt><dd>{data.vatStatus==='SI_STANDARD_SERVICE_NET'?((locale==='sl'?'ID za DDV izdajatelja: ':'Seller VAT ID: ')+data.sellerVatNumber):t.exempt}</dd></dl>
+   <dt>{t.payment}</dt><dd>{t.transfer} · IBAN {data.seller.iban}</dd><dt>{t.vat}</dt><dd>{data.vatStatus!=='SI_SMALL_BUSINESS_EXEMPT'?((locale==='sl'?'ID za DDV izdajatelja: ':'Seller VAT ID: ')+data.sellerVatNumber):t.exempt}</dd></dl>
   <h4>{t.items}</h4>
+  {data.pricesIncludeVat&&<p>{locale==='sl'?'Cene vključujejo morebitni DDV.':'Prices include any applicable VAT.'}</p>}
   <ol>{data.lines.map((l,i)=><li key={i}><strong className="official-review-text">{l.description}</strong><div>{decimal(l.quantity)} {l.unit} × {decimal(l.price)} {data.currency} ({decimal(l.discount)} %) = {decimal(l.amount)} {data.currency}</div></li>)}</ol>
   <dl><dt>{t.discount}</dt><dd>{decimal(data.documentDiscount)} %</dd>
    {data.vatStatus==='SI_STANDARD_SERVICE_NET'&&data.netTotal&&data.vatAmount&&data.vatRate&&<>
@@ -73,14 +74,23 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
     <dt>{locale==='sl'?'DDV':'VAT'} {decimal(data.vatRate)} %</dt><dd>{decimal(data.vatAmount)} {data.currency}</dd>
    </>}
    <dt><strong>{t.total}</strong></dt><dd><strong>{decimal(data.total)} {data.currency}</strong></dd></dl>
+  {!!data.vatBreakdown?.length&&<div>
+   <h4>{locale==='sl'?'Razčlenitev DDV':'VAT breakdown'}</h4>
+   <dl>{data.vatBreakdown.map(row=><div key={row.code}>
+    <dt>{row.rate===null?(locale==='sl'?'Oproščeno':'Exempt'):(locale==='sl'?'DDV':'VAT')+' '+decimal(row.rate)+' %'}</dt>
+    <dd>{locale==='sl'?'Osnova':'Net'}: {decimal(row.net)} EUR · {locale==='sl'?'DDV':'VAT'}: {decimal(row.vat)} EUR · {locale==='sl'?'Skupaj':'Gross'}: {decimal(row.gross)} EUR</dd>
+   </div>)}</dl>
+  </div>}
   {data.notes&&<><h4>{t.notes}</h4><p className="official-review-text">{data.notes}</p></>}
   {(onRehearse||onIssue)&&<form className="official-rehearsal" onSubmit={rehearse} aria-labelledby="official-rehearsal-title">
    <h4 id="official-rehearsal-title">{onIssue?(locale==='sl'?'Izdaja računa':'Invoice issuance'):t.rehearsal}</h4>
-   {!onIssue&&<p>{t.rehearsalHint}</p>}
-   <label><input type="checkbox" checked={ack} disabled={!mayConfirm} onChange={e=>setAck(e.target.checked)}/> {onIssue
-    ?(locale==='sl'?'Podatke in DDV sem preveril. Gre za opravljeno domačo storitev, plačilo z nakazilom na TRR in stranko, ki ne zahteva strukturiranega e-računa.':'I checked the invoice details and VAT. The domestic service is complete, payment is by bank transfer, and the customer does not require a structured e-invoice.')
-    :t.acknowledge}</label>
-   <button type="submit" disabled={!ack||!mayConfirm}>{onIssue?(locale==='sl'?'Izdaj račun':'Issue invoice'):t.confirm}</button>
+   {onIssue?<p id="official-issue-scope">{locale==='sl'
+    ?'Izdaj le za opravljeno domačo storitev, plačljivo z nakazilom na TRR, za stranko, ki ne zahteva strukturiranega e-računa.'
+    :'Issue only for a completed domestic service payable by bank transfer when the customer does not require a structured e-invoice.'}</p>:<>
+    <p>{t.rehearsalHint}</p>
+    <label><input type="checkbox" checked={ack} disabled={!mayConfirm} onChange={e=>setAck(e.target.checked)}/> {t.acknowledge}</label>
+   </>}
+   <button type="submit" aria-describedby={onIssue?'official-issue-scope':undefined} disabled={(!onIssue&&!ack)||!mayConfirm}>{onIssue?(locale==='sl'?'Izdaj račun':'Issue invoice'):t.confirm}</button>
    {onSamplePdf&&<button type="button" className="secondary-button" disabled={!mayConfirm} onClick={()=>void samplePdf()}>{t.pdf}</button>}
    {phase!=='idle'&&<p ref={message} tabIndex={isAlert?-1:undefined} role={isAlert?'alert':'status'}>{phase==='confirmed'&&onIssue?(locale==='sl'?'Račun je izdan: ':'Invoice issued: ')+issuedNumber:t[phase]}</p>}
    {issuedNumber&&pdfHref&&<a href={pdfHref} download>{locale==='sl'?'Prenesi PDF':'Download PDF'}</a>}

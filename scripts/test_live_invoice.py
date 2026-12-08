@@ -26,17 +26,25 @@ def verify_live_invoice(req,api):
         p=api+"/invoice-drafts/"+ident
         args={"version":0,"partnerId":buyer,"invoiceDate":today.isoformat(),"dueDate":end.isoformat(),
             "serviceDate":today.isoformat(),"serviceStartDate":yesterday.isoformat(),"notes":"Synthetic smoke",
-            "documentDiscount":"0","domesticStandardVat":standard,
+            "documentDiscount":"0","pricesIncludeVat":True,
             "lines":[{"description":"Completed software service","unit":"h","quantity":"1","price":"100","discount":"0"}]}
+        if standard:
+            args["lines"]=[
+                {**args["lines"][0],"price":"122","vatRateCode":"STANDARD_22"},
+                {**args["lines"][0],"price":"109.50","vatRateCode":"REDUCED_9_5"},
+                {**args["lines"][0],"price":"105","vatRateCode":"SUPER_REDUCED_5"}]
         req(p,200,"PUT",args,csrf=True)
         return p,api+"/booked-invoices/"+ident,args
 
     path,booked,args=create()
+    # A default rate on a reusable service cannot override genuine issuer exemption.
+    args["lines"][0]["vatRateCode"]="STANDARD_22"
+    req(path,200,"PUT",{**args,"version":1},csrf=True)
     req(booked+"/pdf",404)
-    req(path+"/draft-pdf?version=1&locale=en")
+    req(path+"/draft-pdf?version=2&locale=en")
     assert not req(path).get("official_issued")
-    review=req(path+"/official-preview?version=1")
-    payload={"version":1,"reviewFingerprint":review["reviewFingerprint"],"acknowledged":True,"language":"en"}
+    review=req(path+"/official-preview?version=2")
+    payload={"version":2,"reviewFingerprint":review["reviewFingerprint"],"acknowledged":True,"language":"en"}
     req(booked+"/issue",403,"POST",payload)
     req(booked+"/issue",409,"POST",{**payload,"reviewFingerprint":"0"*64},csrf=True)
     def issue(_):return req(booked+"/issue",200,"POST",payload,csrf=True)
@@ -45,8 +53,10 @@ def verify_live_invoice(req,api):
     assert a==b and a["number"].startswith(str(today.year)+"-") and "TEST" not in a["number"]
     original=req(booked+"/pdf")
     assert req(path)["official_issued"] and not req(path)["test_issuance"]
-    req(path,409,"PUT",{**args,"version":1},csrf=True)
+    req(path,409,"PUT",{**args,"version":2},csrf=True)
     assert req(booked)["originalPdf"] is True
+    assert req(booked)["vatBreakdown"]==[
+        {"code":"SMALL_BUSINESS_EXEMPT","rate":None,"net":"100.00","vat":"0.00","gross":"100.00"}]
     assert req(booked)["reference"]==a["number"]
     assert req(booked)["serviceStartOn"]==yesterday.isoformat()
     req(api,200,"PUT",{**issuer,"legalName":"Changed synthetic issuer"},csrf=True)
@@ -65,20 +75,45 @@ def verify_live_invoice(req,api):
         else:
             subprocess.run(["docker","compose","exec","-T","backend","sh","-ec","cat > /app/partner-directory/index.tsv"],input=index_data.encode(),check=True)
         wrong,wrong_book,_=create()
-        wrong_review=req(wrong+"/official-preview?version=1")
-        req(wrong_book+"/issue",409,"POST",{"version":1,"reviewFingerprint":wrong_review["reviewFingerprint"],"acknowledged":True,"language":"en"},csrf=True)
+        req(wrong+"/official-preview?version=1",409)
+        assert req(wrong+"/issue-readiness")["activationBlocks"]==["VAT_STATUS_EXEMPT_CONFLICT"]
+        req(wrong_book+"/issue",409,"POST",{"version":1,"reviewFingerprint":"0"*64,"acknowledged":True,"language":"en"},csrf=True)
         assert not req(wrong).get("official_issued")
         cur=req(vat)
         req(vat,200,"PUT",{"expectedRevision":cur["revision"],"status":"UNCONFIRMED"},csrf=True)
-        assert req(vat+"/from-directory",200,"POST",csrf=True)["profile"]["fursStatus"]=="IDENTIFIED"
-        p,book,_=create(True)
+        rates=req(api+"/invoice-settings/vat-rates")
+        assert rates["issuerVatMode"]=="REGISTERED" and rates["rates"]==[
+            {"code":"STANDARD_22","percent":"22"},{"code":"REDUCED_9_5","percent":"9.5"},
+            {"code":"SUPER_REDUCED_5","percent":"5"},{"code":"SMALL_BUSINESS_EXEMPT","percent":None}]
+        incomplete,_,incomplete_args=create()
+        incomplete_args["lines"].append({**incomplete_args["lines"][0],"vatRateCode":"STANDARD_22"})
+        assert req(incomplete,200,"PUT",{**incomplete_args,"version":1},csrf=True)["total"]=="200.00"
+        req(incomplete+"/draft-pdf?version=2&locale=en")
+        assert req(incomplete+"/issue-readiness")["activationBlocks"]==["VAT_STATUS_LINE_RATE_MISSING"]
+        req(incomplete+"/official-preview?version=2",409)
+        assert req(vat)["fursStatus"]=="IDENTIFIED" # no manual verification or settings action
+        p,book,registered=create(True)
+        discounted,_,discount_args=create(True)
+        discount_args["lines"] += [{**discount_args["lines"][0],"price":"0.01"}]*2
+        discount_args["documentDiscount"]="10"
+        req(discounted,200,"PUT",{**discount_args,"version":1},csrf=True)
+        discount_preview=req(discounted+"/official-preview?version=2")
+        from decimal import Decimal
+        def sum_key(key):
+            return sum(Decimal(row[key]) for row in discount_preview["vatBreakdown"])
+        assert sum_key("gross")==Decimal(discount_preview["total"])==Decimal("302.87")
+        assert sum_key("net")+sum_key("vat")==sum_key("gross")
         rev=req(p+"/official-preview?version=1")
         issued=req(book+"/issue",200,"POST",{"version":1,"reviewFingerprint":rev["reviewFingerprint"],"acknowledged":True,"language":"en"},csrf=True)
         assert int(issued["number"].split("-")[1])==int(a["number"].split("-")[1])+1
         data=req(book)
-        assert data["netTotal"]=="100.00" and data["vatAmount"]=="22.00" and data["total"]=="122.00",data
+        assert data["netTotal"]=="300.00" and data["vatAmount"]=="36.50" and data["total"]=="336.50",data
+        assert [(row["rate"],row["net"],row["vat"],row["gross"]) for row in data["vatBreakdown"]]==[
+            ("22","100.00","22.00","122.00"),("9.5","100.00","9.50","109.50"),("5","100.00","5.00","105.00")],data
         content=req(book+"/pdf")
         if shutil.which("pdftotext"):
             txt=subprocess.check_output(["pdftotext","-","-"],input=content).decode()
-            assert all(x in txt for x in ("100.00","22.00","122.00","SI12345678")) and "Article 94" not in txt
+            assert all(x in txt for x in ("100.00","22.00","122.00","SI12345678","9.50","5.00","336.50")) and "Article 94" not in txt
+        from live_annual_report_smoke import verify_live_annual_report
+        verify_live_annual_report(req,api,today.year,today.month,booked,book)
     print("Live invoice path verified on disposable data: real sequential numbering, immutable original, locks, date range and scope.")

@@ -3,9 +3,10 @@ import {csrf} from './auth';
 import type {Locale} from './i18n';
 import {CatalogCsv} from './catalog-csv';
 import {CatalogPrices,exactCatalogPrice} from './catalog-prices';
+import {type VatRateCode,type VatRates,unresolvedVatRates,vatLabel,vatUi} from './vat-rates';
 
 type Row={id:string;name:string;active:boolean;symbol?:string;code?:string;description?:string;category_id?:string|null;unit_id?:string;
- price?:number|string;discount?:number|string;price_text?:string;discount_text?:string};
+ vat_rate_code?:VatRateCode|null;price?:number|string;discount?:number|string;price_text?:string;discount_text?:string};
 type Kind='categories'|'units'|'products';
 type Work={row:Row;mode:'new'|'edit'|'duplicate'};
 type Filter='all'|'active'|'archived';
@@ -58,8 +59,9 @@ const decimals=(raw:string|number|undefined,scale:number)=>{
 };
 
 export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite:boolean}){
- const t=labels[locale],g=guide[locale],base='/api/v1/organizations/'+encodeURIComponent(org);
+ const t=labels[locale],g=guide[locale],v=vatUi[locale],base='/api/v1/organizations/'+encodeURIComponent(org);
  const [data,setData]=useState<Record<Kind,Row[]>>({categories:[],units:[],products:[]});
+ const [vatRates,setVatRates]=useState<VatRates>(unresolvedVatRates);
  const [company,setCompany]=useState<Record<string,string>>({});
  const [tab,setTab]=useState<Kind|'company'>('products');
  const [draft,setDraft]=useState<Work|null>(null),[dirty,setDirty]=useState(false);
@@ -80,6 +82,7 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
    .catch(()=>{if(alive)setLoadError(true)}).finally(()=>{if(alive)setLoading(false)});
   return()=>{alive=false};
  },[base,reload]);
+ useEffect(()=>{let alive=true;request(base+'/invoice-settings/vat-rates').then(x=>{if(alive)setVatRates(x)}).catch(()=>{if(alive)setVatRates(unresolvedVatRates)});return()=>{alive=false}},[base,reload]);
  useEffect(()=>{if(draft?.mode==='duplicate')codeField.current?.focus();else if(draft)formField.current?.focus()},[draft?.row.id,draft?.mode]);
 
  const canLeave=()=>!dirty||window.confirm(t.discard);
@@ -109,7 +112,7 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
    if(tab==='company')await request(base,Object.fromEntries(companyFields.map((f,i)=>[companyKeys[i],company[f]??''])));
    else if(row){
     const body=tab==='products'?{code:row.code,name:row.name,description:row.description??'',categoryId:row.category_id||null,
-     unitId:row.unit_id===serviceDefault?null:row.unit_id,price:decimals(row.price,4),discount:decimals(row.discount,2),active:row.active}
+     unitId:row.unit_id===serviceDefault?null:row.unit_id,price:decimals(row.price,4),vatRateCode:row.vat_rate_code||null,discount:decimals(row.discount,2),active:row.active}
      :tab==='units'?{name:row.name,symbol:row.symbol,active:row.active}:{name:row.name,active:row.active};
     await request(base+'/'+tab+'/'+row.id+(tab==='products'&&row.unit_id===serviceDefault?'/service':''),body);
     closeDraft();
@@ -141,6 +144,9 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
     <option value="all">{t.all}</option><option value="active">{t.active}</option><option value="archived">{t.archived}</option></select></label>
    {canWrite&&tab!=='products'&&<button type="button" className="primary-button" disabled={busy} onClick={e=>open('new',e.currentTarget)}>{t.add}</button>}
   </div>
+  {tab==='products'&&vatRates.rates.length>0&&<details className="catalog-option-panel">
+   <summary>{v.catalog}</summary><ul>{vatRates.rates.map(r=><li key={r.code}>{vatLabel(r.code,locale)}</li>)}</ul>
+  </details>}
   {tab==='products'&&<details className="catalog-option-panel"><summary>{g.import}</summary><div><CatalogCsv key={org} base={base} locale={locale} canWrite={canWrite} onImported={load}/></div></details>}
   {draft&&row&&<form id="catalog-editor" className="catalog-form paper-card" onSubmit={save}>
    <header className="paper-heading"><div><h2>{tab==='products'&&draft.mode!=='duplicate'?(draft.mode==='new'?g.addTitle:g.editTitle):t[draft.mode==='duplicate'?'copying':draft.mode==='edit'?'editing':'creating']}</h2>
@@ -150,10 +156,13 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
    {tab==='units'&&<label>{t.symbol}<input required maxLength={20} value={row.symbol??''} onChange={e=>field('symbol',e.target.value)}/></label>}
    {tab==='products'&&<>
     <div className="finance-fields">
-     <label>{t.price}<input id="catalog-price" inputMode="decimal" required maxLength={17} value={row.price??''} onChange={e=>field('price',e.target.value)}/></label>
+     <label>{v.grossPrice}<input id="catalog-price" inputMode="decimal" required maxLength={17} value={row.price??''} onChange={e=>field('price',e.target.value)}/></label>
      <label>{t.unit}<select required value={row.unit_id??''} onChange={e=>field('unit_id',e.target.value)}>
       <option value="">{t.choose}</option><option value={serviceDefault}>{g.unit}</option>{data.units.filter(x=>x.active||x.id===row.unit_id).map(x=><option key={x.id} value={x.id}>{x.name} ({x.symbol})</option>)}</select></label>
     </div>
+    {vatRates.rates.length>0&&<label>{v.rate}<select id="catalog-vat-rate" value={row.vat_rate_code??''} onChange={e=>field('vat_rate_code',e.target.value)}>
+     <option value="">{v.automatic}</option>{vatRates.rates.map(r=><option key={r.code} value={r.code}>{vatLabel(r.code,locale)}</option>)}
+    </select></label>}
     <details className="catalog-option-panel" open={draft.mode==='duplicate'||codeClash||undefined}><summary>{g.more}</summary>
      <div className="finance-fields">
       <label>{t.code}<input id="catalog-code" ref={codeField} required maxLength={40} value={row.code??''}
@@ -177,7 +186,7 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
   {!visible.length?<p>{t.empty}</p>:<ul className="catalog-list catalog-service-list">{visible.map(x=>
    <li key={x.id} data-product-code={x.code??undefined}><div className="catalog-entry"><strong>{x.code?x.code+' · ':''}{x.name}{x.symbol?' ('+x.symbol+')':''}</strong>
     <div className="catalog-meta">{x.price!==undefined&&<span>{exactCatalogPrice(x.price_text??String(x.price),locale)}{unit(x)?' / '+unit(x):''}</span>}
-     {category(x)&&<span>{category(x)}</span>}<span className="pill">{x.active?t.active:t.archived}</span></div></div>
+     {category(x)&&<span>{category(x)}</span>}{x.vat_rate_code&&<span>{vatLabel(x.vat_rate_code,locale)}</span>}<span className="pill">{x.active?t.active:t.archived}</span></div></div>
     <div className="catalog-actions">{canWrite&&<button type="button" disabled={busy} onClick={e=>open('edit',e.currentTarget,x)}>{t.edit}</button>}
      {tab==='products'&&canWrite&&<button type="button" data-catalog-action="duplicate" disabled={busy} onClick={e=>open('duplicate',e.currentTarget,x)}>{t.duplicate}</button>}
      {tab==='products'&&<button type="button" data-catalog-action="history" disabled={busy} onClick={e=>{

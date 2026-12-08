@@ -3,6 +3,7 @@ import {Icon} from './icons';
 import {openAnnualPrint} from './annual-report-print';
 import {type Locale} from './i18n';
 import {AnnualInvoiceTarget,confirmTargetDiscard,type TargetGuard} from './annual-invoice-target';
+import {AnnualIssuedInvoices} from './annual-issued-invoices';
 
 type Amounts={invoiced:string;received:string;recordedExpenses:string};
 export type Annual={year:number;currency:'EUR';totals:Amounts;months:{month:number;amounts:Amounts}[]};
@@ -13,7 +14,7 @@ export const annualReportCopy={
  loading:'Nalagam …',retry:'Poskusi znova',error:'Letnega pregleda ni bilo mogoče naložiti.',empty:'Za to leto še ni evidentiranih podatkov.',
  noticeTitle:'To ni davčni obračun',notice:'Pregled ne določa davčno priznanih prihodkov in ni obrazec DDD-DDD (DohDej). Evidentirani strošek ne pomeni, da je bil plačan.',
  invoiced:'Izdani računi',received:'Prejeta plačila',recordedExpenses:'Evidentirani stroški',
- invoicedDetail:'Po datumu izdaje v MyBizu. Brez osnutkov in testnih računov.',
+ invoicedDetail:'Bruto zneski po datumu izdaje. Brez osnutkov in testnih računov.',
  receivedDetail:'Po datumu prejema, tudi še nerazporejena plačila. Brez razveljavljenih vnosov.',
  recordedExpensesDetail:'Po datumu prejetega dokumenta. Brez arhiviranih vnosov.'},
  en:{eyebrow:'BUSINESS REPORT',title:'Annual overview',intro:'Booked invoices, money received and recorded expenses, each shown by its own date.',
@@ -21,12 +22,17 @@ export const annualReportCopy={
  loading:'Loading…',retry:'Retry',error:'Could not load the annual overview.',empty:'Nothing has been recorded for this year.',
  noticeTitle:'Not a tax return',notice:'This overview does not determine taxable revenue and is not a DDD-DDD (DohDej) return. A recorded expense is not an outgoing payment.',
  invoiced:'Booked invoices',received:'Payments received',recordedExpenses:'Recorded expenses',
- invoicedDetail:'By issue date in MyBiz. Drafts and test invoices are excluded.',
+ invoicedDetail:'Gross amounts by issue date. Drafts and test invoices are excluded.',
  receivedDetail:'By receipt date, including unallocated receipts. Voided entries are excluded.',
  recordedExpensesDetail:'By supplier document date. Archived entries are excluded.'}
 };
 
 export const currYear=()=>Number(new Intl.DateTimeFormat('en',{timeZone:'Europe/Ljubljana',year:'numeric'}).format(new Date()));
+function reportYearFromRoute(){
+ const raw=/^#reports\/(\d{4})$/.exec(location.hash)?.[1];
+ const value=raw?Number(raw):0;
+ return value>=1900&&value<=9998?value:null;
+}
 function cents(value:string){
  const [whole,fraction='00']=value.split('.');
  return BigInt(whole)*100n+BigInt(fraction);
@@ -39,7 +45,7 @@ export function formatMoney(value:string,locale:Locale){
 
 export function Reports({org,locale,active,canWrite}:{org:string;locale:Locale;active:boolean;canWrite:boolean}){
  const t=annualReportCopy[locale],root='/api/v1/organizations/'+org+'/reports/annual';
- const [year,setYear]=useState(currYear),[invalidYear,setInvalidYear]=useState(false);
+ const [year,setYear]=useState(()=>reportYearFromRoute()??currYear()),[invalidYear,setInvalidYear]=useState(false);
  const yearField=useRef<HTMLInputElement>(null);
  const [targetGuard,setTargetGuard]=useState<TargetGuard>({dirty:false,busy:false});
  const [report,setReport]=useState<{scope:string;value:Annual}|null>(null),[error,setError]=useState(false),[loading,setLoading]=useState(false);
@@ -55,16 +61,28 @@ export function Reports({org,locale,active,canWrite}:{org:string;locale:Locale;a
    .finally(()=>{if(!abort.signal.aborted)setLoading(false)});
   return()=>abort.abort();
  },[root,active,year,revision]);
- function show(value:number){
-  if(!Number.isInteger(value)||value<1900||value>9998||targetGuard.busy)return;
-  if(value!==year&&targetGuard.dirty&&!confirmTargetDiscard(locale)){
+ function show(value:number,fromRoute=false){
+  if(!Number.isInteger(value)||value<1900||value>9998)return;
+  if(targetGuard.busy||(value!==year&&targetGuard.dirty&&!confirmTargetDiscard(locale))){
+   if(fromRoute)history.replaceState(null,'','#reports/'+year);
    if(yearField.current)yearField.current.value=String(year);
    setInvalidYear(false);return;
   }
   if(value!==year)setTargetGuard({dirty:false,busy:false});
   if(yearField.current)yearField.current.value=String(value);
+  if(reportYearFromRoute()!==value)history.replaceState(null,'','#reports/'+value);
   setInvalidYear(false);setYear(value);if(value===year)retry(x=>x+1);
  }
+ useEffect(()=>{
+  if(!active)return;
+  function sync(){
+   const value=reportYearFromRoute();
+   if(value!==null&&value!==year)show(value,true);
+  }
+  sync();
+  window.addEventListener('hashchange',sync);
+  return()=>window.removeEventListener('hashchange',sync);
+ },[active,year,targetGuard,locale]);
  function choose(e:FormEvent<HTMLFormElement>){
   e.preventDefault();
   // Read the submitted field directly: mobile input and Enter do not wait for a React change render.
@@ -112,6 +130,7 @@ export function Reports({org,locale,active,canWrite}:{org:string;locale:Locale;a
     <h2>{t[k]}</h2><strong data-total={k}>{formatMoney(visible.totals[k],locale)}</strong><p>{t[`${k}Detail`]}</p>
    </div>)}</div>
    {annualAmountTypes.every(k=>cents(visible.totals[k])===0n)&&<p className="report-empty" role="status">{t.empty}</p>}
+   <AnnualIssuedInvoices key={root+':'+year+':'+revision} root={root} year={year} locale={locale} formatMoney={value=>formatMoney(value,locale)}/>
    <div className="paper-card report-months">
     <header className="paper-heading"><h2 id="report-monthly">{t.monthly}</h2><span className="pill">{visible.year} · {visible.currency}</span></header>
     <table aria-labelledby="report-monthly">

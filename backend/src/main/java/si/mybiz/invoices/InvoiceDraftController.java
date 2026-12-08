@@ -30,18 +30,24 @@ public class InvoiceDraftController {
     private final TestInvoiceIssuance issuance;
     private final TestInvoicePdf pdf;
     private final InvoiceReadiness readiness;
+    private final InvoiceVatSettings vatSettings;
 
-    public InvoiceDraftController(JdbcTemplate db, OrganizationAccess access, TestInvoiceIssuance issuance, TestInvoicePdf pdf, InvoiceReadiness readiness) {
+    public InvoiceDraftController(JdbcTemplate db, OrganizationAccess access, TestInvoiceIssuance issuance, TestInvoicePdf pdf, InvoiceReadiness readiness, InvoiceVatSettings vatSettings) {
         this.db = db;
         this.access = access;
         this.issuance = issuance;
         this.pdf = pdf;
         this.readiness = readiness;
+        this.vatSettings = vatSettings;
     }
 
-    public record Line(UUID productId, String description, String unit, BigDecimal quantity, BigDecimal price, BigDecimal discount) {}
+    public record Line(UUID productId, String description, String unit, BigDecimal quantity, BigDecimal price, BigDecimal discount, InvoiceVatRates.Code vatRateCode) {
+        public Line(UUID productId,String description,String unit,BigDecimal quantity,BigDecimal price,BigDecimal discount) {
+            this(productId,description,unit,quantity,price,discount,null);
+        }
+    }
     public record Draft(Long version, UUID partnerId, LocalDate invoiceDate, LocalDate dueDate, LocalDate serviceDate, LocalDate serviceStartDate,
-                        String notes, BigDecimal documentDiscount, List<Line> lines, Boolean domesticStandardVat) {}
+                        String notes, BigDecimal documentDiscount, List<Line> lines, Boolean domesticStandardVat, Boolean pricesIncludeVat) {}
 
     record IssueRequest(Long version) {}
     record ReviewRehearsal(Long version, String reviewFingerprint, Boolean acknowledged) {}
@@ -158,14 +164,20 @@ public class InvoiceDraftController {
                 document_pdf_snapshot(d.organization_id,jsonb_build_object(
                     'mode','DRAFT','draftDate',d.invoice_date,'dueDate',d.due_date,'serviceDate',d.service_date,'serviceStartDate',d.service_start_date,'notes',d.notes,
                     'documentDiscount',d.document_discount::text,'total',d.total::text,'domesticStandardVat',d.domestic_standard_vat,
+                    'pricesIncludeVat',d.prices_include_vat,
                     'seller',jsonb_build_object('name',o.legal_name,'address',o.address,'postalCode',o.postal_code,
                         'city',o.city,'taxNumber',o.tax_number,'registrationNumber',o.registration_number),
                     'buyer',jsonb_build_object('name',p.name,'address',p.address,'postalCode',p.postal_code,
                         'city',p.city,'taxNumber',p.tax_number,'registrationNumber',p.registration_number),
                     'lines',(select jsonb_agg(jsonb_build_object('description',l.description,'unit',l.unit,
-                        'quantity',l.quantity::text,'price',l.price::text,'discount',l.discount::text,'amount',l.amount::text)
+                        'quantity',l.quantity::text,'price',l.price::text,'discount',l.discount::text,'amount',l.amount::text,'vatRateCode',l.vat_rate_code)
                         order by l.position) from invoice_draft_lines l where l.organization_id=d.organization_id and l.draft_id=d.id)
-                ) || document_logo_reference(o.document_logo_digest))::text
+                ) || CASE WHEN d.prices_include_vat THEN coalesce(gross_invoice_amounts(d.organization_id,d.id,
+                    EXISTS (SELECT 1 FROM invoice_vat_attestations a WHERE a.id=(SELECT max(last.id) FROM invoice_vat_attestations last WHERE last.organization_id=d.organization_id)
+                        AND a.status='SI_SMALL_BUSINESS_EXEMPT' AND d.invoice_date BETWEEN a.valid_from AND a.valid_through
+                        AND d.service_date BETWEEN a.valid_from AND a.valid_through
+                        AND coalesce(d.service_start_date,d.service_date) BETWEEN a.valid_from AND a.valid_through)), '{}'::jsonb) ELSE '{}'::jsonb END
+                || document_logo_reference(o.document_logo_digest))::text
             from invoice_drafts d join organizations o on o.id=d.organization_id
             join business_partners p on p.organization_id=d.organization_id and p.id=d.partner_id
             where d.organization_id=? and d.id=?
@@ -283,6 +295,9 @@ public class InvoiceDraftController {
                 || (draft.serviceStartDate()==null && draft.serviceDate().isAfter(draft.invoiceDate()))))
             || (draft.serviceStartDate()!=null && (draft.serviceDate()==null || draft.serviceStartDate().getYear()<1900
                 || draft.serviceStartDate().isAfter(draft.serviceDate()))) || draft.lines()==null || draft.lines().isEmpty()) throw bad();
+        // The FURS directory is consulted automatically on draft save, before taking the draft lock.
+        // Match the organization-then-draft lock order used by issuance.
+        if(Boolean.TRUE.equals(draft.pricesIncludeVat()))vatSettings.fromDirectory(user,org);
         if (draft.version()>0 && (issuance.lockDraft(org,id)!=draft.version() || isIssued(org,id)))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or was test-issued");
         if (db.queryForObject("""
@@ -290,13 +305,19 @@ public class InvoiceDraftController {
               and country='SI' and kind in ('CUSTOMER','BOTH')
             """, Long.class, org, draft.partnerId()) != 1L) throw bad();
         var values=DraftAmounts.prepare(org,id,draft.notes(),draft.documentDiscount(),draft.lines());
+        boolean gross=Boolean.TRUE.equals(draft.pricesIncludeVat());
+        if (gross && Boolean.TRUE.equals(draft.domesticStandardVat())
+            || !gross && draft.lines().stream().anyMatch(line->line.vatRateCode()!=null)) throw bad();
+        if (draft.version()>0 && gross!=Boolean.TRUE.equals(db.queryForObject(
+            "select prices_include_vat from invoice_drafts where organization_id=? and id=?",Boolean.class,org,id)))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft price mode cannot be changed");
 
         int changed;
         if (draft.version()==0) {
             changed = db.update("""
-                insert into invoice_drafts(id,organization_id,partner_id,invoice_date,due_date,service_date,service_start_date,notes,document_discount,total,domestic_standard_vat,version)
-                values(?,?,?,?,?,?,?,?,?,?,?,1) on conflict(id) do nothing
-                """, id,org,draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),draft.serviceStartDate(),values.notes(),values.discount(),values.total(),Boolean.TRUE.equals(draft.domesticStandardVat()));
+                insert into invoice_drafts(id,organization_id,partner_id,invoice_date,due_date,service_date,service_start_date,notes,document_discount,total,domestic_standard_vat,prices_include_vat,version)
+                values(?,?,?,?,?,?,?,?,?,?,?,?,1) on conflict(id) do nothing
+                """, id,org,draft.partnerId(),draft.invoiceDate(),draft.dueDate(),draft.serviceDate(),draft.serviceStartDate(),values.notes(),values.discount(),values.total(),Boolean.TRUE.equals(draft.domesticStandardVat()),gross);
         } else {
             changed = db.update("""
                 update invoice_drafts set partner_id=?,invoice_date=?,due_date=?,service_date=?,service_start_date=?,notes=?,document_discount=?,total=?,domestic_standard_vat=?,
@@ -305,17 +326,24 @@ public class InvoiceDraftController {
         }
         if (changed!=1) throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or cannot be saved");
         db.update("delete from invoice_draft_lines where organization_id=? and draft_id=?",org,id);
+        var rows=new java.util.ArrayList<Object[]>(values.rows().size());
+        for(int i=0;i<values.rows().size();i++){
+            var row=java.util.Arrays.copyOf(values.rows().get(i),11);
+            var rate=draft.lines().get(i).vatRateCode();
+            row[10]=rate==null?null:rate.name();
+            rows.add(row);
+        }
         db.batchUpdate("""
-            insert into invoice_draft_lines(organization_id,draft_id,position,product_id,description,unit,quantity,price,discount,amount)
-            values(?,?,?,?,?,?,?,?,?,?)
-            """, values.rows());
+            insert into invoice_draft_lines(organization_id,draft_id,position,product_id,description,unit,quantity,price,discount,amount,vat_rate_code)
+            values(?,?,?,?,?,?,?,?,?,?,?)
+            """, rows);
         return read(org,id);
     }
 
     private Map<String,Object> read(UUID org, UUID id) {
         var drafts = db.queryForList("""
             select id,partner_id,invoice_date::text as invoice_date,due_date::text as due_date,service_date::text as service_date,service_start_date::text as service_start_date,notes,
-                document_discount::text as document_discount,total::text as total,version,domestic_standard_vat
+                document_discount::text as document_discount,total::text as total,version,domestic_standard_vat,prices_include_vat
             from invoice_drafts where organization_id=? and id=?
             """,org,id);
         if (drafts.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -323,11 +351,15 @@ public class InvoiceDraftController {
         // Existing single-day drafts keep their pre-upgrade JSON shape.
         if(draft.get("service_start_date")==null)draft.remove("service_start_date");
         if(!Boolean.TRUE.equals(draft.get("domestic_standard_vat")))draft.remove("domestic_standard_vat");
-        draft.put("lines", db.queryForList("""
+        boolean gross=Boolean.TRUE.equals(draft.get("prices_include_vat"));
+        if(!gross)draft.remove("prices_include_vat");
+        var lines=db.queryForList("""
             select product_id,description,unit,quantity::text as quantity,price::text as price,
-                discount::text as discount,amount::text as amount
+                discount::text as discount,amount::text as amount,vat_rate_code
             from invoice_draft_lines where organization_id=? and draft_id=? order by position
-            """, org,id));
+            """, org,id);
+        if(!gross)lines.forEach(line->line.remove("vat_rate_code"));
+        draft.put("lines",lines);
         draft.put("test_issuance", issuance.summary(org,id));
         if(Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from official_invoices where organization_id=? and draft_id=?)",Boolean.class,org,id)))
             draft.put("official_issued",true);

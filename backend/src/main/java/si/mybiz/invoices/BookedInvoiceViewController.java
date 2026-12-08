@@ -30,10 +30,12 @@ public class BookedInvoiceViewController {
     }
 
     public record Party(String name,String address,String postalCode,String city,String taxNumber) {}
-    public record Line(String description,String unit,String quantity,String price,String discount,String amount) {}
+    public record Line(String description,String unit,String quantity,String price,String discount,String amount,String vatRateCode) {}
+    public record VatBucket(String code,String rate,String net,String vat,String gross) {}
     public record Details(String reference,LocalDate issuedOn,String serviceOn,String serviceStartOn,String dueOn,Party seller,Party buyer,
                           List<Line> lines,String subtotal,String documentDiscount,String total,String note,
-                          String netTotal,String vatRate,String vatAmount,String sellerVatNumber,boolean originalPdf) {}
+                          String netTotal,String vatRate,String vatAmount,String sellerVatNumber,boolean originalPdf,
+                          boolean pricesIncludeVat,List<VatBucket> vatBreakdown) {}
 
     @GetMapping("/{id}")
     public ResponseEntity<Details> read(Principal user,@PathVariable UUID org,@PathVariable UUID id) {
@@ -48,7 +50,7 @@ public class BookedInvoiceViewController {
         var data=json.readTree(booked.snapshot());
         if (!"OFFICIAL".equals(value(data,"mode")) || !"1".equals(value(data,"schemaVersion"))
             || !booked.issuedOn().toString().equals(value(data,"issuedOn")) || booked.year()!=booked.issuedOn().getYear()
-            || !List.of("SI_SMALL_BUSINESS_EXEMPT","SI_STANDARD_SERVICE_NET").contains(value(data,"vatStatus"))
+            || !List.of("SI_SMALL_BUSINESS_EXEMPT","SI_STANDARD_SERVICE_NET","SI_DOMESTIC_SERVICE_GROSS").contains(value(data,"vatStatus"))
             || !Long.toString(booked.vatAttestationId()).equals(value(data,"vatAttestationId"))
             || !"EUR".equals(value(data,"currency")) || !"BANK_TRANSFER".equals(value(data,"paymentMethod"))
             || !"SI".equals(value(data.path("buyer"),"country"))
@@ -62,13 +64,18 @@ public class BookedInvoiceViewController {
         var lines=new ArrayList<Line>();
         for(var line:data.path("lines"))
             lines.add(new Line(value(line,"description"),value(line,"unit"),value(line,"quantity"),
-                value(line,"price"),value(line,"discount"),value(line,"amount")));
+                value(line,"price"),value(line,"discount"),value(line,"amount"),value(line,"vatRateCode")));
+        var vatBreakdown=new ArrayList<VatBucket>();
+        for(var row:data.path("vatBreakdown"))
+            vatBreakdown.add(new VatBucket(value(row,"code"),row.path("rate").isNull()?null:value(row,"rate"),
+                value(row,"net"),value(row,"vat"),value(row,"gross")));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
             new Details(booked.year()+"-"+booked.sequence(),booked.issuedOn(),value(data,"serviceDate"),value(data,"serviceStartDate"),
                 value(data,"dueDate"),party(data.path("seller")),party(data.path("buyer")),List.copyOf(lines),
                 subtotal,value(data,"documentDiscount"),value(data,"total"),value(data,"notes"),value(data,"netTotal"),
                 value(data,"vatRate"),value(data,"vatAmount"),value(data,"sellerVatNumber"),
-                Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from official_invoice_originals where organization_id=? and draft_id=?)",Boolean.class,org,id))));
+                Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from official_invoice_originals where organization_id=? and draft_id=?)",Boolean.class,org,id)),
+                data.path("pricesIncludeVat").asBoolean(false),List.copyOf(vatBreakdown)));
     }
 
     private static Party party(JsonNode p) {

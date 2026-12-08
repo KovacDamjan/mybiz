@@ -30,6 +30,9 @@ final class BookedInvoiceContent {
         if(!text(seller,"taxNumber").strip().matches("[1-9][0-9]{7}")||!validIban(normalizedIban(text(seller,"iban"))))throw invalid();
 
         BigDecimal subtotal=new BigDecimal("0.00");
+        var grossLines=new java.util.ArrayList<GrossVatAmounts.Line>();
+        boolean inclusive=data.path("pricesIncludeVat").asBoolean(false);
+        boolean exempt="SI_SMALL_BUSINESS_EXEMPT".equals(data.path("vatStatus").asText());
         for(var item:data.path("lines")) {
             if(text(item,"description").isBlank()||text(item,"unit").isBlank())throw invalid();
             var qty=number(item,"quantity",8,4);
@@ -38,11 +41,40 @@ final class BookedInvoiceContent {
             var line=number(item,"amount",22,2);
             if(qty.signum()<=0||InvoiceAmounts.line(qty,price,discount).compareTo(line)!=0)throw invalid();
             subtotal=subtotal.add(line);
+            if(inclusive){
+                var code=InvoiceVatRates.Code.valueOf(text(item,"vatRateCode"));
+                if(exempt!=(code==InvoiceVatRates.Code.SMALL_BUSINESS_EXEMPT))throw invalid();
+                grossLines.add(new GrossVatAmounts.Line(code,line));
+            }
         }
         var total=number(data,"total",22,2);
-        var net=InvoiceAmounts.discounted(subtotal,percent(data,"documentDiscount"));
+        var documentDiscount=percent(data,"documentDiscount");
+        var net=InvoiceAmounts.discounted(subtotal,documentDiscount);
         if(total.signum()<=0)throw invalid();
-        if("SI_STANDARD_SERVICE_NET".equals(data.path("vatStatus").asText())) {
+        if(inclusive) {
+            if(!(exempt||"SI_DOMESTIC_SERVICE_GROSS".equals(data.path("vatStatus").asText()))
+                ||!"SI".equals(text(data.path("buyer"),"country"))
+                ||!exempt&&!("SI"+text(seller,"taxNumber").strip()).equals(text(data,"sellerVatNumber"))
+                ||net.compareTo(total)!=0)throw invalid();
+            var breakdown=data.path("vatBreakdown");
+            var calculated=GrossVatAmounts.split(grossLines,documentDiscount);
+            if(!breakdown.isArray()||breakdown.size()!=calculated.size())throw invalid();
+            var vatSum=BigDecimal.ZERO;
+            var netSum=BigDecimal.ZERO;
+            for(int i=0;i<calculated.size();i++){
+                var expected=calculated.get(i);
+                var actual=breakdown.path(i);
+                if(!expected.code().name().equals(text(actual,"code"))
+                    ||expected.net().compareTo(number(actual,"net",22,2))!=0
+                    ||expected.gross().compareTo(number(actual,"gross",22,2))!=0
+                    ||expected.vat().compareTo(number(actual,"vat",22,2))!=0
+                    ||(expected.rate()==null?!actual.path("rate").isNull():expected.rate().compareTo(number(actual,"rate",3,2))!=0))
+                    throw invalid();
+                vatSum=vatSum.add(expected.vat());netSum=netSum.add(expected.net());
+            }
+            if(netSum.compareTo(number(data,"netTotal",22,2))!=0||vatSum.compareTo(number(data,"vatAmount",22,2))!=0
+                ||netSum.add(vatSum).compareTo(total)!=0)throw invalid();
+        } else if("SI_STANDARD_SERVICE_NET".equals(data.path("vatStatus").asText())) {
             if(!"SI".equals(text(data.path("buyer"),"country"))||
                 !("SI"+text(seller,"taxNumber").strip()).equals(text(data,"sellerVatNumber")))throw invalid();
             var vat=DomesticStandardVat.fromDiscountedNet(net);

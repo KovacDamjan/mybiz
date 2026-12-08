@@ -1,0 +1,9 @@
+.annual-issued{margin-bottom:14px;min-width:0}
+.annual-issued .paper-heading p{margin:4px 0 0;color:var(--muted)}
+.annual-issued table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.82rem;font-variant-numeric:tabular-nums}
+.annual-issued :is(th,td){padding:8px 6px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere}
+.annual-issued thead th{color:var(--muted);font-size:.72rem}
+.annual-issued th:first-child{width:20%}
+.annual-issued th:nth-child(2){width:34%}
+.annual-issued :is(th,td):last-child{text-align:right}
+@media(max-width:620px){.annual-issued :is(th,td){padding-inline:3px}.annual-issued table{font-size:.73rem}}

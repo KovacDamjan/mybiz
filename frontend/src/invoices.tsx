@@ -5,21 +5,22 @@ import {Icon} from './icons';
 import {OfficialInvoicePreview,type OfficialSnapshot} from './official-invoice-preview';
 import {InvoiceVatSettings} from './invoice-vat';
 import {InvoiceDelivery} from './invoice-delivery';
+import {type VatRateCode,type VatRates,unresolvedVatRates,vatLabel,vatUi} from './vat-rates';
 
-type Line={key:string;productId:string|null;description:string;unit:string;quantity:string;price:string;discount:string};
+type Line={key:string;productId:string|null;description:string;unit:string;quantity:string;price:string;discount:string;vatRateCode?:VatRateCode|null};
 type TestIssuance={test_number?:string;issued_on?:string};
 type RecurringRun={periodOn:string;draftId:string;templateVersion:number};
 type RunResult={outcome:'GENERATED'|'PAUSED'|'NOT_DUE'|'ENDED'|'CUSTOMER_INELIGIBLE'|'NO_OWNER';created:RecurringRun[];nextDueOn:string|null;remainingDue:boolean};
 type ServicePreset='day'|'week'|'weekToDate'|'month'|'monthToDate'|'previousMonth'|'custom';
-type Draft={id:string;domesticStandardVat?:boolean;officialIssued?:boolean;title?:string;active?:boolean;intervalMonths?:number;nextDueOn?:string|null;runs?:RecurringRun[];testIssuance?:TestIssuance;convertedDraftId?:string|null;savedBuyerName?:string|null;partnerId:string;invoiceDate:string;dueDate:string;serviceDate:string;serviceStartDate:string;servicePreset:ServicePreset;notes:string;documentDiscount:string;version:number;lines:Line[]};
+type Draft={id:string;pricesIncludeVat?:boolean;domesticStandardVat?:boolean;officialIssued?:boolean;title?:string;active?:boolean;intervalMonths?:number;nextDueOn?:string|null;runs?:RecurringRun[];testIssuance?:TestIssuance;convertedDraftId?:string|null;savedBuyerName?:string|null;partnerId:string;invoiceDate:string;dueDate:string;serviceDate:string;serviceStartDate:string;servicePreset:ServicePreset;notes:string;documentDiscount:string;version:number;lines:Line[]};
 type Snapshot={buyer:{name:string};seller:{name:string};number:string;issuedOn:string;draftDate:string;
  dueDate:string;serviceDate?:string|null;serviceStartDate?:string|null;notes:string;documentDiscount:string;total:string;
  lines:{description:string;unit:string;quantity:string;price:string;discount:string}[]};
 type ListRow={id:string;official_reference?:string|null;version:number;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;due_date?:string|null;partner_name:string;invoice_date:string;total:string;test_number?:string;converted_draft_id?:string|null};
 type Partner={id:string;name:string;active:boolean;country:string;kind:string;payment_days:number};
-type Product={id:string;code:string;name:string;description:string;unit_id:string;price_text:string;discount_text:string;active:boolean};
+type Product={id:string;code:string;name:string;description:string;unit_id:string;vat_rate_code?:VatRateCode|null;price_text:string;discount_text:string;active:boolean};
 type Unit={id:string;symbol:string};
-type Saved={id:string;domestic_standard_vat?:boolean;official_issued?:boolean;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;runs?:RecurringRun[];test_issuance?:TestIssuance;converted_draft_id?:string|null;buyer_name?:string|null;partner_id:string;invoice_date:string;due_date:string|null;service_date?:string|null;service_start_date?:string|null;notes:string;document_discount:string;version:number;total:string;lines:{product_id:string|null;description:string;unit:string;quantity:string;price:string;discount:string}[]};
+type Saved={id:string;prices_include_vat?:boolean;domestic_standard_vat?:boolean;official_issued?:boolean;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;runs?:RecurringRun[];test_issuance?:TestIssuance;converted_draft_id?:string|null;buyer_name?:string|null;partner_id:string;invoice_date:string;due_date:string|null;service_date?:string|null;service_start_date?:string|null;notes:string;document_discount:string;version:number;total:string;lines:{product_id:string|null;vat_rate_code?:VatRateCode|null;description:string;unit:string;quantity:string;price:string;discount:string}[]};
 const label = {
  sl:{title:'Osnutki računov',loading:'Nalagam osnutke …',new:'Nov osnutek',date:'Datum računa',due:'Rok plačila',partner:'Kupec',choose:'Izberi kupca',catalog:'Dodaj iz šifranta',manual:'Dodaj ročno postavko',description:'Opis',unit:'Enota',quantity:'Količina',price:'Cena na enoto (EUR)',discount:'Popust (%)',grandDiscount:'Popust na račun (%)',notes:'Opombe',save:'Shrani osnutek',preview:'Predogled',total:'Skupaj (EUR)',remove:'Odstrani',up:'Premakni gor',down:'Premakni dol',noRows:'Ni shranjenih osnutkov.',previous:'Prejšnja stran',next:'Naslednja stran',error:'Osnutka ni bilo mogoče naložiti ali shraniti. Preveri podatke in poskusi znova.',conflict:'Shranjevanje ni uspelo. Osnutek je bil morda spremenjen drugje; odpri ga znova, preden ponoviš spremembe.',notice:'Osnutek brez uradne številke. Produkcijska izdaja, DDV in pošiljanje še niso omogočeni.',saved:'Osnutek je shranjen.',unsaved:'Spremembe niso shranjene. Jih želiš zavreči?',issue:'Izdaj testni račun',issued:'Testni dokument, ni veljaven račun',issueConfirm:'Testna izdaja dodeli testno številko in zaklene osnutek. Želiš nadaljevati?',issuer:'Izdajatelj',downloadPdf:'Prenesi testni PDF',serviceDate:'Datum opravljene storitve',check:'Preveri podatke za izdajo',checkReady:'Podatki osnutka so popolni za preverjani primer.',checkIssues:'Pred izdajo preveri naslednje podatke:',checkGate:'Prava izdaja še ni omogočena.',checkVat:'Status DDV izdajatelja ni potrjen.',checkVatOther:'Za ta status DDV MyBiz še ne more izdati računa. V nastavitvah preveri shranjeni status; ne spreminjaj ga samo zato, da opozorilo izgine.',checkVatDates:'Datum izdaje in datum storitve morata biti v obdobju potrditve.'},
  en:{title:'Invoice drafts',loading:'Loading drafts…',new:'New draft',date:'Invoice date',due:'Due date',partner:'Customer',choose:'Select a customer',catalog:'Add from catalog',manual:'Add manual line',description:'Description',unit:'Unit',quantity:'Quantity',price:'Unit price (EUR)',discount:'Discount (%)',grandDiscount:'Invoice discount (%)',notes:'Notes',save:'Save draft',preview:'Preview',total:'Total (EUR)',remove:'Remove',up:'Move up',down:'Move down',noRows:'No saved drafts.',previous:'Previous page',next:'Next page',error:'Could not load or save the draft. Check the details and try again.',conflict:'Could not save. The draft may have changed elsewhere; reopen it before reapplying your edits.',notice:'Draft without an official number. Production issuance, VAT and sending are not enabled.',saved:'Draft saved.',unsaved:'There are unsaved changes. Discard them?',issue:'Issue a test invoice',issued:'Test document, not a valid invoice',issueConfirm:'Test issuance assigns a test number and locks the draft. Continue?',issuer:'Seller',downloadPdf:'Download test PDF',serviceDate:'Service date',check:'Check invoice readiness',checkReady:'Draft data is complete for the supported case.',checkIssues:'Check these details before issuing:',checkGate:'Live issuance is not enabled.',checkVat:'The seller’s VAT status has not been confirmed.',checkVatOther:'MyBiz cannot issue an invoice for this VAT status yet. Check the saved status in settings; do not change it just to clear this warning.',checkVatDates:'The issue and service dates must be within the attested period.'}
@@ -68,7 +69,7 @@ function emptyLine(l:Line){return !l.productId&&!l.description&&!l.unit&&l.quant
 const line=():Line=>({key:crypto.randomUUID(),productId:null,description:'',unit:'',quantity:'1',price:'0',discount:'0'});
 const blank=():Draft=>({id:crypto.randomUUID(),partnerId:'',invoiceDate:today(),dueDate:today(),serviceDate:'',serviceStartDate:'',servicePreset:'day',notes:'',documentDiscount:'0',version:0,lines:[line()]});
 const tidy=(raw:string)=>String(raw).includes('.')?String(raw).replace(/0+$/,'').replace(/\.$/,''):String(raw);
-const fromSaved=(x:Saved):Draft=>({id:x.id,domesticStandardVat:x.domestic_standard_vat===true,officialIssued:x.official_issued,title:x.title,active:x.active,intervalMonths:x.interval_months,nextDueOn:x.next_due_on,runs:x.runs,testIssuance:x.test_issuance,convertedDraftId:x.converted_draft_id,savedBuyerName:x.buyer_name,partnerId:x.partner_id,invoiceDate:x.invoice_date,dueDate:x.due_date??'',serviceDate:x.service_date??'',serviceStartDate:x.service_start_date??'',servicePreset:x.service_start_date?'custom':'day',notes:x.notes,documentDiscount:tidy(x.document_discount),version:x.version,lines:x.lines.map(l=>({...l,productId:l.product_id,key:crypto.randomUUID(),quantity:tidy(l.quantity),price:tidy(l.price),discount:tidy(l.discount)}))});
+const fromSaved=(x:Saved):Draft=>({id:x.id,pricesIncludeVat:x.prices_include_vat===true,domesticStandardVat:x.domestic_standard_vat===true,officialIssued:x.official_issued,title:x.title,active:x.active,intervalMonths:x.interval_months,nextDueOn:x.next_due_on,runs:x.runs,testIssuance:x.test_issuance,convertedDraftId:x.converted_draft_id,savedBuyerName:x.buyer_name,partnerId:x.partner_id,invoiceDate:x.invoice_date,dueDate:x.due_date??'',serviceDate:x.service_date??'',serviceStartDate:x.service_start_date??'',servicePreset:x.service_start_date?'custom':'day',notes:x.notes,documentDiscount:tidy(x.document_discount),version:x.version,lines:x.lines.map(({product_id,vat_rate_code,...l})=>({...l,productId:product_id,vatRateCode:vat_rate_code??null,key:crypto.randomUUID(),quantity:tidy(l.quantity),price:tidy(l.price),discount:tidy(l.discount)}))});
 function fixed(input:string,scale:number):bigint {
  const [whole,fraction='']=input.split('.');
  if(!/^\d+$/.test(whole)||!/^[0-9]*$/.test(fraction)||fraction.length>scale)throw Error('decimal');
@@ -137,6 +138,9 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  const [rows,setRows]=useState<ListRow[]>([]),[partners,setPartners]=useState<Partner[]>([]),[products,setProducts]=useState<Product[]>([]),[units,setUnits]=useState<Unit[]>([]);
  const officialTrigger=useRef<HTMLButtonElement>(null),acceptanceTrigger=useRef<HTMLButtonElement>(null),downloadTrigger=useRef<HTMLAnchorElement>(null);
  const [official,setOfficial]=useState<{id:string;version:number;data:OfficialSnapshot;issue:boolean}|null>(null);
+ const v=vatUi[locale];
+ const [vatRates,setVatRates]=useState<VatRates>(unresolvedVatRates);
+ const rateFor=(code?:VatRateCode|null):VatRateCode|null=>vatRates.issuerVatMode==='EXEMPT'?'SMALL_BUSINESS_EXEMPT':code==='SMALL_BUSINESS_EXEMPT'?null:code??null;
  const [readiness,setReadiness]=useState<Readiness|null>(null);
  const [canIssue,setCanIssue]=useState(false),[canIssueReviewed,setCanIssueReviewed]=useState(false),[snapshot,setSnapshot]=useState<Snapshot|null>(null);
  const [page,setPage]=useState(0),[draft,setDraft]=useState<Draft|null>(null),[busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[preview,setPreview]=useState(false),[dirty,setDirty]=useState(false),[notice,setNotice]=useState<'saved'|'conflict'|'error'|'notConvertible'|null>(null);
@@ -153,6 +157,11 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   Promise.all([api<Partner[]>('/partners'),api<Product[]>('/products'),api<Unit[]>('/units'),!invoice?Promise.resolve({testIssuance:false,reviewedIssuance:false}):api<{testIssuance:boolean;reviewedIssuance?:boolean}>('/invoice-drafts/capabilities')]).then(([a,b,c,d])=>{if(live){setPartners(a);setProducts(b);setUnits(c);setCanIssue(d.testIssuance);setCanIssueReviewed(d.reviewedIssuance===true)}}).catch(()=>{if(live)setNotice('error')});
   return()=>{live=false};
  },[org,invoice,active]);
+ const [vatRevision,reloadVatRates]=useState(0);
+ useEffect(()=>{if(!active||!invoice)return;let live=true;
+  api<VatRates>('/invoice-settings/vat-rates').then(x=>{if(live)setVatRates(x)}).catch(()=>{if(live)setVatRates(unresolvedVatRates)});
+  return()=>{live=false};
+ },[org,invoice,active,issuerRevision,vatRevision]);
  useEffect(()=>{let active=true;setLoading(true);
   api<ListRow[]>(listUrl(page)).then(x=>{if(active)setRows(x)}).catch(()=>{if(active){setRows([]);setNotice('error')}}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false};
@@ -212,10 +221,12 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    setPartners(fresh);
    const buyer=fresh.find(p=>p.id===draft.partnerId&&p.active&&p.country==='SI'&&(p.kind==='CUSTOMER'||p.kind==='BOTH'));
    const fields=isTest?snapshot!:draft;
-   const initial=blank();
-   const lines=fields.lines.map(({description,unit,quantity,price,discount})=>({
-    key:crypto.randomUUID(),productId:null,description,unit,quantity:tidy(quantity),price:tidy(price),discount:tidy(discount)
-   }));
+   const initial={...blank(),pricesIncludeVat:true};
+   if(draft.domesticStandardVat&&!draft.pricesIncludeVat&&!window.confirm(v.confirmConvert))return;
+   const lines=fields.lines.map(item=>{const {description,unit,quantity,price,discount}=item;return ({
+    key:crypto.randomUUID(),productId:null,description,unit,quantity:tidy(quantity),price:tidy(price),discount:tidy(discount),
+    vatRateCode:rateFor('vatRateCode' in item?item.vatRateCode as VatRateCode|null:undefined)
+   })});
    if(!lines.length)throw Error('Missing lines');
    clearInvoiceLink();
    replace({...initial,partnerId:buyer?.id??'',dueDate:dueDate(initial.invoiceDate,buyer?.payment_days??0),
@@ -275,9 +286,9 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   setBusy(true);setNotice(null);
   try{
    const token=await csrf();
-   const {servicePreset,domesticStandardVat,...fields}=draft;
-   const payload={...fields,...(invoice?{domesticStandardVat:domesticStandardVat===true}:{}),dueDate:draft.dueDate||null,serviceDate:draft.serviceDate||null,
-    serviceStartDate:servicePreset==='day'?null:draft.serviceStartDate||null,lines:draft.lines.map(({key,...rest})=>rest)};
+   const {servicePreset,domesticStandardVat,pricesIncludeVat,...fields}=draft;
+   const payload={...fields,...(invoice?{domesticStandardVat:domesticStandardVat===true,pricesIncludeVat:pricesIncludeVat===true}:{}),dueDate:draft.dueDate||null,serviceDate:draft.serviceDate||null,
+    serviceStartDate:servicePreset==='day'?null:draft.serviceStartDate||null,lines:draft.lines.map(({key,vatRateCode,...rest})=>invoice&&pricesIncludeVat?{...rest,vatRateCode:rateFor(vatRateCode)}:rest)};
    const saved=await api<Saved>(path+'/'+draft.id,{method:'PUT',headers:{'Content-Type':'application/json',[token.headerName]:token.token},body:JSON.stringify(payload)});
    setCopyState(null);setDraft(fromSaved(saved));setHistory(null);setHistoryPage(0);setRunResult(null);setDirty(false);setNotice('saved');
    if(showPdf){try{await loadPdf(saved.id,saved.version)}catch{setNotice('error')}}
@@ -387,14 +398,15 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  const g=guides[locale],activeServices=products.filter(p=>p.active);
  const focusBuyer=()=>requestAnimationFrame(()=>document.getElementById(sectionId+'-buyer')?.focus());
  const startNew=()=>{if(canReplace()){
-  clearInvoiceLink();const initial=blank();replace(recurring?{...initial,dueDate:'',title:'',active:false,intervalMonths:1}:quote?{...initial,dueDate:dueDate(initial.invoiceDate,30)}:initial);
+  clearInvoiceLink();const initial={...blank(),...(invoice?{pricesIncludeVat:true}:{})};replace(recurring?{...initial,dueDate:'',title:'',active:false,intervalMonths:1}:quote?{...initial,dueDate:dueDate(initial.invoiceDate,30)}:initial);
   if(invoice){if(stage==='TEST'||stage==='ISSUED')switchStageForNewDraft();setSearchText('');setSearch('');focusBuyer();}
  }};
  function chooseService(id:string){
   const p=activeServices.find(x=>x.id===id);
   if(!p||!draft)return;
   const next={...line(),productId:p.id,description:(p.name+(p.description?'\n'+p.description:'')).slice(0,10000),
-   unit:units.find(u=>u.id===p.unit_id)?.symbol??'',price:tidy(p.price_text),discount:tidy(p.discount_text)};
+   unit:units.find(u=>u.id===p.unit_id)?.symbol??'',price:tidy(p.price_text),discount:tidy(p.discount_text),
+   vatRateCode:invoice&&draft.pricesIncludeVat?rateFor(p.vat_rate_code):null};
   change({lines:draft.lines.length===1&&emptyLine(draft.lines[0])?[next]:[...draft.lines,next]});
  }
  function beginIssue(){
@@ -497,11 +509,19 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
      {readiness.activationBlocks.includes('VAT_STATUS_UNVERIFIED')&&t.checkVat}
      {readiness.activationBlocks.includes('VAT_STATUS_UNSUPPORTED')&&t.checkVatOther}
      {readiness.activationBlocks.includes('VAT_STATUS_OUTSIDE_PERIOD')&&t.checkVatDates}
+     {readiness.activationBlocks.includes('VAT_STATUS_EXEMPT_CONFLICT')&&(locale==='sl'
+      ?'Shranjena oprostitev se ne ujema z evidenco FURS. Pred izdajo preveri podatke izdajatelja.'
+      :'The saved exemption conflicts with FURS evidence. Check the issuer details before issuing.')}
      {readiness.activationBlocks.includes('VAT_STATUS_STANDARD_EVIDENCE')&&(locale==='sl'
-      ?'Za domačo storitev z 22 % DDV mora FURS za tega izdajatelja potrditi redno identifikacijo. V nastavitvah izberi Preveri DDV v FURS.'
-      :'For a domestic service with 22% VAT, FURS must confirm full registration for this issuer. Use Check VAT with FURS in settings.')}
-     {' '}<button className="secondary-button" type="button" onClick={()=>{const settings=document.getElementById(sectionId)?.querySelector<HTMLDetailsElement>('[data-invoice-settings]');
-      if(settings){settings.open=true;settings.querySelector('summary')?.focus()}}}>{g.advanced}</button>
+      ?'FURS za izdajatelja še ni potrdil redne identifikacije za DDV. Preveri podatke podjetja.'
+      :'FURS has not confirmed full VAT registration for this issuer. Check the company details.')}
+     {readiness.activationBlocks.includes('VAT_STATUS_LINE_RATE_MISSING')&&(locale==='sl'
+      ?'Izberi stopnjo DDV na označenih postavkah ali jo shrani pri storitvi.'
+      :'Pick the VAT rate for the affected lines or save it on the service.')}
+     {readiness.activationBlocks.includes('VAT_STATUS_LINE_RATE_MISSING')
+      ?<> <button className="secondary-button" type="button" onClick={()=>document.querySelector<HTMLSelectElement>('[data-invoice-line-vat]:has(option[value=""]:checked)')?.focus()}>{v.rate}</button></>
+      :<> <button className="secondary-button" type="button" onClick={()=>{const settings=document.getElementById(sectionId)?.querySelector<HTMLDetailsElement>('[data-invoice-settings]');
+        if(settings){settings.open=true;settings.querySelector('summary')?.focus()}}}>{locale==='sl'?'Podatki DDV izdajatelja':'Issuer VAT details'}</button></>}
     </p>}
    </div>}
   </section>}
@@ -529,14 +549,12 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
         <label>{servicePeriods[locale].to}<span className="date-control"><span aria-hidden="true">{shortDate(draft.serviceDate,locale)}</span><input lang={locale==='sl'?'sl-SI':'en-GB'} id="invoice-service-to" type="date" required min={draft.serviceStartDate||'1900-01-01'} max="9999-12-31" value={draft.serviceDate} onChange={e=>change({servicePreset:'custom',serviceDate:e.target.value})}/></span></label>
         {draft.serviceDate>draft.invoiceDate&&<p role="status">{servicePeriods[locale].planned}</p>}
        </>}</>}
-       {invoice&&<label id="invoice-standard-vat"><span><input type="checkbox" checked={draft.domesticStandardVat===true} onChange={e=>change({domesticStandardVat:e.target.checked})}/>{' '}
-        {locale==='sl'?'Domača storitev z 22 % DDV':'Domestic service with 22% VAT'}</span>
-        <small>{locale==='sl'?'Cene so brez DDV. Izberi samo za storitev, za katero v celotnem obdobju velja splošna slovenska stopnja.':'Prices exclude VAT. Select only for a service that is subject to the Slovenian standard rate throughout the service period.'}</small></label>}
        {recurring&&<><label>{ct.schedule}<select value={draft.intervalMonths??1} onChange={e=>change({intervalMonths:Number(e.target.value)})}><option value={1}>{ct.monthly}</option><option value={3}>{ct.quarterly}</option><option value={6}>{ct.semiannual}</option><option value={12}>{ct.annually}</option></select></label>
         <label className="contract-toggle"><input type="checkbox" checked={!!draft.active} onChange={e=>change({active:e.target.checked})}/>{ct.active}</label><small className="contract-hint">{ct.finishHint}</small></>}
       </div>
      </div>
-     <div className="paper-card document-items"><header className="paper-heading"><div><h2>{ui.items}<span className="count-pill">{draft.lines.length}</span></h2><p>{ui.lineHint}</p></div></header>
+     <div className="paper-card document-items"><header className="paper-heading"><div><h2>{ui.items}<span className="count-pill">{draft.lines.length}</span></h2><p>{invoice&&draft.pricesIncludeVat?v.explain:ui.lineHint}</p></div></header>
+      {invoice&&draft.domesticStandardVat&&!draft.pricesIncludeVat&&<p className="feedback">{v.old}</p>}
       {invoice&&<div className="line-add guided-line-picker">
        {activeServices.length>0&&<label>{g.linePick}<select id={sectionId+'-service'} value="" onChange={e=>chooseService(e.target.value)}>
         <option value="">{g.linePick}</option>{activeServices.map(p=><option key={p.id} value={p.id}>{p.name} · {money(tidy(p.price_text),locale)}</option>)}</select></label>}
@@ -555,7 +573,12 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
        <div className="line-grid">
         {numeric(t.quantity,l.quantity,quantity=>update({quantity}),4,0.0001,99999999.9999)}
         <label>{t.unit}<input required maxLength={20} value={l.unit} onChange={e=>update({unit:e.target.value})}/></label>
-        {numeric(t.price,l.price,price=>update({price}),4,0,999999999999.9999)}
+        {numeric(invoice&&draft.pricesIncludeVat?v.grossUnit:invoice&&draft.domesticStandardVat?v.netUnit:t.price,l.price,price=>update({price}),4,0,999999999999.9999)}
+        {invoice&&draft.pricesIncludeVat&&(vatRates.issuerVatMode==='EXEMPT'
+         ?<p className="line-vat-note">{v.exempt}</p>
+         :vatRates.rates.length>0&&<label>{v.rate}<select data-invoice-line-vat value={l.vatRateCode??''} onChange={e=>update({vatRateCode:(e.target.value||null) as VatRateCode|null})}>
+           <option value="">{v.unspecified}</option>{vatRates.rates.filter(r=>r.code!=='SMALL_BUSINESS_EXEMPT').map(r=><option key={r.code} value={r.code}>{vatLabel(r.code,locale)}</option>)}
+          </select></label>)}
         {numeric(t.discount,l.discount,discount=>update({discount}),2,0,100)}
        </div>
       </fieldset>})}</div>
@@ -589,7 +612,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    </div>
    <div className="document-rail">
     <div className="total-summary" aria-live="polite">
-     <span className="eyebrow">{recurring?ct.perPeriod:quote?ui.summary:draft.domesticStandardVat&&!snapshot?(locale==='sl'?'Skupaj brez DDV (EUR)':'Total excluding VAT (EUR)'):t.total}</span>
+     <span className="eyebrow">{recurring?ct.perPeriod:quote?ui.summary:draft.pricesIncludeVat&&!snapshot?v.gross:draft.domesticStandardVat&&!snapshot?(locale==='sl'?'Skupaj brez DDV (EUR)':'Total excluding VAT (EUR)'):t.total}</span>
      <strong className="summary-money">{money(snapshot?.total??total(draft),locale)}</strong>
      <dl><div><dt>{t.partner}</dt><dd>{buyer??'–'}</dd></div><div><dt>{recurring?ct.nextDue:t.due}</dt><dd>{recurring?(!draft.active?ct.pausedTag:!draft.nextDueOn||draft.dueDate&&draft.nextDueOn>draft.dueDate?ct.endedTag:shortDate(draft.nextDueOn,locale)):shortDate(snapshot?.dueDate??draft.dueDate,locale)}</dd></div><div><dt>{ui.itemCount}</dt><dd>{(snapshot?.lines??draft.lines).length}</dd></div></dl>
     </div>
@@ -611,7 +634,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
      {runResult&&<p className="contract-run-status" role="status">{runResult.outcome==='GENERATED'?ct.generated+': '+runResult.created.length:
       runResult.outcome==='PAUSED'?ct.paused:runResult.outcome==='NOT_DUE'?ct.notDue:runResult.outcome==='ENDED'?ct.ended:ct.ineligible}
       {runResult.remainingDue&&<small>{ct.remaining}</small>}</p>}
-     {invoice&&editable&&draft.version>0&&!dirty&&<details className="catalog-option-panel"><summary>{g.reviewTools}</summary>
+     {invoice&&!draft.pricesIncludeVat&&editable&&draft.version>0&&!dirty&&<details className="catalog-option-panel"><summary>{g.reviewTools}</summary>
       <div><button className="secondary-button" type="button" disabled={busy} onClick={()=>void checkReadiness()}>{t.check}</button>
       <button id="invoice-final-review" className="secondary-button" ref={officialTrigger} type="button" aria-haspopup="dialog" disabled={busy} onClick={()=>void openOfficialPreview()}>{locale==='sl'?'Končni predogled':'Final review'}</button></div>
      </details>}
@@ -619,7 +642,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
     </div>
    </div>
   </div>}
-  {invoice&&<details className="catalog-option-panel" data-invoice-settings><summary>{g.advanced}</summary><div className="vat-card"><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} issuerRevision={issuerRevision} onSaved={()=>{setReadiness(null);setOfficial(null)}}/></div></details>}
+  {invoice&&readiness?.activationBlocks.some(code=>code.startsWith('VAT_STATUS_')&&code!=='VAT_STATUS_LINE_RATE_MISSING')&&<details className="catalog-option-panel" data-invoice-settings><summary>{locale==='sl'?'Podatki DDV izdajatelja':'Issuer VAT details'}</summary><div className="vat-card"><InvoiceVatSettings base={base} locale={locale} canWrite={canWrite} issuerRevision={issuerRevision} onSaved={()=>{setReadiness(null);setOfficial(null);reloadVatRates(n=>n+1)}}/></div></details>}
   {invoice&&canIssue&&snapshot&&draft&&<InvoiceDelivery key={draft.id} base={base} id={draft.id} locale={locale} canWrite={canWrite}/>}
   {pdfDocument&&<dialog ref={pdfDialog} className="invoice-pdf-dialog" onClose={()=>setPdfDocument(null)} aria-labelledby="invoice-pdf-title">
    <header><h2 id="invoice-pdf-title">{pdfDocument.test?actions.peekTest:actions.peekDraft}</h2>
