@@ -322,7 +322,7 @@ jobs:
           # Run this exact-balance fixture on a fresh CI-only data volume, not the live-issue fixture's DB.
           test "$GITHUB_ACTIONS" = true
           docker compose down -v
-          MYBIZ_SECURE_COOKIE=false MYBIZ_TEST_ISSUANCE=false MYBIZ_RECURRING_DRAFTS=false docker compose up -d --no-build
+          MYBIZ_ORGANIZATION_NAME="CI Test Organization" MYBIZ_SECURE_COOKIE=false MYBIZ_TEST_ISSUANCE=false MYBIZ_RECURRING_DRAFTS=false docker compose up -d --no-build
           curl --fail --retry 30 --retry-all-errors --retry-delay 3 http://127.0.0.1:8088/health
           docker compose exec -T db psql -X -qw -U mybiz -d mybiz -v ON_ERROR_STOP=1 -v viewer_owner="$MYBIZ_OWNER_USERNAME" < scripts/fixtures/booked-invoice-view.sql
           python3 scripts/test-booked-invoice-view.py
