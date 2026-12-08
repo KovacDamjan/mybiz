@@ -1254,7 +1254,13 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
             eventually(lambda: js("return document.documentElement.clientWidth>900;"))
             click("nav a[href='#catalog']")
-            click("#catalog-status-filter option[value=all]")
+            # Chrome need not make a collapsed, already-selected option clickable.
+            # Wait for the visible select and only change it when necessary.
+            catalog_filter = "#catalog-status-filter"
+            eventually(lambda: js("return document.querySelector(arguments[0])?.getClientRects().length > 0;", catalog_filter))
+            if js("return document.querySelector(arguments[0]).value !== 'all';", catalog_filter):
+                type_text(catalog_filter, "\ue011")  # Home selects the first option.
+            eventually(lambda: js("return document.querySelector(arguments[0])?.value === 'all';", catalog_filter))
             click("//li[@data-product-code='MOBILE-CSV']//button[normalize-space(.)='Edit']", "xpath")
             assert js("return document.querySelector('#catalog-price').value==='10.1234';")
             replace_text("#catalog-price","22.50")
