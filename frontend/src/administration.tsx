@@ -2,6 +2,7 @@ import {useEffect,useState} from 'react';
 import {csrf} from './auth';
 import type {Locale} from './i18n';
 import './administration.css';
+import {SyntheticReset} from './synthetic-reset';
 
 type Counts={invoices:number;creditDrafts:number;payments:number;allocations:number;delivery:number;protectedInvoices:number};
 type Preview=Counts&{fingerprint:string};
@@ -127,5 +128,6 @@ export function Administration({org,locale}:{org:string;locale:Locale}) {
     <button type="submit" className="primary-button" disabled={busy||phrase!==restorePhrase}>{t.restore}</button></div>
    </form>}
   </div>
+  <SyntheticReset org={org} locale={locale}/>
  </section>;
 }

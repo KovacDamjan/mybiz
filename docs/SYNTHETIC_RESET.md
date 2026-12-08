@@ -1,0 +1,9 @@
+# One-time deletion of a fictional MyBiz installation
+
+Administration retains the existing selective cleanup for test invoices. Separately, **Delete all fictional data** is an explicit single-owner cutover for a dedicated installation that has never been used for actual business. It is not routine bookkeeping or a way to delete real issued invoices.
+
+1. Verify that every business record in the installation is fictional. Do not enable this on a real or shared workspace. The action creates no archive and is irreversible in the application.
+2. In Portainer generate/store a temporary 48–128 hexadecimal-character token (for example locally with `openssl rand -hex 32`; do not paste it in chat). Temporarily set the stack's `MYBIZ_SYNTHETIC_RESET_TOKEN` to that value. If your existing Compose doesn't forward it, add `MYBIZ_SYNTHETIC_RESET_TOKEN: "${MYBIZ_SYNTHETIC_RESET_TOKEN:-}"` under **backend.environment**. Do not set or change an invoice mode or renew the database volume. Deploy the stack with the already verified image.
+3. In **Administration → Delete all fictional data**, review the counts, enter that temporary token, and type `IZBRIŠI VSE FIKTIVNE PODATKE` only if you intend irreversible deletion. Verify the empty organization and remove the temporary environment variable; redeploy unchanged images and volumes.
+
+The transaction clears business records, any existing application test backups and both invoice number counters, company identity, and logos. It leaves sign-in, membership, second factor, statutory VAT codes and the installation configuration intact. Only a timestamp indicating this one-time operation remains; a second request cannot repeat it. Copies outside MyBiz (downloads, database backups, VM or NAS snapshots) are not changed. The operation fails closed on multiple organizations/users/memberships, without authentication and CSRF, without the temporary token, or if an unexpected database dependency prevents an atomic reset.

@@ -343,6 +343,25 @@ jobs:
           curl --fail --retry 30 --retry-all-errors --retry-delay 3 http://127.0.0.1:8088/health
           python3 scripts/test-invoice-drafts.py
           docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select (select count(*)=3 from official_invoices) and not exists(select 1 from official_invoices i left join official_invoice_originals o using (organization_id,draft_id) where i.live_review_fingerprint is null or o.draft_id is null) and not exists(select 1 from official_invoice_sequences s left join lateral (select count(*) as n, max(i.sequence_number) as latest from official_invoices i where i.organization_id=s.organization_id and i.issue_year=s.issue_year) i on true where i.n<>s.last_number or i.latest is distinct from s.last_number)" | grep -Fx t
+      - name: Verify the one-time schema-scoped deletion in the disposable stack
+        if: matrix.test_issuance == 'false'
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+          MYBIZ_OWNER_USERNAME: ci-owner
+          MYBIZ_OWNER_PASSWORD: ci-ephemeral-owner-only
+          MYBIZ_ORGANIZATION_NAME: CI Test Organization
+          MYBIZ_SECURE_COOKIE: "false"
+          MYBIZ_TEST_ISSUANCE: "false"
+          MYBIZ_RECURRING_DRAFTS: "false"
+          MYBIZ_RUN_SYNTHETIC_RESET: "true"
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          export MYBIZ_SYNTHETIC_RESET_TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$MYBIZ_SYNTHETIC_RESET_TOKEN"
+          docker compose up -d --force-recreate backend frontend
+          curl --fail --retry 30 --retry-all-errors --retry-delay 3 http://127.0.0.1:8088/health
+          python3 scripts/test_synthetic_reset.py
+          docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select not exists(select 1 from official_invoice_sequences) and not exists(select 1 from test_invoice_sequences) and exists(select 1 from pg_trigger where tgname='document_logos_immutable' and tgenabled='O') and exists(select 1 from pg_trigger where tgname='booked_invoice_sample_pdfs_no_truncate' and tgenabled='O')" | grep -Fx t
       - name: Logs
         if: failure()
         run: docker compose logs

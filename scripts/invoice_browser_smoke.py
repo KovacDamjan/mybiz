@@ -1216,6 +1216,9 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(service,issue.value);
                 service.dispatchEvent(new Event('input',{bubbles:true}));
                 service.dispatchEvent(new Event('change',{bubbles:true}));""")
+            if os.environ.get("MYBIZ_LIVE_INVOICE_SMOKE") == "true":
+                click("#invoice-service-period option[value=custom]")
+                assert js("return !!document.querySelector('#invoice-service-from')?.value && !!document.querySelector('#invoice-service-to')?.value;")
             click("#invoice-drafts button[form=invoice-drafts-editor]")
             eventually(lambda: js("return document.querySelector('#invoice-drafts .feedback.success')?.textContent==='Draft saved.';"))
             catalog_invoice=js("return document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]').dataset.documentId;")
@@ -1245,6 +1248,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 eventually(lambda: js("return !!document.querySelector('dialog[open] a[download][href*=\"/booked-invoices/\"]');"))
                 click("//dialog[@open]/button[normalize-space(.)='Close']", "xpath")
                 eventually(lambda: js("return !!document.querySelector('.booked-invoice a[download]');"))
+                assert js("const period=document.querySelector('.booked-dates dt')?.parentElement?.nextElementSibling; return period?.querySelectorAll('time').length===2 && !period.textContent.includes('[object Object]');"), "Service range must render as two actual dates"
                 original_pdf=pdf_from_selected_invoice()
 
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})

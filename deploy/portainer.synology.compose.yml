@@ -39,6 +39,7 @@ services:
       MYBIZ_SECURE_COOKIE: "true"
       MYBIZ_TOTP_KEY: ${MYBIZ_TOTP_KEY:?Set an independently stored 32-byte base64 key}
       MYBIZ_TEST_ISSUANCE: "${MYBIZ_TEST_ISSUANCE:-false}"
+      MYBIZ_SYNTHETIC_RESET_TOKEN: "${MYBIZ_SYNTHETIC_RESET_TOKEN:-}"
       MYBIZ_RECURRING_DRAFTS: "false"
     depends_on:
       db:
