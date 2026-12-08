@@ -1203,6 +1203,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 ("week", "const f=new Date(from+'T00:00:00Z'),t=new Date(to+'T00:00:00Z'); return f.getUTCDay()===1&&t.getUTCDay()===0&&(t-f)===6*86400000;"),
                 ("month", "const [y,m]=from.split('-').map(Number); return from.endsWith('-01')&&new Date(Date.UTC(y,m,0)).toISOString().slice(0,10)===to;"),
                 ("previousMonth", "const day=new Date(new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date())+'T00:00:00Z'); return new Date(Date.UTC(day.getUTCFullYear(),day.getUTCMonth(),0)).toISOString().slice(0,10)===to;"),
+                ("weekToDate", "const f=new Date(from+'T00:00:00Z'),t=new Date(to+'T00:00:00Z'); return to===new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date())&&f.getUTCDay()===1&&t-f>=0&&t-f<7*86400000;"),
+                ("monthToDate", "return to===new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date())&&from===to.slice(0,7)+'-01';"),
                 ("custom", "return from<=to;"),
             ):
                 click(f"#invoice-service-period option[value={preset}]")
