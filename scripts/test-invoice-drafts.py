@@ -700,6 +700,29 @@ if shutil.which("pdftotext"):
         assert all(x in extracted for x in ("SERVICE PERIOD",service_start.isoformat(),service_end.isoformat()))
 print("Service range smoke passed: exact dates on draft, preview, numbered test snapshot and PDF")
 
+# Read PDFBox's page drawing commands, not logo pixels or local PDF viewers.
+import re
+import zlib
+
+def document_palette(pdf):
+    rgb = set()
+    for match in re.finditer(rb"(?m)^stream\r?\n([\s\S]*?)\r?\nendstream\b", pdf):
+        data = match.group(1)
+        try:
+            data = zlib.decompress(data)
+        except zlib.error:
+            pass
+        for command in re.finditer(rb"(?m)^([0-9.]+) +([0-9.]+) +([0-9.]+) +(?:rg|sc|scn) *\r?$", data):
+            rgb.add(tuple(float(channel) for channel in command.groups()))
+    return rgb
+
+for pdf in (draft_pdf, numbered_pdf, sl_quote_pdf):
+    colors = document_palette(pdf)
+    for target in ((38/255,53/255,78/255),(237/255,242/255,251/255)):
+        assert any(max(abs(x-y) for x,y in zip(rgb,target)) < .001 for rgb in colors), (target, colors)
+    assert not any(g > r+.006 and g > b+.006 for r,g,b in colors), colors
+print("PDF palette passed: draft, numbered invoice and quote use blue-gray with no green drawing colors")
+
 # The worklist separates persisted states and destructive actions are versioned and owner-only.
 editable_id=str(uuid.uuid4())
 editable_path=drafts+"/"+editable_id

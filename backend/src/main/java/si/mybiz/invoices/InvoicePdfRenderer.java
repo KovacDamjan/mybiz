@@ -208,7 +208,7 @@ class InvoicePdfRenderer {
                 layout.space(16);
                 layout.ensure(52);
                 layout.body(t.invoiceDiscount()+": "+decimal(data,"documentDiscount",sl)+" %");
-                layout.paragraph(t.total()+": "+decimal(data,"total",sl)+" EUR",17,24,.03f,.30f,.29f);
+                layout.paragraph(t.total()+": "+decimal(data,"total",sl)+" EUR",17,24,.1373f,.2980f,.5176f);
                 if(!value(data,"notes").isBlank()) {
                     layout.heading(t.notes());
                     layout.body(value(data,"notes"));
@@ -266,52 +266,52 @@ class InvoicePdfRenderer {
             stream=new PDPageContentStream(doc,paper);
             page++;
             if(kind==Kind.QUOTE) {
-                rectangle(0,TOP-7,PDRectangle.A4.getWidth(),7,.10f,.26f,.19f);
+                rectangle(0,TOP-7,PDRectangle.A4.getWidth(),7,.1490f,.2078f,.3059f);
                 if(page==1&&logo!=null)drawLogo();
                 else {
-                    rectangle(LEFT+WIDTH-100,TOP-102,100,60,.91f,.96f,.88f);
-                    rectangle(LEFT+WIDTH-57,TOP-102,57,38,.78f,.91f,.70f);
+                    rectangle(LEFT+WIDTH-100,TOP-102,100,60,.9294f,.9490f,.9843f);
+                    rectangle(LEFT+WIDTH-57,TOP-102,57,38,.8314f,.8941f,1.0000f);
                 }
-                text("MYBIZ",11,LEFT,TOP-43,.15f,.35f,.25f);
-                text(t.title(),32,LEFT,TOP-86,.09f,.18f,.13f);
-                text(t.warning(),10,LEFT,TOP-104,.30f,.39f,.32f);
+                text("MYBIZ",11,LEFT,TOP-43,.1922f,.3725f,.6157f);
+                text(t.title(),32,LEFT,TOP-86,.1255f,.1608f,.2118f);
+                text(t.warning(),10,LEFT,TOP-104,.3216f,.3765f,.4431f);
                 rule(LEFT,TOP-119,WIDTH);
                 rule(LEFT,40,WIDTH);
-                text("MyBiz",9,LEFT,25,.32f,.43f,.36f);
+                text("MyBiz",9,LEFT,25,.3216f,.3765f,.4431f);
                 String footer=t.page()+" "+page;
-                right(footer,9,LEFT+WIDTH,25,.32f,.43f,.36f);
+                right(footer,9,LEFT+WIDTH,25,.3216f,.3765f,.4431f);
                 y=TOP-146;
                 return;
             }
             if(kind==Kind.DRAFT||kind==Kind.REVIEWED) {
-                rectangle(LEFT,TOP-43,32,3,.12f,.31f,.29f);
-                text(sl?"RAČUN":"INVOICE",30,LEFT,TOP-79,.08f,.16f,.21f);
+                rectangle(LEFT,TOP-43,32,3,.1922f,.3725f,.6157f);
+                text(sl?"RAČUN":"INVOICE",30,LEFT,TOP-79,.1255f,.1608f,.2118f);
                 if(page==1&&logo!=null)drawLogo();
                 String ref=number.isEmpty()?(sl?"Brez številke":"Unnumbered"):number;
-                text(ref,11,LEFT,TOP-100,.18f,.31f,.35f);
+                text(ref,11,LEFT,TOP-100,.3216f,.3765f,.4431f);
                 rectangle(LEFT,TOP-128,WIDTH,18,.98f,.95f,.89f);
                 text(t.title()+"  ·  "+t.warning(),9,LEFT+7,TOP-122,.36f,.25f,.13f);
                 rule(LEFT,40,WIDTH);
                 text(t.title(),8,LEFT,25,.45f,.34f,.23f);
-                right(t.page()+" "+page,8,LEFT+WIDTH,25,.32f,.43f,.46f);
+                right(t.page()+" "+page,8,LEFT+WIDTH,25,.3216f,.3765f,.4431f);
                 y=TOP-149;
                 return;
             }
             if(kind==Kind.BOOKED_SAMPLE||kind==Kind.REVIEW_SAMPLE) {
-                rectangle(0,TOP-7,PDRectangle.A4.getWidth(),7,.10f,.26f,.19f);
+                rectangle(0,TOP-7,PDRectangle.A4.getWidth(),7,.1490f,.2078f,.3059f);
                 boolean hasLogo=page==1&&logo!=null;
                 if(hasLogo)drawLogo();
                 var header=number.isEmpty()?t.title():t.title()+" · "+number;
                 float size=Math.min(23,(WIDTH-(hasLogo?134:0))*1000/font.getStringWidth(header));
-                text(header,size,LEFT,TOP-57,.11f,.27f,.20f);
+                text(header,size,LEFT,TOP-57,.1490f,.2078f,.3059f);
                 text(t.warning(),11,LEFT,TOP-79,.55f,.15f,.17f);
                 rule(LEFT,TOP-103,WIDTH);rule(LEFT,40,WIDTH);
-                text("MyBiz",9,LEFT,25,.32f,.43f,.36f);
-                right(t.page()+" "+page,9,LEFT+WIDTH,25,.32f,.43f,.36f);
+                text("MyBiz",9,LEFT,25,.3216f,.3765f,.4431f);
+                right(t.page()+" "+page,9,LEFT+WIDTH,25,.3216f,.3765f,.4431f);
                 y=TOP-128;
                 return;
             }
-            stream.setNonStrokingColor(.06f,.15f,.23f);
+            stream.setNonStrokingColor(.1490f,.2078f,.3059f);
             stream.addRect(0,TOP-110,PDRectangle.A4.getWidth(),110);
             stream.fill();
             String header=number.isEmpty()?t.title():t.title()+" · "+number;
@@ -319,8 +319,8 @@ class InvoicePdfRenderer {
             float headerSize=Math.min(22,(WIDTH-(hasLogo?134:0))*1000/font.getStringWidth(header));
             if(hasLogo)drawLogo();
             text(header,headerSize,LEFT,TOP-53,1,1,1);
-            text(t.warning(),12,LEFT,TOP-79,.76f,.89f,.89f);
-            text("MyBiz  |  "+t.page()+" "+page,10,LEFT,29,.28f,.38f,.46f);
+            text(t.warning(),12,LEFT,TOP-79,.8314f,.8941f,1.0000f);
+            text("MyBiz  |  "+t.page()+" "+page,10,LEFT,29,.3216f,.3765f,.4431f);
             y=TOP-142;
         }
 
@@ -339,8 +339,8 @@ class InvoicePdfRenderer {
             var buyer=quoteParty(data.path("buyer"),w-24);
             float parties=38+13*Math.max(seller.size(),buyer.size());
             if(y-parties>=145) {
-                rectangle(LEFT,y-parties,w,parties,.95f,.97f,.97f);
-                rectangle(LEFT+w+14,y-parties,w,parties,.95f,.97f,.97f);
+                rectangle(LEFT,y-parties,w,parties,.9490f,.9608f,.9804f);
+                rectangle(LEFT+w+14,y-parties,w,parties,.9490f,.9608f,.9804f);
                 quotePartyBlock(t.seller(),seller,LEFT+12,y-17);
                 quotePartyBlock(t.buyer(),buyer,LEFT+w+26,y-17);
                 y-=parties+17;
@@ -365,12 +365,12 @@ class InvoicePdfRenderer {
             boolean discount=new java.math.BigDecimal(value(data,"documentDiscount")).signum()!=0;
             float width=WIDTH*.59f, end=LEFT+WIDTH-12, height=discount?66:49;
             ensure(height+25);
-            rectangle(LEFT+WIDTH-width,y-height,width,height,.92f,.96f,.95f);
-            right((sl?"Vmesni seštevek":"Subtotal")+": "+invoiceDecimal(subtotal,sl,2)+" EUR",10,end,y-16,.22f,.33f,.34f);
-            if(discount)right(t.invoiceDiscount()+": "+concise(decimal(data,"documentDiscount",sl))+" %",10,end,y-32,.22f,.33f,.34f);
+            rectangle(LEFT+WIDTH-width,y-height,width,height,.9294f,.9490f,.9843f);
+            right((sl?"Vmesni seštevek":"Subtotal")+": "+invoiceDecimal(subtotal,sl,2)+" EUR",10,end,y-16,.3216f,.3765f,.4431f);
+            if(discount)right(t.invoiceDiscount()+": "+concise(decimal(data,"documentDiscount",sl))+" %",10,end,y-32,.3216f,.3765f,.4431f);
             var total=(draft?t.total():(sl?"Za plačilo":"Amount due"))+": "+invoiceDecimal(value(data,"total"),sl,2)+" EUR";
             float size=Math.min(17f,(width-24)*1000/font.getStringWidth(total));
-            right(total,size,end,y-height+13,.08f,.29f,.27f);
+            right(total,size,end,y-height+13,.1373f,.2980f,.5176f);
             y-=height+8;
             if(!draft){
                 ensure(82);
@@ -383,8 +383,8 @@ class InvoicePdfRenderer {
         }
 
         private void metadata(String label,String content,float x) throws IOException {
-            text(label.toUpperCase(Locale.ROOT),8,x,y,.30f,.40f,.44f);
-            text(content,10,x,y-15,.08f,.16f,.21f);
+            text(label.toUpperCase(Locale.ROOT),8,x,y,.3216f,.3765f,.4431f);
+            text(content,10,x,y-15,.1255f,.1608f,.2118f);
         }
 
         private String invoiceDecimal(String raw,boolean sl,int minimumScale) {
@@ -394,8 +394,8 @@ class InvoicePdfRenderer {
         }
 
         void bookedDocument(JsonNode data,boolean sl,String subtotal) throws IOException {
-            text(t.issued()+": "+date(data,"issuedOn",sl),10,LEFT,y,.17f,.31f,.23f);
-            right(t.due()+": "+date(data,"dueDate",sl),10,LEFT+WIDTH,y,.17f,.31f,.23f);
+            text(t.issued()+": "+date(data,"issuedOn",sl),10,LEFT,y,.3216f,.3765f,.4431f);
+            right(t.due()+": "+date(data,"dueDate",sl),10,LEFT+WIDTH,y,.3216f,.3765f,.4431f);
             y-=17;
             body(serviceLabel(data,sl)+": "+serviceDateText(data,sl));
             space(8);
@@ -404,8 +404,8 @@ class InvoicePdfRenderer {
             var buyer=quoteParty(data.path("buyer"),w-24);
             float boxHeight=38+13*Math.max(seller.size(),buyer.size());
             if(y-boxHeight>=130){
-                rectangle(LEFT,y-boxHeight,w,boxHeight,.95f,.97f,.94f);
-                rectangle(LEFT+w+17,y-boxHeight,w,boxHeight,.95f,.97f,.94f);
+                rectangle(LEFT,y-boxHeight,w,boxHeight,.9490f,.9608f,.9804f);
+                rectangle(LEFT+w+17,y-boxHeight,w,boxHeight,.9490f,.9608f,.9804f);
                 quotePartyBlock(t.seller(),seller,LEFT+12,y-17);
                 quotePartyBlock(t.buyer(),buyer,LEFT+w+29,y-17);
                 y-=boxHeight+23;
@@ -420,13 +420,13 @@ class InvoicePdfRenderer {
             space(16);
             ensure(91);
             float totalWidth=WIDTH*.66f, end=LEFT+WIDTH-13;
-            rectangle(LEFT+WIDTH-totalWidth,y-70,totalWidth,70,.92f,.96f,.89f);
+            rectangle(LEFT+WIDTH-totalWidth,y-70,totalWidth,70,.9294f,.9490f,.9843f);
             right((sl?"Vmesni seštevek":"Subtotal")+": "+(sl?subtotal.replace('.',','):subtotal)+" EUR",
-                10,end,y-17,.24f,.37f,.28f);
-            right(t.invoiceDiscount()+": "+decimal(data,"documentDiscount",sl)+" %",10,end,y-34,.24f,.37f,.28f);
+                10,end,y-17,.3216f,.3765f,.4431f);
+            right(t.invoiceDiscount()+": "+decimal(data,"documentDiscount",sl)+" %",10,end,y-34,.3216f,.3765f,.4431f);
             var total=t.total()+": "+decimal(data,"total",sl)+" EUR";
             float size=Math.min(18f,(totalWidth-26)*1000/font.getStringWidth(total));
-            right(total,size,end,y-57,.10f,.28f,.18f);
+            right(total,size,end,y-57,.1373f,.2980f,.5176f);
             y-=80;
             ensure(82);
             heading(sl?"Plačilo in DDV":"Payment and VAT");
@@ -439,7 +439,7 @@ class InvoicePdfRenderer {
         void syntheticPaymentPanel(UpnQr.Payment payment,boolean sl) throws IOException {
             space(12);
             float height=143;ensure(height);
-            rectangle(LEFT,y-height,WIDTH,height,.95f,.97f,.94f);
+            rectangle(LEFT,y-height,WIDTH,height,.9490f,.9608f,.9804f);
             float x=LEFT+12, row=y-20, qrX=LEFT+WIDTH-UpnQr.SIZE_PT-12, qrY=y-height+12;
             text(sl?"VZORČNI UPN QR · NE PLAČUJ":"SAMPLE UPN QR · DO NOT PAY",12,x,row,.55f,.15f,.17f);
             String[] lines={
@@ -462,8 +462,8 @@ class InvoicePdfRenderer {
         void quoteDocument(JsonNode data,boolean sl) throws IOException {
             var dateA=t.issued()+": "+date(data,"quoteDate",sl);
             var dateB=t.due()+": "+date(data,"validThrough",sl);
-            text(dateA,10,LEFT,y,.17f,.31f,.23f);
-            right(dateB,10,LEFT+WIDTH,y,.17f,.31f,.23f);
+            text(dateA,10,LEFT,y,.3216f,.3765f,.4431f);
+            right(dateB,10,LEFT+WIDTH,y,.3216f,.3765f,.4431f);
             y-=32;
 
             float w=(WIDTH-17)/2;
@@ -471,8 +471,8 @@ class InvoicePdfRenderer {
             var buyer=quoteParty(data.path("buyer"),w-24);
             int rows=Math.max(seller.size(),buyer.size());
             float boxHeight=38+13*rows;
-            rectangle(LEFT,y-boxHeight,w,boxHeight,.95f,.97f,.94f);
-            rectangle(LEFT+w+17,y-boxHeight,w,boxHeight,.95f,.97f,.94f);
+            rectangle(LEFT,y-boxHeight,w,boxHeight,.9490f,.9608f,.9804f);
+            rectangle(LEFT+w+17,y-boxHeight,w,boxHeight,.9490f,.9608f,.9804f);
             quotePartyBlock(t.seller(),seller,LEFT+12,y-17);
             quotePartyBlock(t.buyer(),buyer,LEFT+w+29,y-17);
             y-=boxHeight+23;
@@ -482,11 +482,11 @@ class InvoicePdfRenderer {
             space(19);
             ensure(71);
             float totalWidth=WIDTH*.59f, x=LEFT+WIDTH-totalWidth;
-            rectangle(x,y-57,totalWidth,57,.90f,.96f,.86f);
-            right(t.invoiceDiscount()+": "+decimal(data,"documentDiscount",sl)+" %",9,LEFT+WIDTH-13,y-17,.24f,.37f,.28f);
+            rectangle(x,y-57,totalWidth,57,.9294f,.9490f,.9843f);
+            right(t.invoiceDiscount()+": "+decimal(data,"documentDiscount",sl)+" %",9,LEFT+WIDTH-13,y-17,.3216f,.3765f,.4431f);
             var total=t.total()+": "+decimal(data,"total",sl)+" EUR";
             float size=Math.min(19f,(totalWidth-26)*1000/font.getStringWidth(total));
-            right(total,size,LEFT+WIDTH-13,y-40,.10f,.28f,.18f);
+            right(total,size,LEFT+WIDTH-13,y-40,.1373f,.2980f,.5176f);
             y-=67;
             if(!value(data,"notes").isBlank()){
                 heading(t.notes());
@@ -508,20 +508,20 @@ class InvoicePdfRenderer {
         private String prefix(String label,String s){return s.isBlank()?"":label+": "+s;}
 
         private void quotePartyBlock(String title,ArrayList<String> lines,float x,float yy) throws IOException {
-            text(title.toUpperCase(Locale.ROOT),9,x,yy,.29f,.42f,.34f);
+            text(title.toUpperCase(Locale.ROOT),9,x,yy,.3216f,.3765f,.4431f);
             yy-=17;
             for(int i=0;i<lines.size();i++){
-                if(!lines.get(i).isEmpty())text(lines.get(i),i==0?11:10,x,yy,.08f,.18f,.12f);
+                if(!lines.get(i).isEmpty())text(lines.get(i),i==0?11:10,x,yy,.1255f,.1608f,.2118f);
                 yy-=13;
             }
         }
 
         private void quoteTableHeader(boolean sl) throws IOException {
             y-=1;
-            rectangle(LEFT,y-22,WIDTH,22,.12f,.29f,.21f);
+            rectangle(LEFT,y-22,WIDTH,22,.1490f,.2078f,.3059f);
             String[] headings={"#",sl?"POSTAVKA":"ITEM",sl?"KOLIČINA":"QTY",sl?"CENA / EN.":"UNIT PRICE",sl?"POPUST":"DISCOUNT",sl?"ZNESEK":"AMOUNT"};
             for(int i=0;i<headings.length;i++)
-                text(headings[i],8,i==0?QUOTE_X[i]+4:QUOTE_X[i],y-14,.87f,.95f,.86f);
+                text(headings[i],8,i==0?QUOTE_X[i]+4:QUOTE_X[i],y-14,.9294f,.9490f,.9843f);
             y-=34;
         }
 
@@ -543,8 +543,8 @@ class InvoicePdfRenderer {
                 for(int i=0;i<columns.size();i++){
                     var cell=columns.get(i);
                     if(row<cell.size()&&!cell.get(row).isEmpty()){
-                        if(i==5)right(cell.get(row),9,LEFT+WIDTH-3,y,.10f,.28f,.18f);
-                        else text(cell.get(row),i==1?10:9,i==0?QUOTE_X[i]+3:QUOTE_X[i],y,.14f,.22f,.17f);
+                        if(i==5)right(cell.get(row),9,LEFT+WIDTH-3,y,.1373f,.2980f,.5176f);
+                        else text(cell.get(row),i==1?10:9,i==0?QUOTE_X[i]+3:QUOTE_X[i],y,.1255f,.1608f,.2118f);
                     }
                 }
                 y-=14;
@@ -564,7 +564,7 @@ class InvoicePdfRenderer {
         }
 
         private void rule(float x,float yy,float width) throws IOException {
-            rectangle(x,yy,width,.65f,.82f,.89f,.83f);
+            rectangle(x,yy,width,.65f,.8667f,.8745f,.8902f);
         }
 
         private void rectangle(float x,float yy,float w,float h,float r,float g,float b) throws IOException {
@@ -581,7 +581,7 @@ class InvoicePdfRenderer {
         void space(float pts) { y-=pts; }
         void heading(String title) throws IOException {
             space(13);ensure(42);
-            paragraph(title,13,22,.03f,.36f,.33f);
+            paragraph(title,13,22,.1373f,.2980f,.5176f);
         }
         void body(String s) throws IOException { paragraph(s,10,16,.19f,.24f,.32f); }
 
