@@ -47,7 +47,11 @@ class InvoicePdfRenderer {
         "Izdajatelj","Stranka","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Skupaj","Opombe","Stran");
     private static final Labels DRAFT_EN = new Labels("INVOICE DRAFT","Not a valid invoice. Do not pay.","","Draft date","Due date",
         "Issuer","Client","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Total","Notes","Page");
-    private enum Kind { TEST, DRAFT, REVIEWED, BOOKED_SAMPLE, REVIEW_SAMPLE, QUOTE }
+    private static final Labels ISSUED_SL = new Labels("RAČUN","","Datum izdaje","","Rok plačila",
+        "Izdajatelj","Stranka","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Za plačilo","Opombe","Stran");
+    private static final Labels ISSUED_EN = new Labels("INVOICE","","Issue date","","Due date",
+        "Issuer","Client","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Amount due","Notes","Page");
+    private enum Kind { TEST, DRAFT, REVIEWED, ISSUED, BOOKED_SAMPLE, REVIEW_SAMPLE, QUOTE }
 
     InvoicePdfRenderer(ObjectMapper json) { this.json=json; }
 
@@ -94,6 +98,23 @@ class InvoicePdfRenderer {
     }
 
     record BookedData(int year,long sequence,LocalDate issuedOn,long vatAttestationId,String snapshot) {}
+
+    Document renderIssued(BookedData booked, boolean sl) throws IOException {
+        var data=json.readTree(booked.snapshot());
+        if (!"OFFICIAL".equals(value(data,"mode")) || !"1".equals(value(data,"schemaVersion"))
+            || !booked.issuedOn().toString().equals(value(data,"issuedOn")) || booked.year()!=booked.issuedOn().getYear()
+            || booked.sequence()<1 || booked.vatAttestationId()<1
+            || !Long.toString(booked.vatAttestationId()).equals(value(data,"vatAttestationId"))
+            || !supportedReviewedVat(data) || !"EUR".equals(value(data,"currency"))
+            || !"SI".equals(value(data.path("buyer"),"country")) || !"BANK_TRANSFER".equals(value(data,"paymentMethod"))
+            || !data.path("lines").isArray() || data.path("lines").isEmpty() || data.has("number"))
+            throw new IllegalArgumentException("Invalid issued-invoice data");
+        var subtotal=BookedInvoiceContent.verifiedSubtotal(data,booked);
+        var number=booked.year()+"-"+booked.sequence();
+        var labels=sl?ISSUED_SL:ISSUED_EN;
+        var pdf=render(data,number,number,labels,sl,Kind.ISSUED,subtotal.toPlainString());
+        return new Document(namedInvoice(number,data,"issuedOn"),pdf.bytes());
+    }
 
     Document renderBookedSample(BookedData booked, boolean sl) throws IOException {
         return renderBookedSample(booked,sl,false);
@@ -189,7 +210,7 @@ class InvoicePdfRenderer {
             try(var layout=new Layout(doc,font,t,number,kind,logo,sl)) {
                 if(kind==Kind.QUOTE) {
                     layout.quoteDocument(data,sl);
-                } else if(kind==Kind.DRAFT||kind==Kind.REVIEWED) {
+                } else if(kind==Kind.DRAFT||kind==Kind.REVIEWED||kind==Kind.ISSUED) {
                     layout.professionalInvoice(data,sl,subtotal);
                 } else if (kind==Kind.BOOKED_SAMPLE||kind==Kind.REVIEW_SAMPLE) {
                     layout.bookedDocument(data,sl,subtotal);
@@ -300,18 +321,20 @@ class InvoicePdfRenderer {
                 y=TOP-146;
                 return;
             }
-            if(kind==Kind.DRAFT||kind==Kind.REVIEWED) {
+            if(kind==Kind.DRAFT||kind==Kind.REVIEWED||kind==Kind.ISSUED) {
                 rectangle(LEFT,TOP-43,32,3,.1922f,.3725f,.6157f);
                 text(sl?"RAČUN":"INVOICE",30,LEFT,TOP-79,.1255f,.1608f,.2118f);
                 if(page==1&&logo!=null)drawLogo();
                 String ref=number.isEmpty()?(sl?"Brez številke":"Unnumbered"):number;
                 text(ref,11,LEFT,TOP-100,.3216f,.3765f,.4431f);
-                rectangle(LEFT,TOP-128,WIDTH,18,.98f,.95f,.89f);
-                text(t.title()+"  ·  "+t.warning(),9,LEFT+7,TOP-122,.36f,.25f,.13f);
+                if(kind!=Kind.ISSUED){
+                    rectangle(LEFT,TOP-128,WIDTH,18,.98f,.95f,.89f);
+                    text(t.title()+"  ·  "+t.warning(),9,LEFT+7,TOP-122,.36f,.25f,.13f);
+                }
                 rule(LEFT,40,WIDTH);
-                text(t.title(),8,LEFT,25,.45f,.34f,.23f);
+                text(kind==Kind.ISSUED?"MyBiz":t.title(),8,LEFT,25,.3216f,.3765f,.4431f);
                 right(t.page()+" "+page,8,LEFT+WIDTH,25,.3216f,.3765f,.4431f);
-                y=TOP-149;
+                y=TOP-(kind==Kind.ISSUED?126:149);
                 return;
             }
             if(kind==Kind.BOOKED_SAMPLE||kind==Kind.REVIEW_SAMPLE) {

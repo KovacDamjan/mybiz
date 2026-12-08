@@ -757,3 +757,7 @@ verify_test_maintenance(req,api,other_org,period_path,range_snapshot,planned_pat
 if os.environ.get("MYBIZ_DOMESTIC_VAT_SMOKE") == "true":
     from test_domestic_standard_vat import verify_domestic_vat
     verify_domestic_vat(req, api)
+
+if os.environ.get("MYBIZ_LIVE_INVOICE_SMOKE") == "true":
+    from test_live_invoice import verify_live_invoice
+    verify_live_invoice(req,api)

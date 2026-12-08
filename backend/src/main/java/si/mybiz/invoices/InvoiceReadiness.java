@@ -36,6 +36,19 @@ class InvoiceReadiness {
 
     record Result(boolean dataComplete, boolean liveIssuanceEnabled, List<String> errors, List<String> activationBlocks) {}
 
+    boolean liveVatEvidencePermits(UUID org,UUID id) {
+        var rows=db.queryForList("""
+            select d.domestic_standard_vat,o.tax_number from invoice_drafts d
+            join organizations o on o.id=d.organization_id where d.organization_id=? and d.id=?
+            """,org,id);
+        if(rows.isEmpty())return true; // Booking checks existence under the draft lock.
+        var row=rows.getFirst();
+        var status=directory.vat(value(row,"tax_number")).status();
+        if(Boolean.TRUE.equals(row.get("domestic_standard_vat")))return status==PartnerDirectory.VatStatus.IDENTIFIED;
+        // A manual exemption must not override a positive conflicting registration.
+        return status!=PartnerDirectory.VatStatus.IDENTIFIED&&status!=PartnerDirectory.VatStatus.GROUP;
+    }
+
     Result check(UUID org,UUID id) {
         var rows=db.queryForList("""
             select d.invoice_date::text as invoice_date,d.service_date::text as service_date,d.service_start_date::text as service_start_date,

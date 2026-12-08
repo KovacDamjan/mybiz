@@ -365,18 +365,16 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   document.body.append(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),30_000);
  }
- async function issueReviewed(target:{id:string;version:number},fingerprint:string){
+ async function issueLive(target:{id:string;version:number},fingerprint:string){
   const token=await csrf();
-  const result=await api<TestIssuance>('/invoice-drafts/'+target.id+'/issue-reviewed',{method:'POST',
+  const result=await api<{number:string;issuedOn:string}>('/booked-invoices/'+target.id+'/issue',{method:'POST',
     headers:{'Content-Type':'application/json',[token.headerName]:token.token},
-    body:JSON.stringify({version:target.version,reviewFingerprint:fingerprint,acknowledged:true})});
-  if(!result.test_number)throw Error('Missing invoice number');
-  setDraft(previous=>previous?.id===target.id?{...previous,testIssuance:result}:previous);
-  setReadiness(null);setPreview(true);
-  if(stage!=='TEST'){setStage('TEST');setPage(0);}else setRows(previous=>previous.map(row=>row.id===target.id?{...row,test_number:result.test_number}:row));
-  const saved=await api<Snapshot>('/invoice-drafts/'+target.id+'/test-issuance').catch(()=>null);
-  if(saved)setSnapshot(saved);
-  return result.test_number;
+    body:JSON.stringify({version:target.version,reviewFingerprint:fingerprint,acknowledged:true,language:locale})});
+  if(!result.number)throw Error('Missing invoice number');
+  setDraft(previous=>previous?.id===target.id?{...previous,officialIssued:true}:previous);
+  setReadiness(null);setPreview(false);
+  setRows(previous=>previous.map(row=>row.id===target.id?{...row,official_reference:result.number}:row));
+  return result.number;
  }
  const customers=partners.filter(p=>p.country==='SI'&&p.kind!=='SUPPLIER'&&(p.active||p.id===draft?.partnerId));
  function move(i:number,by:number){if(!draft)return;const next=[...draft.lines];[next[i],next[i+by]]=[next[i+by],next[i]];change({lines:next})}
@@ -628,6 +626,6 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    <div><a href={pdfDocument.url} download={pdfDocument.filename}>{locale==='sl'?'Prenesi PDF':'Download PDF'}</a><a href={pdfDocument.url} target="_blank" rel="noopener">{actions.openTab}</a><button type="button" className="secondary-button" onClick={()=>pdfDialog.current?.close()}>{actions.close}</button></div></header>
    <iframe src={pdfDocument.url} title={pdfDocument.test?actions.peekTest:actions.peekDraft}/>
   </dialog>}
-  {official&&<OfficialInvoicePreview data={official.data} locale={locale} onRefresh={()=>fetchOfficialPreview(official.id,official.version)} onRehearse={canIssue&&!official.issue?hash=>rehearseReview(official,hash):undefined} onSamplePdf={canIssue&&!official.issue?hash=>downloadReviewSample(official,hash):undefined} onIssue={canIssueReviewed&&official.issue?hash=>issueReviewed(official,hash):undefined} pdfHref={official.issue?base+'/invoice-drafts/'+official.id+'/test-issuance/pdf?locale='+locale:undefined} onClose={()=>{setOfficial(null);requestAnimationFrame(()=>{if(official.issue)(acceptanceTrigger.current??downloadTrigger.current)?.focus();else officialTrigger.current?.focus()})}}/>}
+  {official&&<OfficialInvoicePreview data={official.data} locale={locale} onRefresh={()=>fetchOfficialPreview(official.id,official.version)} onRehearse={canIssue&&!official.issue?hash=>rehearseReview(official,hash):undefined} onSamplePdf={canIssue&&!official.issue?hash=>downloadReviewSample(official,hash):undefined} onIssue={canIssueReviewed&&official.issue?hash=>issueLive(official,hash):undefined} pdfHref={official.issue?base+'/booked-invoices/'+official.id+'/pdf':undefined} onClose={()=>{setOfficial(null);if(draft?.officialIssued){location.hash='#booked-invoice/'+official.id;return;}requestAnimationFrame(()=>{if(official.issue)acceptanceTrigger.current?.focus();else officialTrigger.current?.focus()})}}/>}
  </section>;
 }

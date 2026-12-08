@@ -267,7 +267,7 @@ public class AnnualTaxReviewController {
 
     private static String invoiceQuery(){
         return """
-            select s.invoice_id,s.reference,s.buyer,s.invoice_total::text,s.issued_on::text,i.snapshot->>'serviceDate'
+            select s.invoice_id,s.reference,s.buyer,coalesce(i.snapshot->>'netTotal',s.invoice_total::text),s.issued_on::text,i.snapshot->>'serviceDate'
             from receivable_sources s join official_invoices i on i.organization_id=s.organization_id and i.draft_id=s.invoice_id
             where s.organization_id=? and s.source_mode='OFFICIAL' and (
               (s.issued_on>=? and s.issued_on<?) or (i.snapshot->>'serviceDate'>=? and i.snapshot->>'serviceDate'<?))

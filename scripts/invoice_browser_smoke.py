@@ -1182,14 +1182,14 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             def pdf_from_selected_invoice():
                 reply = call("POST", root+"/execute/async", {"script": """
                     const done=arguments[arguments.length-1];
-                    const href=document.querySelector('#invoice-drafts a[download]').href;
+                    const href=document.querySelector('.booked-invoice a[download]').href;
                     fetch(href).then(async response=>{
                         const bytes=new Uint8Array(await response.arrayBuffer());
                         let data=''; for(const octet of bytes)data+=String.fromCharCode(octet);
                         done([response.status,response.headers.get('content-disposition'),btoa(data)]);
                     }).catch(e=>done([String(e)]));
                 """, "args":[]})
-                assert reply[0]==200 and reply[1].startswith('attachment; filename="TEST-'), reply[:2]
+                assert reply[0]==200 and reply[1].startswith('attachment;') and 'TEST-' not in reply[1], reply[:2]
                 pdf = base64.b64decode(reply[2], validate=True)
                 assert pdf.startswith(b"%PDF-")
                 return pdf
@@ -1239,10 +1239,10 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelector('.official-rehearsal button[type=submit]').disabled;")
             click(".official-rehearsal input")
             click(".official-rehearsal button[type=submit]")
-            eventually(lambda: js("return document.querySelector('dialog[open] [role=status]:last-of-type')?.textContent.includes('Invoice issued: TEST-') || !!document.querySelector('dialog[open] [download]');"))
+            eventually(lambda: js("return !!document.querySelector('dialog[open] a[download][href*=\"/booked-invoices/\"]');"))
             click("//dialog[@open]/button[normalize-space(.)='Close']", "xpath")
-            eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale=en');"))
-            pdf_from_selected_invoice()
+            eventually(lambda: js("return !!document.querySelector('.booked-invoice a[download]');"))
+            original_pdf=pdf_from_selected_invoice()
 
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.clearDeviceMetricsOverride","params":{}})
             eventually(lambda: js("return document.documentElement.clientWidth>900;"))
@@ -1256,40 +1256,28 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("nav a[href='#invoice-drafts']")
 
             def open_catalog_invoice(discard=False):
-                invoice_list(test=True, discard=discard)
-                # The document list has its own scrollport; presence alone does not
-                # mean the browser can interact with this row after navigation.
-                selector = f"#invoice-drafts button[data-document-id='{catalog_invoice}']"
-
-                def row_can_be_clicked():
-                    return js("""
-                        const row=document.querySelector(arguments[0]);
-                        if(!row || row.disabled || !row.getClientRects().length) return false;
-                        row.scrollIntoView({block:'center', inline:'nearest', behavior:'instant'});
-                        const {left,top,width,height}=row.getBoundingClientRect();
-                        return row.contains(document.elementFromPoint(left+width/2,top+height/2));
-                    """, selector)
-
-                eventually(row_can_be_clicked)
+                invoice_list(discard=discard)
+                click("[data-invoice-stage=ISSUED]")
+                selector = f"#invoice-drafts a[data-document-id='{catalog_invoice}']"
+                eventually(lambda: js("return !!document.querySelector(arguments[0]);", selector))
+                js("document.querySelector(arguments[0]).scrollIntoView({block:'center',behavior:'instant'});", selector)
                 click(selector)
+                eventually(lambda: js("return !!document.querySelector('.booked-invoice a[download]');"))
 
             open_catalog_invoice()
-            eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale=en');"))
-            assert js("return document.querySelector('#invoice-drafts .issued-status').textContent.includes('TEST-') && !document.querySelector('#invoice-drafts-editor');")
-            for lang, amount in [('en','13.46'),('sl','13,46')]:
+            assert js("return !document.querySelector('#invoice-drafts-editor') && !!document.querySelector('.booked-invoice a[download]');")
+            for lang in ('en','sl'):
                 click(f"#locale option[value='{lang}']")
-                eventually(lambda: js("return document.querySelector('#invoice-drafts a[download]')?.href.includes('locale='+arguments[0]);",lang))
-                pdf=pdf_from_selected_invoice()
-                if shutil.which("pdftotext"):
-                    content=subprocess.check_output(["pdftotext","-","-"],input=pdf).decode()
-                    assert override_name in content and amount in content and not ('22.50' in content or '22,50' in content), content
+                assert original_pdf==pdf_from_selected_invoice(), "Archived original must not be re-rendered on language change"
+            if shutil.which("pdftotext"):
+                content=subprocess.check_output(["pdftotext","-","-"],input=original_pdf).decode()
+                assert override_name in content and "13.46" in content and "22.50" not in content and "TEST" not in content, content
             click("#locale option[value='en']")
             frozen=read_invoice(catalog_invoice)
-            assert frozen["total"]==catalog_saved["total"] and frozen["lines"]==catalog_saved["lines"]
+            assert frozen["official_issued"] and frozen["total"]==catalog_saved["total"] and frozen["lines"]==catalog_saved["lines"]
+            click("nav a[href='#invoice-drafts']")
             new_from_catalog("22.5")
-            # Leave the unsaved comparison draft only after explicit discard.
             open_catalog_invoice(discard=True)
-            eventually(lambda: js("return document.querySelector('#invoice-drafts [data-document-id][aria-pressed=true]')?.dataset.documentId===arguments[0];",catalog_invoice))
             call("POST",root+"/goog/cdp/execute",{"cmd":"Emulation.setDeviceMetricsOverride","params":{
                 "width":390,"height":844,"deviceScaleFactor":2,"mobile":True,
             }})

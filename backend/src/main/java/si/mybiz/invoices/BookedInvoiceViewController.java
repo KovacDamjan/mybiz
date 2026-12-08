@@ -32,7 +32,8 @@ public class BookedInvoiceViewController {
     public record Party(String name,String address,String postalCode,String city,String taxNumber) {}
     public record Line(String description,String unit,String quantity,String price,String discount,String amount) {}
     public record Details(String reference,LocalDate issuedOn,String serviceOn,String serviceStartOn,String dueOn,Party seller,Party buyer,
-                          List<Line> lines,String subtotal,String documentDiscount,String total,String note) {}
+                          List<Line> lines,String subtotal,String documentDiscount,String total,String note,
+                          String netTotal,String vatRate,String vatAmount,String sellerVatNumber,boolean originalPdf) {}
 
     @GetMapping("/{id}")
     public ResponseEntity<Details> read(Principal user,@PathVariable UUID org,@PathVariable UUID id) {
@@ -47,7 +48,7 @@ public class BookedInvoiceViewController {
         var data=json.readTree(booked.snapshot());
         if (!"OFFICIAL".equals(value(data,"mode")) || !"1".equals(value(data,"schemaVersion"))
             || !booked.issuedOn().toString().equals(value(data,"issuedOn")) || booked.year()!=booked.issuedOn().getYear()
-            || !"SI_SMALL_BUSINESS_EXEMPT".equals(value(data,"vatStatus"))
+            || !List.of("SI_SMALL_BUSINESS_EXEMPT","SI_STANDARD_SERVICE_NET").contains(value(data,"vatStatus"))
             || !Long.toString(booked.vatAttestationId()).equals(value(data,"vatAttestationId"))
             || !"EUR".equals(value(data,"currency")) || !"BANK_TRANSFER".equals(value(data,"paymentMethod"))
             || !"SI".equals(value(data.path("buyer"),"country"))
@@ -65,7 +66,9 @@ public class BookedInvoiceViewController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(
             new Details(booked.year()+"-"+booked.sequence(),booked.issuedOn(),value(data,"serviceDate"),value(data,"serviceStartDate"),
                 value(data,"dueDate"),party(data.path("seller")),party(data.path("buyer")),List.copyOf(lines),
-                subtotal,value(data,"documentDiscount"),value(data,"total"),value(data,"notes")));
+                subtotal,value(data,"documentDiscount"),value(data,"total"),value(data,"notes"),value(data,"netTotal"),
+                value(data,"vatRate"),value(data,"vatAmount"),value(data,"sellerVatNumber"),
+                Boolean.TRUE.equals(db.queryForObject("select exists(select 1 from official_invoice_originals where organization_id=? and draft_id=?)",Boolean.class,org,id))));
     }
 
     private static Party party(JsonNode p) {

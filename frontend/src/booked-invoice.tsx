@@ -6,7 +6,7 @@ import './booked-invoice.css';
 type Party={name:string;address:string;postalCode:string;city:string;taxNumber:string};
 type Line={description:string;unit:string;quantity:string;price:string;discount:string;amount:string};
 type Detail={reference:string;issuedOn:string;serviceOn:string;serviceStartOn?:string;dueOn:string;seller:Party;buyer:Party;lines:Line[];
- subtotal:string;documentDiscount:string;total:string;note:string};
+ subtotal:string;documentDiscount:string;total:string;note:string;netTotal?:string;vatRate?:string;vatAmount?:string;sellerVatNumber?:string;originalPdf?:boolean};
 const labels={
  sl:{title:'Knjiženi račun',badge:'Samo za branje',intro:'Podatki so povzeti iz zaklenjenega zapisa. Ta prikaz ni izvirnik računa.',
   loading:'Nalagam račun …',missing:'Račun ni na voljo.',error:'Računa ni bilo mogoče naložiti.',retry:'Poskusi znova',
@@ -54,7 +54,8 @@ export function BookedInvoice({org,id,locale}:{org:string;id:string;locale:Local
    <div><p>{t.badge}</p><h1 ref={heading} tabIndex={-1} id="booked-invoice-title">{t.title}{data?' '+data.reference:''}</h1></div>
    <a className="secondary-button" href="#partners">{t.partners}</a>
   </header>
-  <p>{t.intro}</p>
+  <p>{data?.originalPdf?(locale==='sl'?'Račun je izdan in zaklenjen.':'This invoice has been issued and locked.'):t.intro}</p>
+  {data?.originalPdf&&<a className="secondary-button" download href={'/api/v1/organizations/'+encodeURIComponent(org)+'/booked-invoices/'+encodeURIComponent(id)+'/pdf'}>{locale==='sl'?'Prenesi izvirni PDF':'Download original PDF'}</a>}
   {!id||[401,403,404,409].includes(error)?<p role="status">{t.missing}</p>
    :error?<div><p className="feedback error" role="alert">{t.error}</p>
      <button type="button" onClick={()=>{setError(0);reload(v=>v+1)}}>{t.retry}</button></div>
@@ -76,6 +77,10 @@ export function BookedInvoice({org,id,locale}:{org:string;id:string;locale:Local
     <dl className="booked-totals">
      <div><dt>{t.subtotal}</dt><dd>{money(data.subtotal)}</dd></div>
      <div><dt>{t.docDiscount}</dt><dd>{decimal(data.documentDiscount)} %</dd></div>
+     {data.netTotal&&data.vatRate&&data.vatAmount&&<>
+      <div><dt>{locale==='sl'?'Davčna osnova':'Taxable amount'}</dt><dd>{money(data.netTotal)}</dd></div>
+      <div><dt>{locale==='sl'?'DDV':'VAT'} {decimal(data.vatRate)} %</dt><dd>{money(data.vatAmount)}</dd></div>
+     </>}
      <div><dt>{t.total}</dt><dd>{money(data.total)}</dd></div>
     </dl>
     {data.note&&<><h2>{t.note}</h2><p className="booked-note">{data.note}</p></>}
