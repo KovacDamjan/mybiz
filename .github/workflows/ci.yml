@@ -99,11 +99,11 @@ jobs:
         env:
           DB_PASSWORD: ci-ephemeral-only
         run: docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 < scripts/test-delivery-ledger.sql
-      - name: Verify isolation of official numbering
+      - name: Verify official numbering and original isolation
         env:
           DB_PASSWORD: ci-ephemeral-only
         run: |
-          docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select not exists(select 1 from official_invoice_sequences) and not exists(select 1 from official_invoices)" | grep -Fx t
+          docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select (select count(*)=3 from official_invoices) and not exists(select 1 from official_invoices i left join official_invoice_originals o using (organization_id,draft_id) where i.live_review_fingerprint is null or o.draft_id is null) and not exists(select 1 from official_invoice_sequences s left join lateral (select count(*) as n, max(i.sequence_number) as latest from official_invoices i where i.organization_id=s.organization_id and i.issue_year=s.issue_year) i on true where i.n<>s.last_number or i.latest is distinct from s.last_number)" | grep -Fx t
           docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select count(*) >= 3 from invoice_vat_attestations" | grep -Fx t
           if docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -c "update invoice_vat_attestations set status=status" >/tmp/mybiz-vat-audit 2>&1; then
             echo "VAT audit rows must not be mutable"
