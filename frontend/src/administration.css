@@ -1,0 +1,18 @@
+.admin-workspace{display:grid;gap:1rem}
+.admin-workspace header h1{font-size:clamp(1.7rem,3vw,2.4rem);letter-spacing:-.04em}
+.admin-workspace header p,.admin-block>p,.admin-confirm>p{color:var(--muted)}
+.admin-block{border:1px solid var(--line);border-radius:12px;padding:1rem;display:grid;gap:.7rem}
+.admin-block h2{font-size:1.15rem}
+.admin-shortcuts,.admin-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.admin-shortcuts a{padding:.55rem .8rem;border:1px solid var(--line);border-radius:8px;text-decoration:none;background:var(--soft)}
+.admin-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:.5rem;margin:.25rem 0}
+.admin-counts>div{border:1px solid var(--line);border-radius:9px;padding:.65rem .8rem;background:var(--soft)}
+.admin-counts dt{font-size:.82rem;color:var(--muted)}
+.admin-counts dd{margin:0;font-size:1.25rem;font-weight:720}
+.admin-confirm,.admin-confirm form{display:grid;justify-items:start;gap:.7rem}
+.admin-confirm{border:1px solid var(--line);border-radius:10px;padding:.9rem}
+.admin-confirm label{display:grid;gap:.4rem}
+.admin-confirm button.admin-danger{background:#9e3b2b;color:white}
+.admin-backups{display:grid;gap:.4rem;list-style:none;padding:0;margin:0}
+.admin-backups li{display:flex;align-items:center;justify-content:space-between;gap:.7rem;flex-wrap:wrap;padding:.55rem .65rem;background:var(--soft);border:1px solid var(--line);border-radius:10px}
+.admin-backups small{display:block;color:var(--muted)}

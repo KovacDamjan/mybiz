@@ -727,3 +727,6 @@ assert not req(drafts+"?stage=WORK&q="+urllib.parse.quote(number))
 assert any(i["test_number"]==number for i in req(drafts+"?stage=TEST&q=period%20customer"))
 assert not req(drafts+"?stage=TEST&q=%25")
 print("Invoice lookup passed: exact invoice number, case-insensitive customer, literal search, and separate rehearsal workspace")
+
+from test_admin_maintenance import verify_test_maintenance
+verify_test_maintenance(req,api,other_org,period_path,range_snapshot,planned_path)

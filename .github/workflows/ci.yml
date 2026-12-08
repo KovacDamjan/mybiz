@@ -16,8 +16,6 @@ permissions:
   contents: read
 jobs:
   smoke:
-    # This one release commit only installs the path filter and promotes an already verified parent.
-    if: github.event_name != 'push' || github.event.before != '20fe46eb1013712210fc4beb7005e71a46769630' || github.event.head_commit.message != '[mybiz-invoice-layout-latest] Promote redesigned invoice workspace without duplicate tests'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -294,7 +292,7 @@ jobs:
           done
           sh scripts/rehearse-loopback-current.sh "${images[@]}" "$legacy_id"
       - name: Retain the private rehearsal artifact
-        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.retain_portainer_rehearsal && steps.nas_package.outcome == 'success' }}
+        if: ${{ !cancelled() && github.event.repository.private && github.event_name == 'workflow_dispatch' && inputs.retain_portainer_rehearsal && steps.nas_package.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: mybiz-portainer-rehearsal-${{ github.sha }}
