@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {exactCatalogPrice} from './catalog-prices';
 import type {Locale} from './i18n';
 import './booked-invoice.css';
+import {InvoicePayment} from './invoice-payment';
 import {type VatRateCode,vatLabel,vatUi} from './vat-rates';
 
 type Party={name:string;address:string;postalCode:string;city:string;taxNumber:string};
@@ -26,7 +27,7 @@ export function readBookedInvoiceId(){
  return parts[0]==='booked-invoice'&&parts.length===2&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(parts[1])
   ?parts[1]:'';
 }
-export function BookedInvoice({org,id,locale}:{org:string;id:string;locale:Locale}){
+export function BookedInvoice({org,id,locale,canWrite}:{org:string;id:string;locale:Locale;canWrite:boolean}){
  const t=labels[locale],heading=useRef<HTMLHeadingElement>(null);
  const [data,setData]=useState<Detail|null>(null),[error,setError]=useState(0),[revision,reload]=useState(0);
  useEffect(()=>{heading.current?.focus()},[]);
@@ -67,6 +68,7 @@ export function BookedInvoice({org,id,locale}:{org:string;id:string;locale:Local
      <div><dt>{data.serviceStartOn?t.period:t.service}</dt><dd>{data.serviceStartOn&&<>{date(data.serviceStartOn)} {' – '}</>}{date(data.serviceOn)}</dd></div>
      <div><dt>{t.due}</dt><dd>{date(data.dueOn)}</dd></div>
     </dl>
+    {data.originalPdf&&<InvoicePayment org={org} invoiceId={id} locale={locale} canWrite={canWrite}/>}
     <div className="booked-parties">{party(t.seller,data.seller)}{party(t.buyer,data.buyer)}</div>
     <h2>{t.lines}</h2>
     <ol className="booked-lines">{data.lines.map((line,i)=><li key={i}>

@@ -48,3 +48,28 @@ def verify_live_annual_report(req, api, year, month, exempt_book, standard_book)
     req(f"/api/v1/organizations/{uuid4()}/tax/annual-review/{year}/revenue-suggestion" + bounds, 403)
     assert Decimal(standard["total"]) > Decimal(standard["netTotal"])
     print("Annual report verified: after issue, both real invoice types in correct year; gross for business, net for tax evidence; no drafts or tests.")
+    from concurrent.futures import ThreadPoolExecutor
+    balance_path = api + "/finance/receivables/" + standard_id
+    balance = req(balance_path)
+    assert balance["outstanding"] == standard["total"] and balance["paid"] == "0.00"
+    receipt = balance_path + "/full-receipts/" + str(uuid4())
+    data = {"mode":"OFFICIAL","amount":balance["outstanding"],"paidOn":balance["today"]}
+    req(receipt,403,"PUT",data)
+    req(f"/api/v1/organizations/{uuid4()}/finance/receivables/{standard_id}",403)
+    req(receipt,409,"PUT",{**data,"amount":"300.00"},csrf=True)
+    req(receipt,409,"PUT",{**data,"paidOn":"2025-01-01"},csrf=True)
+    def settle(path):
+        return req(path,(200,409),"PUT",data,csrf=True)
+    other_request = balance_path + "/full-receipts/" + str(uuid4())
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(settle,(receipt,other_request)))
+    assert sum(result is not None for result in results)==1, results
+    result = next(r for r in results if r is not None)
+    used = balance_path + "/full-receipts/" + result["id"]
+    assert req(used,200,"PUT",data,csrf=True)==result
+    req(used,409,"PUT",{**data,"amount":"300.00"},csrf=True)
+    paid = req(balance_path)
+    assert paid["outstanding"]=="0.00" and paid["paid"]==standard["total"]
+    req(api+"/finance/receipts/"+result["id"]+"/void",200,"PUT",{"reason":"Synthetic receipt correction"},csrf=True)
+    assert req(balance_path)["outstanding"]==standard["total"]
+    print("Quick receipt verified: permission, exact balance and date, concurrent distinct IDs, replay and reversal.")

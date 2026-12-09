@@ -121,7 +121,7 @@ function App(){
       onSaved={legal_name=>{setUser(previous=>previous?{...previous,organizations:previous.organizations.map(o=>o.id===org.id?{...o,legal_name}:o)}:previous);notifyIssuerSaved(n=>n+1)}}/></div>}
     {org?.role==='OWNER'&&route==='administration'&&<Administration key={org.id} org={org.id} locale={locale}/>}
     {org&&route==='document-branding'&&<DocumentBranding key={org.id} org={org.id} locale={locale} canWrite={org.role==='OWNER'}/>}
-    {org&&route==='booked-invoice'&&<BookedInvoice key={org.id+'/'+bookedId} org={org.id} id={bookedId} locale={locale}/>}
+    {org&&route==='booked-invoice'&&<BookedInvoice key={org.id+'/'+bookedId} org={org.id} id={bookedId} locale={locale} canWrite={org.role==='OWNER'}/>}
     {org&&<>
      {(route==='tax-review'||route==='reports')&&<section className="simple-annual-path" aria-label={simpleText.annual}>
       <nav className="simple-return-tabs" aria-label={simpleText.annual}><a href="#tax-review" aria-current={route==='tax-review'?'page':undefined}>{simpleText.tax}</a><a href="#reports" aria-current={route==='reports'?'page':undefined}>{simpleText.report}</a></nav>

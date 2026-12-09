@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
+import {recordFullPayment} from './invoice-payment';
 import {type Locale} from './i18n';
 
 type Mode='OFFICIAL'|'TEST';
@@ -13,8 +14,8 @@ type Receipt={id:string;source_mode:Mode;partner_id:string;payer_label:string;pa
 type Editor={id:string;partnerId:string;paidOn:string;amount:string;note:string;allocations:Allocation[];receiptId?:string};
 
 const copy={
- sl:{title:'Finance',intro:'Evidentiraj že prejeta nakazila in spremljaj odprte zneske na računih.',official:'Pravi računi',test:'Testni računi',testNote:'Samo testni podatki. Ne vplivajo na pravo evidenco.',receivables:'Terjatve',receipts:'Prejeta plačila',record:'Zabeleži prejeto plačilo',none:'Ni terjatev za prikaz.',noReceipts:'Ni evidentiranih plačil.',onlyOpen:'Samo odprte terjatve',open:'Odprto',paid:'Plačano',partial:'Delno plačano',unpaid:'Neplačano',overdue:'Zapadlo',due:'Rok plačila',buyer:'Kupec',selectBuyer:'Izberi kupca',paidOn:'Datum prejema',amount:'Prejeti znesek (EUR)',note:'Sklic ali opomba',optional:'Neobvezno',matches:'Razporedi na račune',add:'Dodaj razporeditev',invoice:'Račun',selectInvoice:'Izberi odprt račun',applyAmount:'Razporedi (EUR)',remove:'Odstrani',noneForBuyer:'Za kupca ni primernih odprtih računov.',unallocated:'Nerazporejeno',allocated:'Razporejeno',save:'Shrani prejeto plačilo',saveMatch:'Shrani razporeditev',cancel:'Prekliči',saved:'Plačilo je evidentirano.',matched:'Znesek je razporejen.',error:'Podatkov ni bilo mogoče naložiti ali shraniti.',conflict:'Znesek presega odprto terjatev ali nerazporejeno stanje. Osveži podatke in preveri znesek.',invalid:'Preveri datum, kupca in zneske. Razporeditve ne smejo preseči prejetega zneska.',newMatch:'Razporedi preostanek',void:'Razveljavi vnos',voidReason:'Razlog razveljavitve',voided:'Vnos je razveljavljen.',confirmVoid:'Potrdi razveljavitev vnosa',voidHint:'Razveljavitev vrne odprti znesek na račun. Ne vrača denarja.',localOnly:'Samo evidenca. MyBiz ne izvede nakazila.',next:'Naslednja stran',prev:'Prejšnja stran',discard:'Želiš zavreči neshranjene spremembe?',loading:'Nalagam …',reversed:'Razveljavljeno'},
- en:{title:'Finance',intro:'Record bank transfers you have already received and track outstanding invoices.',official:'Booked invoices',test:'Test invoices',testNote:'Test data only. It does not affect the official records.',receivables:'Receivables',receipts:'Payments received',record:'Record a receipt',none:'No receivables to show.',noReceipts:'No receipts recorded.',onlyOpen:'Outstanding only',open:'Outstanding',paid:'Paid',partial:'Partially paid',unpaid:'Unpaid',overdue:'Overdue',due:'Due date',buyer:'Customer',selectBuyer:'Select a customer',paidOn:'Date received',amount:'Amount received (EUR)',note:'Reference or note',optional:'Optional',matches:'Allocate to invoices',add:'Add allocation',invoice:'Invoice',selectInvoice:'Select an outstanding invoice',applyAmount:'Allocate (EUR)',remove:'Remove',noneForBuyer:'No eligible outstanding invoices for this customer.',unallocated:'Unallocated',allocated:'Allocated',save:'Save receipt',saveMatch:'Save allocation',cancel:'Cancel',saved:'Receipt recorded.',matched:'Amount allocated.',error:'Could not load or save the records.',conflict:'The amount exceeds the invoice balance or unallocated receipt. Refresh and check the amount.',invalid:'Check the customer, date and amounts. Allocations cannot exceed the amount received.',newMatch:'Allocate remainder',void:'Void entry',voidReason:'Reason for voiding',voided:'Receipt voided.',confirmVoid:'Confirm void',voidHint:'Voiding reopens invoice balances. It does not refund money.',localOnly:'Record only. MyBiz does not send money.',next:'Next page',prev:'Previous page',discard:'Discard your unsaved changes?',loading:'Loading…',reversed:'Voided'}
+ sl:{title:'Finance',intro:'Evidentiraj že prejeta nakazila in spremljaj odprte zneske na računih.',official:'Pravi računi',test:'Testni računi',testNote:'Samo testni podatki. Ne vplivajo na pravo evidenco.',receivables:'Terjatve',receipts:'Prejeta plačila',record:'Zabeleži prejeto plačilo',quick:'Potrdi plačilo',editPayment:'Uredi plačilo',quickHint:'Evidentira odprti znesek z današnjim datumom.',quickConflict:'Stanje računa ali datum se je spremenil. Preveri osvežene podatke.',none:'Ni terjatev za prikaz.',noReceipts:'Ni evidentiranih plačil.',onlyOpen:'Samo odprte terjatve',open:'Odprto',paid:'Plačano',partial:'Delno plačano',unpaid:'Neplačano',overdue:'Zapadlo',due:'Rok plačila',buyer:'Kupec',selectBuyer:'Izberi kupca',paidOn:'Datum prejema',amount:'Prejeti znesek (EUR)',note:'Sklic ali opomba',optional:'Neobvezno',matches:'Razporedi na račune',add:'Dodaj razporeditev',invoice:'Račun',selectInvoice:'Izberi odprt račun',applyAmount:'Razporedi (EUR)',remove:'Odstrani',noneForBuyer:'Za kupca ni primernih odprtih računov.',unallocated:'Nerazporejeno',allocated:'Razporejeno',save:'Shrani prejeto plačilo',saveMatch:'Shrani razporeditev',cancel:'Prekliči',saved:'Plačilo je evidentirano.',matched:'Znesek je razporejen.',error:'Podatkov ni bilo mogoče naložiti ali shraniti.',conflict:'Znesek presega odprto terjatev ali nerazporejeno stanje. Osveži podatke in preveri znesek.',invalid:'Preveri datum, kupca in zneske. Razporeditve ne smejo preseči prejetega zneska.',newMatch:'Razporedi preostanek',void:'Razveljavi vnos',voidReason:'Razlog razveljavitve',voided:'Vnos je razveljavljen.',confirmVoid:'Potrdi razveljavitev vnosa',voidHint:'Razveljavitev vrne odprti znesek na račun. Ne vrača denarja.',localOnly:'Samo evidenca. MyBiz ne izvede nakazila.',next:'Naslednja stran',prev:'Prejšnja stran',discard:'Želiš zavreči neshranjene spremembe?',loading:'Nalagam …',reversed:'Razveljavljeno'},
+ en:{title:'Finance',intro:'Record bank transfers you have already received and track outstanding invoices.',official:'Booked invoices',test:'Test invoices',testNote:'Test data only. It does not affect the official records.',receivables:'Receivables',receipts:'Payments received',record:'Record a receipt',quick:'Confirm payment',editPayment:'Edit payment',quickHint:'Records the outstanding amount received today.',quickConflict:'The balance or date changed. Check the refreshed details.',none:'No receivables to show.',noReceipts:'No receipts recorded.',onlyOpen:'Outstanding only',open:'Outstanding',paid:'Paid',partial:'Partially paid',unpaid:'Unpaid',overdue:'Overdue',due:'Due date',buyer:'Customer',selectBuyer:'Select a customer',paidOn:'Date received',amount:'Amount received (EUR)',note:'Reference or note',optional:'Optional',matches:'Allocate to invoices',add:'Add allocation',invoice:'Invoice',selectInvoice:'Select an outstanding invoice',applyAmount:'Allocate (EUR)',remove:'Remove',noneForBuyer:'No eligible outstanding invoices for this customer.',unallocated:'Unallocated',allocated:'Allocated',save:'Save receipt',saveMatch:'Save allocation',cancel:'Cancel',saved:'Receipt recorded.',matched:'Amount allocated.',error:'Could not load or save the records.',conflict:'The amount exceeds the invoice balance or unallocated receipt. Refresh and check the amount.',invalid:'Check the customer, date and amounts. Allocations cannot exceed the amount received.',newMatch:'Allocate remainder',void:'Void entry',voidReason:'Reason for voiding',voided:'Receipt voided.',confirmVoid:'Confirm void',voidHint:'Voiding reopens invoice balances. It does not refund money.',localOnly:'Record only. MyBiz does not send money.',next:'Next page',prev:'Previous page',discard:'Discard your unsaved changes?',loading:'Loading…',reversed:'Voided'}
 };
 
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Ljubljana'}).format(new Date());
@@ -38,13 +39,14 @@ function date(value:string,locale:Locale){
 export function Finance({org,locale,canWrite,active}:{org:string;locale:Locale;canWrite:boolean;active:boolean}){
  const t=copy[locale],apiRoot='/api/v1/organizations/'+org;
  const handledHash=useRef('');
+ const quickLock=useRef(false),quickPending=useRef<{key:string;id:string}|null>(null);
  const [mode,setMode]=useState<Mode>('OFFICIAL'),[test,setTest]=useState(false),[partners,setPartners]=useState<Partner[]>([]);
  const [invoiceRows,setInvoiceRows]=useState<Receivable[]>([]),[paymentRows,setPaymentRows]=useState<Receipt[]>([]);
  const [invoicePage,setInvoicePage]=useState(0),[paymentPage,setPaymentPage]=useState(0),[openOnly,setOpenOnly]=useState(true),[loading,setLoading]=useState(true);
  const [selected,setSelected]=useState<Receipt|null>(null),[editor,setEditor]=useState<Editor|null>(null),[dirty,setDirty]=useState(false);
  const [choices,setChoices]=useState<Receivable[]>([]),[knownChoices,setKnownChoices]=useState<Receivable[]>([]),[choicePage,setChoicePage]=useState(0),[busy,setBusy]=useState(false);
  const [voidReason,setVoidReason]=useState('');
- const [notice,setNotice]=useState<'saved'|'matched'|'voided'|'error'|'conflict'|'invalid'|null>(null);
+ const [notice,setNotice]=useState<'saved'|'matched'|'voided'|'error'|'conflict'|'quickConflict'|'invalid'|null>(null);
  async function api<T>(url:string,options:RequestInit={}):Promise<T>{
   const r=await fetch(apiRoot+url,{cache:'no-store',...options});if(!r.ok)throw Error(String(r.status));return r.json();
  }
@@ -122,6 +124,25 @@ export function Finance({org,locale,canWrite,active}:{org:string;locale:Locale;c
  async function refresh(){
   const [i,p]=await fetchLists();setInvoiceRows(i);setPaymentRows(p);
  }
+ async function recordFull(row:Receivable){
+  if(busy||quickLock.current||!canWrite||!canLeave())return;
+  const paidOn=today(),key=[mode,row.invoice_id,row.open_total,paidOn].join(':');
+  const id=quickPending.current?.key===key?quickPending.current.id:crypto.randomUUID();
+  quickPending.current={key,id};quickLock.current=true;setBusy(true);setNotice(null);
+  try{
+   const result=await recordFullPayment<Receipt>(org,row.invoice_id,id,mode,row.open_total,paidOn);
+   quickPending.current=null;setEditor(null);setDirty(false);setSelected(result);setVoidReason('');
+   setNotice(result.voided_at?'quickConflict':'saved');
+   try{await refresh()}catch{/* The receipt was already recorded. */}
+   requestAnimationFrame(()=>document.getElementById('finance-linked-receipt')?.focus());
+  }catch(e){
+   const code=(e as Error).message;
+   if(code==='409'){
+    quickPending.current=null;setNotice('quickConflict');
+    try{await refresh()}catch{/* Keep the original error visible. */}
+   }else setNotice(code==='400'?'invalid':'error');
+  }finally{quickLock.current=false;setBusy(false)}
+ }
  async function save(e:FormEvent){
   e.preventDefault();if(!editor||busy||!canWrite)return;
   const amount=cents(editor.amount);
@@ -158,7 +179,7 @@ export function Finance({org,locale,canWrite,active}:{org:string;locale:Locale;c
   {test&&<div className="credit-modes"><button className="secondary-button" type="button" aria-pressed={mode==='OFFICIAL'} onClick={()=>switchMode('OFFICIAL')} disabled={busy}>{t.official}</button>
    <button className="secondary-button" type="button" aria-pressed={mode==='TEST'} onClick={()=>switchMode('TEST')} disabled={busy}>{t.test}</button></div>}
   {mode==='TEST'&&<p className="credit-test-note">{t.testNote}</p>}
-  {notice&&<p className={notice==='error'||notice==='invalid'||notice==='conflict'?'feedback error':'feedback success'} role={notice==='error'||notice==='invalid'||notice==='conflict'?'alert':'status'}>{t[notice]}</p>}
+  {notice&&<p className={notice==='error'||notice==='invalid'||notice==='conflict'||notice==='quickConflict'?'feedback error':'feedback success'} role={notice==='error'||notice==='invalid'||notice==='conflict'||notice==='quickConflict'?'alert':'status'}>{t[notice]}</p>}
   {editor&&<form className="paper-card finance-form" onSubmit={save} aria-label={editor.receiptId?t.newMatch:t.record}>
    <fieldset className="document-fields" disabled={busy}>
     <header className="paper-heading"><div><h2>{editor.receiptId?t.newMatch:t.record}</h2><p>{t.localOnly}</p></div></header>
@@ -209,7 +230,11 @@ export function Finance({org,locale,canWrite,active}:{org:string;locale:Locale;c
       {row.overdue&&<span className="finance-overdue">{t.overdue}</span>}</div>
      <div><strong>{money(row.open_total,locale)}</strong><small>{t.open} · {state(row)}</small>
       {(cents(row.paid_total)??0n)>0n&&<small>{t.paid}: {money(row.paid_total,locale)}</small>}
-      {canWrite&&row.payment_status!=='PAID'&&<button type="button" className="secondary-button" disabled={busy} onClick={()=>start(row)}>{t.record}</button>}</div>
+      {canWrite&&row.payment_status!=='PAID'&&<div className="asset-actions">
+       <button type="button" className="primary-button" disabled={busy} title={t.quickHint}
+        onClick={()=>void recordFull(row)}>{t.quick}</button>
+       <button type="button" className="secondary-button" disabled={busy} onClick={()=>start(row)}>{t.editPayment}</button>
+      </div>}</div>
     </li>)}</ul>}
     {(invoicePage>0||invoiceRows.length===25)&&<div className="document-pagination">{invoicePage>0&&<button className="secondary-button" type="button" onClick={()=>setInvoicePage(invoicePage-1)}>{t.prev}</button>}{invoiceRows.length===25&&<button className="secondary-button" type="button" onClick={()=>setInvoicePage(invoicePage+1)}>{t.next}</button>}</div>}
    </div>

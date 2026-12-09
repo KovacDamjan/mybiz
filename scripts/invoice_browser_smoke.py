@@ -1484,6 +1484,20 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                     total = total.zfill(3)
                     assert js("return document.querySelector('#tax-accountingRevenue')?.value===arguments[0] && [...document.querySelectorAll('#revenue-evidence [data-evidence=ISSUED_INVOICE]')].some(item=>item.textContent.includes('13.46'));", total[:-2]+"."+total[-2:])
                 print("Browser FURS verified: real unpaid invoice available as revenue evidence and prefilled for a new review.")
+                js("location.hash='#booked-invoice/'+arguments[0];",catalog_invoice)
+                eventually(lambda: js("return document.querySelector('#invoice-payment-confirm')?.getClientRects().length > 0;"))
+                assert js("return !document.querySelector('.booked-payment-form') && !!document.querySelector('#invoice-payment-edit');")
+                click("#invoice-payment-edit")
+                eventually(lambda: js("return document.querySelector('#invoice-payment-amount')?.value==='13.46' && !!document.querySelector('.booked-payment-form input[type=date]').value;"))
+                assert js("return document.querySelector('[data-invoice-payment-status]').innerText.includes('Unpaid');")
+                replace_text("#invoice-payment-amount", "3.46")
+                click(".booked-payment-form button[type=submit]")
+                eventually(lambda: js("return document.querySelector('[data-invoice-payment-status]')?.innerText.includes('Partially paid') && document.querySelector('[data-invoice-payment-status]')?.innerText.includes('10.00') && !document.querySelector('.booked-payment-form');"))
+                click("#invoice-payment-confirm")
+                eventually(lambda: js("""return document.querySelector("[data-invoice-payment-status]")?.innerText.trim()==="Paid" && !!document.querySelector('.booked-payment [role=status] a[href^="#finance/"]');"""))
+                assert js("return !document.querySelector('.booked-payment-form, #invoice-payment-confirm, #invoice-payment-edit, dialog[open]');")
+                print("Browser payment: editable prefills, partial payment, no-dialog full settlement and a receipt link.")
+
 
 
         finally:

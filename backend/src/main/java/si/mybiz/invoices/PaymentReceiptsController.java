@@ -164,6 +164,52 @@ public class PaymentReceiptsController {
         return read(org,id);
     }
 
+    public record PaymentBalance(UUID partnerId,LocalDate issuedOn,String outstanding,String paid,LocalDate today) {}
+    public record FullReceipt(Mode mode,BigDecimal amount,LocalDate paidOn) {}
+
+    @GetMapping("/receivables/{invoiceId}")
+    @Transactional(readOnly=true)
+    public ResponseEntity<PaymentBalance> paymentBalance(Principal user,@PathVariable UUID org,@PathVariable UUID invoiceId){
+        access.require(user,org,false);
+        var row=db.query("""
+            select partner_id,issued_on,open_total,paid_total from receivable_balances
+            where organization_id=? and source_mode='OFFICIAL' and invoice_id=?
+            """,(rs,n)->new PaymentBalance(rs.getObject(1,UUID.class),rs.getObject(2,LocalDate.class),
+                rs.getBigDecimal(3).setScale(2).toPlainString(),rs.getBigDecimal(4).setScale(2).toPlainString(),
+                RecurringDrafts.today()),org,invoiceId);
+        if(row.isEmpty())throw missing();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(row.getFirst());
+    }
+
+    @PutMapping("/receivables/{invoiceId}/full-receipts/{id}")
+    @Transactional
+    public Map<String,Object> fullReceipt(Principal user,@PathVariable UUID org,@PathVariable UUID invoiceId,@PathVariable UUID id,
+            @RequestBody FullReceipt request){
+        access.require(user,org,true);
+        if(request.mode()==null||request.paidOn()==null)throw bad();
+        allow(request.mode());
+        var expected=amount(request.amount());
+        lockOrganization(org);
+        var prior=head(org,id);
+        if(prior!=null){
+            if(prior.mode()!=request.mode()||!prior.paidOn().equals(request.paidOn())||prior.amount().compareTo(expected)!=0
+                    ||!prior.note().isEmpty()||!batch(org,id,id).equals(Map.of(invoiceId,expected)))
+                throw conflict("Receipt ID was used with different details");
+            return read(org,id);
+        }
+        if(!request.paidOn().equals(RecurringDrafts.today()))throw conflict("The receipt date changed");
+        var rows=db.query("""
+            select partner_id,issued_on,open_total from receivable_balances
+            where organization_id=? and source_mode=? and invoice_id=?
+            """,(rs,n)->new Balance(rs.getObject(1,UUID.class),rs.getObject(2,LocalDate.class),rs.getBigDecimal(3)),
+            org,request.mode().name(),invoiceId);
+        if(rows.isEmpty())throw missing();
+        var current=rows.getFirst();
+        if(current.open().compareTo(expected)!=0)throw conflict("The invoice balance changed");
+        return record(user,org,id,new OpenReceipt(request.mode(),current.partner(),request.paidOn(),"EUR",expected,
+            "",List.of(new Allocation(invoiceId,expected))));
+    }
+
     private void validate(UUID org,UUID payment,Head receipt,Map<UUID,BigDecimal> allocations){
         var already=db.queryForObject("""
             select coalesce(sum(amount),0.00) from payment_allocations where organization_id=? and payment_id=?
