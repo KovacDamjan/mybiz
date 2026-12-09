@@ -395,6 +395,9 @@ button.icon-button:disabled{opacity:.42}
 .mfa-card .document-fields label{display:grid;gap:4px;color:var(--muted);font-size:.8rem;font-weight:700}
 .mfa-card #mfa-secret,.mfa-codes{font-family:ui-monospace,monospace}
 .mfa-card #mfa-secret{letter-spacing:.08em}
+#mfa-setup-qr{display:block;width:240px;max-width:100%;height:auto;aspect-ratio:1;border:1px solid var(--line);border-radius:8px;background:#fff;image-rendering:pixelated}
+.mfa-card details p{margin:8px 0}
+.mfa-card summary{cursor:pointer;font-weight:650}
 .mfa-codes{list-style:none;margin:12px 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
 .mfa-codes li{border:1px solid var(--line);border-radius:8px;background:var(--soft);padding:7px;overflow-wrap:anywhere}
 @media(max-width:500px){.mfa-codes{grid-template-columns:1fr}}

@@ -5,11 +5,12 @@ import {Icon} from './icons';
 import {type Locale} from './i18n';
 
 type Status={configured:boolean;enabled:boolean;recoveryRemaining:number;canManage:boolean};
-type Enrollment={id:string;secret:string};
+type Enrollment={id:string;secret:string;qrPngBase64?:string};
 const copies={
  sl:{heading:'Varnost računa',title:'Dvostopenjska prijava',intro:'Poleg gesla uporabi še kodo iz aplikacije za preverjanje pristnosti.',
  enabled:'Vklopljena',disabled:'Izklopljena',password:'Trenutno geslo',prepare:'Pripravi nastavitev',enroll:'Dodaj račun v aplikacijo',
- stepHelp:'V aplikaciji izberi časovno kodo (TOTP) in ročno dodaj ključ. Ime računa naj bo MyBiz.',secret:'Ključ za aplikacijo',
+ scan:'Skeniraj QR kodo v aplikaciji za preverjanje pristnosti.',qrAlt:'QR koda za nastavitev dvostopenjske prijave MyBiz',
+ manual:'Vnesi ključ ročno',stepHelp:'V aplikaciji izberi časovno kodo (TOTP) in dodaj ključ. Ime računa naj bo MyBiz.',secret:'Ključ za aplikacijo',
  code:'Šestmestna koda iz aplikacije',enable:'Potrdi in vklopi',cancel:'Prekliči',disable:'Izklopi dvostopenjsko prijavo',
  disableCode:'Koda iz aplikacije ali obnovitvena koda',disableHint:'Po izklopu se za prijavo uporablja samo geslo. Obstoječe obnovitvene kode bodo neveljavne.',
  loading:'Nalagam …',retry:'Poskusi znova',error:'Nastavitve ni bilo mogoče dokončati. Preveri geslo ali uporabi novo kodo.',
@@ -18,7 +19,8 @@ const copies={
  revisit:'Po spremembi se moraš znova prijaviti. Prejšnje seje so končane.',continue:'Shranjeno. Na prijavo',remaining:'Neuporabljene obnovitvene kode'},
  en:{heading:'Account security',title:'Two-step sign-in',intro:'Use a code from an authenticator app as well as your password.',
  enabled:'On',disabled:'Off',password:'Current password',prepare:'Start setup',enroll:'Add the account to your app',
- stepHelp:'Choose a time-based code (TOTP) in your app and add the key manually. Name the account MyBiz.',secret:'Authenticator setup key',
+ scan:'Scan the QR code in your authenticator app.',qrAlt:'MyBiz two-step sign-in setup QR code',
+ manual:'Enter the key manually',stepHelp:'Choose a time-based code (TOTP) in your app and add the key. Name the account MyBiz.',secret:'Authenticator setup key',
  code:'Six-digit authenticator code',enable:'Verify and turn on',cancel:'Cancel',disable:'Turn off two-step sign-in',
  disableCode:'Authenticator code or recovery code',disableHint:'Turning this off leaves password-only sign-in. Existing recovery codes will no longer work.',
  loading:'Loading…',retry:'Retry',error:'Could not finish the change. Check your password or use a fresh code.',
@@ -33,7 +35,19 @@ export function AccountSecurity({locale,active,onReauthenticate}:{locale:Locale;
  const [codes,setCodes]=useState<string[]>([]),[disabled,setDisabled]=useState(false),[loading,setLoading]=useState(false);
  const [error,setError]=useState<'error'|'expired'|null>(null),[refresh,reload]=useState(0),[busy,setBusy]=useState(false);
  const [password,setPassword]=useState(''),[code,setCode]=useState('');
- const codeField=useRef<HTMLInputElement>(null);
+ const enrollHeading=useRef<HTMLHeadingElement>(null),enrollRequest=useRef<AbortController|null>(null);
+ useEffect(()=>{
+  if(active)return ()=>{
+   enrollRequest.current?.abort();enrollRequest.current=null;
+  };
+  setPending(null);setPassword('');setCode('');setError(null);
+ },[active]);
+ useEffect(()=>{
+  if(!active||!pending)return;
+  enrollHeading.current?.focus();
+  const timer=window.setTimeout(()=>{setPending(null);setCode('');setError('expired')},10*60*1000);
+  return()=>window.clearTimeout(timer);
+ },[active,pending]);
  useEffect(()=>{
   if(!active)return;
   if(codes.length||disabled)return;
@@ -45,23 +59,27 @@ export function AccountSecurity({locale,active,onReauthenticate}:{locale:Locale;
    .finally(()=>{if(!abort.signal.aborted)setLoading(false)});
   return()=>abort.abort();
  },[active,refresh]);
- async function post<T>(endpoint:string,data:unknown):Promise<T>{
+ async function post<T>(endpoint:string,data:unknown,signal?:AbortSignal):Promise<T>{
   const token=await csrf();
-  const r=await fetch('/api/v1/auth/mfa/'+endpoint,{method:'POST',cache:'no-store',
+  const r=await fetch('/api/v1/auth/mfa/'+endpoint,{method:'POST',cache:'no-store',signal,
    headers:{[token.headerName]:token.token,'Content-Type':'application/json'},body:JSON.stringify(data)});
   if(!r.ok)throw Error(String(r.status));return r.status===204?undefined as T:r.json();
  }
  async function start(e:FormEvent){
   e.preventDefault();if(busy)return;
+  const request=new AbortController();enrollRequest.current=request;
   setBusy(true);setError(null);
-  try{setPending(await post<Enrollment>('enroll',{password}));setCode('');requestAnimationFrame(()=>codeField.current?.focus())}
-  catch{setError('error')}finally{setPassword('');setBusy(false)}
+  try{
+   const next=await post<Enrollment>('enroll',{password},request.signal);
+   if(!request.signal.aborted){setPending(next);setCode('')}
+  }catch{if(!request.signal.aborted)setError('error')}
+  finally{if(enrollRequest.current===request)enrollRequest.current=null;setPassword('');setBusy(false)}
  }
  async function enable(e:FormEvent){
   e.preventDefault();if(!pending||busy)return;
   setBusy(true);setError(null);
   try{setCodes((await post<{codes:string[]}>('enable',{id:pending.id,code})).codes);setPending(null)}
-  catch(e){setError((e as Error).message==='409'?'expired':'error')}finally{setCode('');setBusy(false)}
+  catch(e){const expired=(e as Error).message==='409';if(expired)setPending(null);setError(expired?'expired':'error')}finally{setCode('');setBusy(false)}
  }
  async function disable(e:FormEvent){
   e.preventDefault();if(busy||!await ask(t.disableHint,'disable'))return;
@@ -87,9 +105,13 @@ export function AccountSecurity({locale,active,onReauthenticate}:{locale:Locale;
      <label>{t.disableCode}<input autoComplete="one-time-code" spellCheck={false} required value={code} maxLength={24} onChange={e=>setCode(e.target.value)}/></label>
      <button className="secondary-button" type="submit" disabled={busy}>{t.disable}</button>
     </form>:pending?<form className="document-fields" id="mfa-enable" onSubmit={enable}>
-     <h3>{t.enroll}</h3><p>{t.stepHelp}</p>
-     <label>{t.secret}<input id="mfa-secret" value={pending.secret} readOnly onFocus={e=>e.target.select()}/></label>
-     <label>{t.code}<input id="mfa-confirm-code" ref={codeField} inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code}
+     <h3 ref={enrollHeading} tabIndex={-1}>{t.enroll}</h3>
+     {pending.qrPngBase64&&<><p>{t.scan}</p><img id="mfa-setup-qr" width={240} height={240}
+      src={'data:image/png;base64,'+pending.qrPngBase64} alt={t.qrAlt}/></>}
+     <details key={pending.id} open={pending.qrPngBase64?undefined:true}><summary>{t.manual}</summary>
+      <p>{t.stepHelp}</p><label>{t.secret}<input id="mfa-secret" value={pending.secret} readOnly onFocus={e=>e.target.select()}/></label>
+     </details>
+     <label>{t.code}<input id="mfa-confirm-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code}
       onChange={e=>setCode(e.target.value)}/></label>
      <div className="asset-actions"><button className="secondary-button" type="button" disabled={busy} onClick={()=>{setPending(null);setCode('');setError(null)}}>{t.cancel}</button>
       <button className="primary-button" type="submit" disabled={busy}><Icon name="check"/>{t.enable}</button></div>

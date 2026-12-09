@@ -79,10 +79,12 @@ def api():
     client, stale, next_user = Client(), Client(), Client()
     client.sign_in(204)
     stale.sign_in(204)
-    assert not client.request("mfa",200)["enabled"]
+    status=client.request("mfa",200)
+    assert not status["enabled"] and "secret" not in status and "qrPngBase64" not in status
     client.request("mfa/enroll",403,{"password":PASSWORD},csrf=False)
     client.request("mfa/enroll",401,{"password":"wrong password"})
     enrollment=client.request("mfa/enroll",200,{"password":PASSWORD})
+    assert base64.b64decode(enrollment["qrPngBase64"],validate=True).startswith(b"\x89PNG\r\n\x1a\n")
     client.request("mfa/enable",401,{"id":enrollment["id"],"code":"invalid"})
     used=otp(enrollment["secret"],-1)
     recovery=client.request("mfa/enable",200,{"id":enrollment["id"],"code":used})["codes"]
@@ -190,11 +192,21 @@ def browser():
             wait(lambda: js("return document.querySelector('#mfa-enroll-password')!==null"))
             type_text("#mfa-enroll-password",PASSWORD)
             click("#mfa-start button[type=submit]")
+            wait(lambda: js("const q=document.querySelector('#mfa-setup-qr'); return q?.complete && q.naturalWidth===240 && q.alt==='MyBiz two-step sign-in setup QR code';"))
+            assert js("return !document.querySelector('#mfa-enable details').open;")
+            assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
+            click("#mfa-enable button[type=button]")
+            wait(lambda: js("return !document.querySelector('#mfa-setup-qr') && !!document.querySelector('#mfa-start');"))
+            type_text("#mfa-enroll-password",PASSWORD)
+            click("#mfa-start button[type=submit]")
+            wait(lambda: js("const q=document.querySelector('#mfa-setup-qr'); return q?.complete && q.naturalWidth===240;"))
+            click("#mfa-enable summary")
             seed=wait(lambda: js("return document.querySelector('#mfa-secret')?.value"))
             # Use the current step for this UI smoke; the API tests exercise adjacent steps.
             type_text("#mfa-confirm-code",otp(seed,0))
             click("#mfa-enable button[type=submit]")
             codes=wait(lambda: js("return document.querySelectorAll('.mfa-codes code').length===10 && [...document.querySelectorAll('.mfa-codes code')].map(e=>e.textContent)"))
+            assert js("return !document.querySelector('#mfa-setup-qr') && !document.querySelector('#mfa-secret');")
             click("#account-security .mfa-card > button")
             type_text("#password",PASSWORD)
             click(".login-form button")
@@ -212,7 +224,7 @@ def browser():
             assert js("return document.activeElement?.hasAttribute('data-confirm-cancel');")
             click("#mybiz-confirmation [data-confirm-accept]")
             wait(lambda: js("return !!document.querySelector('#account-security .mfa-card > button');"))
-            print("MFA browser passed: enroll, recovery-code sign-in, localized mobile view, and disable.")
+            print("MFA browser passed: local QR, cancel, manual fallback, enrollment, recovery-code sign-in, localized mobile view, and disable.")
         finally:
             try:
                 if session:

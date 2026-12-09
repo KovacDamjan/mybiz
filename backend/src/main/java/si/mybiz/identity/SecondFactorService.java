@@ -20,7 +20,7 @@ class SecondFactorService {
     enum Outcome { SUCCESS,SECOND_FACTOR_REQUIRED,FACTOR_DENIED,DENIED }
     record SignIn(Outcome outcome,long revision) {}
     record Status(boolean configured,boolean enabled,int recoveryRemaining,boolean canManage) {}
-    record Enrollment(UUID id,String secret) {}
+    record Enrollment(UUID id,String secret,String qrPngBase64) {}
     record EnrollmentResult(Outcome outcome,List<String> recoveryCodes) {}
     private record User(UUID id,String password,boolean enabled,long revision) {}
     private record Factor(String encrypted,long lastStep,int failures,OffsetDateTime lockedUntil) {}
@@ -72,7 +72,8 @@ class SecondFactorService {
             on conflict(user_id) do update set enrollment_id=excluded.enrollment_id,
               encrypted_secret=excluded.encrypted_secret,expires_at=excluded.expires_at,attempts=0
             """,u.id(),id,secrets.seal(u.id(),secret));
-        return new Enrollment(id,TotpEngine.base32(secret));
+        String setupKey=TotpEngine.base32(secret);
+        return new Enrollment(id,setupKey,TotpSetupQr.pngBase64(username,setupKey));
     }
 
     @Transactional
