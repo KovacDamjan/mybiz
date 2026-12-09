@@ -1,3 +1,4 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {type Locale} from './i18n';
@@ -20,7 +21,7 @@ const copy={
   conflict:'The target changed elsewhere. Load the saved target before changing the amount.',done:'Target saved.',removed:'Target removed.',
   confirmClear:'Remove the saved target for this year?'}
 };
-export function confirmTargetDiscard(locale:Locale){return window.confirm(copy[locale].discard)}
+export function targetDiscardMessage(locale:Locale){return copy[locale].discard}
 
 function asCents(amount:string){
  const [whole,fraction='00']=amount.split('.');
@@ -34,6 +35,7 @@ export function AnnualInvoiceTarget({endpoint,year,active,canWrite,locale,invoic
  endpoint:string;year:number;active:boolean;canWrite:boolean;locale:Locale;invoiced:string|null;
  formatMoney:(value:string)=>string;onGuard:(state:TargetGuard)=>void
 }){
+ const ask=useConfirm();
  const t=copy[locale];
  const [loaded,setLoaded]=useState<Target|null>(null),[draft,setDraft]=useState('');
  const [loading,setLoading]=useState(false),[reload,retry]=useState(0),[busy,setBusy]=useState(false);
@@ -58,8 +60,8 @@ export function AnnualInvoiceTarget({endpoint,year,active,canWrite,locale,invoic
  function reset(){
   setDraft(loaded?.amount??'');setMessage(null);
  }
- function refresh(){
-  if(dirty&&!confirmTargetDiscard(locale))return;
+ async function refresh(){
+  if(dirty&&!await ask(targetDiscardMessage(locale),'discard'))return;
   reset();retry(x=>x+1);
  }
  async function save(value:string|null){
@@ -106,7 +108,7 @@ export function AnnualInvoiceTarget({endpoint,year,active,canWrite,locale,invoic
      <button className="primary-button" type="submit" disabled={!dirty||busy||message==='conflict'}>{t.save}</button>
      {dirty&&message!=='conflict'&&<button className="secondary-button" type="button" disabled={busy} onClick={reset}>{t.cancel}</button>}
      {goal!==null&&!dirty&&<button className="secondary-button" type="button" disabled={busy||message==='conflict'}
-      onClick={()=>{if(window.confirm(t.confirmClear))void save(null)}}>{t.clear}</button>}
+      onClick={async()=>{if(await ask(t.confirmClear,'clear'))void save(null)}}>{t.clear}</button>}
     </div>
    </form>}
   </>}

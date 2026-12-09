@@ -1,3 +1,4 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import type {Locale} from './i18n';
@@ -47,6 +48,7 @@ function readProfile(data:Record<string,string|null>):Profile{
 }
 export function CompanyProfile({org,locale,canWrite,onSaved}:{org:string;locale:Locale;canWrite:boolean;
  onSaved:(name:string)=>void}){
+ const ask=useConfirm();
  const t=t9[locale],url='/api/v1/organizations/'+org;
  const [profile,setProfile]=useState<Profile|null>(null),[etag,setEtag]=useState<string|null>(null);
  const [revision,setRevision]=useState(0),[saving,setSaving]=useState(false),[loading,setLoading]=useState(true);
@@ -69,8 +71,8 @@ export function CompanyProfile({org,locale,canWrite,onSaved}:{org:string;locale:
    .finally(()=>{if(!controller.signal.aborted)setLoading(false)});
   return()=>controller.abort();
  },[url,revision]);
- function reload(){
-  if(dirty&&!window.confirm(t.reloadConfirm))return;
+ async function reload(){
+  if(dirty&&!await ask(t.reloadConfirm,'discard'))return;
   setMessage(null);setRevision(n=>n+1);
  }
  const errors=profile?{

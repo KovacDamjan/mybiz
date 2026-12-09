@@ -73,6 +73,22 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             def click(selector, by="css selector"):
                 call("POST", find(selector, by) + "/click", {})
 
+            def answer_confirmation(accept, escape=False):
+                info=eventually(lambda: js("""
+                    const d=document.querySelector('#mybiz-confirmation[open]');
+                    if(!d)return null;
+                    const rect=d.getBoundingClientRect();
+                    return {title:d.querySelector('h2').textContent, message:d.querySelector('p').textContent,
+                        safeFocus:document.activeElement?.hasAttribute('data-confirm-cancel'),
+                        fits:rect.left>=0 && rect.right<=document.documentElement.clientWidth};
+                """))
+                assert info["title"] and info["message"] and info["safeFocus"] and info["fits"],info
+                if escape:
+                    type_text("#mybiz-confirmation [data-confirm-cancel]", "\ue00c")
+                else:
+                    click("#mybiz-confirmation "+("[data-confirm-accept]" if accept else "[data-confirm-cancel]"))
+                eventually(lambda: js("return !document.querySelector('#mybiz-confirmation[open]');"))
+                return info
             def open_details(selector):
                 if not js("return document.querySelector(arguments[0])?.open;",selector):
                     click(selector+" > summary")
@@ -86,7 +102,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 if js("return !!document.querySelector('#invoice-back-to-list')?.getClientRects().length;"):
                     click("#invoice-back-to-list")
                     if discard:
-                        call("POST",root+"/alert/accept",{})
+                        answer_confirmation(True)
                 eventually(lambda: js("return !!document.querySelector('#invoice-search')?.getClientRects().length;"))
                 if test:
                     open_details(".invoice-extra-views")
@@ -538,7 +554,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                     assert b"BROWSER-55" in sheet and b"27.19" in sheet and b"SUP-011" not in sheet
                     assert b"browser-receipt.png" not in sheet
             click("//section[@id='expenses']//button[normalize-space(.)='Archive expense']", "xpath")
-            call("POST", root+"/alert/accept", {})
+            answer_confirmation(True)
             eventually(lambda: js("return document.querySelector('#expenses .expense-summary .pill')?.textContent==='Archived';"))
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('#expenses h1').textContent==='Stroški';"))
@@ -717,17 +733,17 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#locale option[value='en']")
             eventually(lambda: js("return document.querySelector('[data-plan-remainder]')?.textContent==='€12.34';"))
             replace_text("#annual-target-amount","80")
-            js("window.mybizTestConfirm=window.confirm;window.confirm=()=>false;")
             click("#reports button[aria-label='Next year']")
+            assert answer_confirmation(False)["title"]=="Discard changes"
             assert js("return document.querySelector('#report-year').value==='2024' && document.querySelector('#annual-target-amount').value==='80';")
-            js("window.confirm=()=>true;")
             click("#reports button[aria-label='Next year']")
+            answer_confirmation(True)
             eventually(lambda: js("return document.querySelector('#report-year').value==='2025' && document.querySelector('[data-plan-target]')?.textContent==='€0.00';"))
             click("#reports button[aria-label='Previous year']")
             eventually(lambda: js("return document.querySelector('#report-year').value==='2024' && document.querySelector('[data-plan-target]')?.textContent==='€12.34';"))
             click("//section[@id='annual-invoice-target']//button[normalize-space(.)='Remove target']", "xpath")
+            assert answer_confirmation(True)["title"]=="Clear target"
             eventually(lambda: js("return document.querySelector('#annual-target-message')?.textContent==='Target removed.';"))
-            js("window.confirm=window.mybizTestConfirm;delete window.mybizTestConfirm;")
             assert js("return !document.querySelector('[data-plan-target]') && document.querySelector('#reports [data-total=received]').textContent==='€10.11' && document.documentElement.scrollWidth <= document.documentElement.clientWidth;")
             print("Browser annual target passed: bilingual decimal input, exact comparison, unsaved-year guard, persistence, clear and unchanged actuals")
             click("nav a[href='#tax-review']")
@@ -753,7 +769,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                     && document.querySelector('#tax-revenueSource').value==='Sample reconciled revenue';""")
             replace_text("#tax-year", "2025")
             click("#tax-review .report-controls button")
-            call("POST", root+"/alert/dismiss", {})
+            answer_confirmation(False, escape=True)
             eventually(lambda: js("""return document.querySelector('#tax-year').value==='2024'
                 && !document.querySelector('#tax-year-error')
                 && document.querySelector('#tax-accountingRevenue').value==='680,20';"""))
@@ -1078,14 +1094,13 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 && document.querySelector('#tax-ddd-download [data-ddd-preparation]').dataset.dddPreparation==='unsaved';""")
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('#tax-save-conflict')?.textContent.includes('shranjena novejša različica');"))
-            js("window.mybizTestConfirm=window.confirm;window.confirm=()=>false;")
             click("#tax-open-newer-review")
+            assert answer_confirmation(False)["title"]=="Zavrzi spremembe"
             assert js("return document.querySelector('#tax-advancesPaid').value==='99,90' && !!document.querySelector('#tax-save-conflict');")
-            js("window.confirm=()=>true;")
             click("#tax-open-newer-review")
+            answer_confirmation(True)
             eventually(lambda: js("""return document.querySelector('#tax-revenueSource')?.value==='Synthetic other tab source'
                 && document.querySelector('#tax-advancesPaid').value==='12.20' && !document.querySelector('#tax-save-conflict');"""))
-            js("window.confirm=window.mybizTestConfirm;delete window.mybizTestConfirm;")
             click("#locale option[value='en']")
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Annual FURS review';"))
             print("Browser annual review conflict passed: newer saved revision, bilingual warning, cancelled reload and explicit reload.")
@@ -1414,18 +1429,17 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             replace_text("#tax-revenueSource","Unsaved source must survive cancellation")
             open_workspace("tax-calendar")
             eventually(lambda: js("return !!document.querySelector('[data-key=FILING-2026] [data-open-tax-review]')?.getClientRects().length;"))
-            js("window.mybizTestConfirm=window.confirm;window.confirm=()=>false;")
             click("[data-key=FILING-2026] [data-open-tax-review]")
+            answer_confirmation(False)
             assert js("return location.hash==='#tax-calendar' && document.querySelector('#tax-revenueSource').value==='Unsaved source must survive cancellation';")
             click("#locale option[value='en']")
             eventually(lambda: js("return document.querySelector('[data-key=FILING-2026] [data-open-tax-review]').textContent==='Open annual review for 2026';"))
-            js("window.confirm=()=>true;")
             click("[data-key=FILING-2026] [data-open-tax-review]")
+            answer_confirmation(True)
             eventually(lambda: js("""return location.hash==='#tax-review'
                 && document.querySelector('#tax-year')?.value==='2026'
                 && document.querySelector('#tax-period-start')?.value==='2026-02-01'
                 && document.activeElement?.id==='tax-heading';"""))
-            js("window.confirm=window.mybizTestConfirm;delete window.mybizTestConfirm;")
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Letni obračun FURS';"))
             print("Browser DDD calendar link passed: exact tax year, protected unsaved edits, bilingual label and focus")

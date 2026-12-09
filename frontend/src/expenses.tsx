@@ -1,3 +1,4 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
@@ -44,6 +45,7 @@ function date(value:string,locale:Locale){
 }
 
 export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;canWrite:boolean;active:boolean}){
+ const ask=useConfirm();
  const t=copy[locale],root='/api/v1/organizations/'+org+'/expenses';
  const [cats,setCats]=useState<Category[]>([]),[suppliers,setSuppliers]=useState<Supplier[]>([]);
  const [rows,setRows]=useState<Entry[]>([]),[selected,setSelected]=useState<Entry|null>(null);
@@ -125,9 +127,9 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
  useEffect(()=>{
   if(!active)return;
   let abort:AbortController|undefined;
-  const followLink=()=>{
+  const followLink=async()=>{
    const match=/^#expenses\/([a-f0-9-]{36})$/i.exec(location.hash);
-   if(!match||dirtyRef.current&&!window.confirm(t.discard))return;
+   if(!match||dirtyRef.current&&!await ask(t.discard,'discard'))return;
    abort?.abort();abort=new AbortController();const signal=abort.signal;
    get<Entry>(root+'/'+match[1],signal).then(entry=>{
     if(signal.aborted)return;
@@ -139,9 +141,9 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
   window.addEventListener('hashchange',followLink);
   return()=>{abort?.abort();window.removeEventListener('hashchange',followLink)};
  },[active,root,t.discard]);
- function dismiss(){return !dirty||window.confirm(t.discard)}
- function start(entry?:Entry){
-  if(!dismiss())return;
+ async function dismiss(){return !dirty||await ask(t.discard,'discard')}
+ async function start(entry?:Entry){
+  if(!await dismiss())return;
   setNotice(null);setDirty(false);
   setDraft(entry?{id:entry.id,version:entry.version,supplierId:entry.supplier_id,categoryId:entry.category_id,
    documentNumber:entry.document_number,description:entry.description,documentDate:entry.document_date,
@@ -160,7 +162,7 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
   }finally{setBusy(false)}
  }
  async function open(id:string){
-  if(!dismiss())return;
+  if(!await dismiss())return;
   await run(async()=>{setSelected(await get<Entry>(root+'/'+id));setDraft(null);setDirty(false);
    window.requestAnimationFrame(()=>detailEl.current?.focus());});
  }
@@ -186,7 +188,7 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
   });
  }
  async function archiveEntry(){
-  if(!selected||!window.confirm(t.archiveAsk))return;
+  if(!selected||!await ask(t.archiveAsk,'archive'))return;
   await run(async()=>{
    setSelected(await put<Entry>('/'+selected.id+'/archive',{version:selected.version}));
    setArchive(true);setPage(0);reload(x=>x+1);setNotice({key:'archivedNotice'});
@@ -205,8 +207,8 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
    if(fileEl.current)fileEl.current.value='';pending.current=null;setNotice({key:'attached'});
   },true);
  }
- function changeArchive(value:boolean){
-  if(value===archive||!dismiss())return;
+ async function changeArchive(value:boolean){
+  if(value===archive||!await dismiss())return;
   setArchive(value);setSelected(null);setDraft(null);setDirty(false);setPage(0);
  }
  const canStart=cats.some(c=>c.active)&&suppliers.some(s=>s.active);
@@ -233,7 +235,7 @@ export function Expenses({org,locale,canWrite,active}:{org:string;locale:Locale;
        <label className="expense-wide">{t.description}<input id="expense-description" required maxLength={200} value={draft.description} onChange={e=>change({description:e.target.value})}/></label>
        <label className="expense-wide">{t.note}<textarea rows={2} maxLength={1000} value={draft.note} onChange={e=>change({note:e.target.value})}/></label>
       </div>
-      <div className="finance-form-footer"><button type="button" className="secondary-button" onClick={()=>{if(dismiss()){setDraft(null);setDirty(false)}}}>{t.cancel}</button>
+      <div className="finance-form-footer"><button type="button" className="secondary-button" onClick={async()=>{if(await dismiss()){setDraft(null);setDirty(false)}}}>{t.cancel}</button>
        <button className="primary-button" type="submit"><Icon name="check"/>{t.save}</button></div>
      </fieldset>
     </form>:selected?<div className="paper-card expense-summary">

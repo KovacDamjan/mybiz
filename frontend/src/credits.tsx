@@ -1,3 +1,4 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
@@ -46,6 +47,7 @@ function displayDate(s:string,locale:Locale){
 function creditLabel(l:SourceLine,v:string|undefined,locale:Locale){try{return money(lineCredit(l,v),locale)}catch{return '–'}}
 
 export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite:boolean}){
+ const ask=useConfirm();
  const t=labels[locale], root='/api/v1/organizations/'+org+'/credit-note-drafts';
  const handledSource=useRef('');
  const [mode,setMode]=useState<Mode>('OFFICIAL'),[testSources,setTestSources]=useState(false);
@@ -67,9 +69,9 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
     .then(([a,b])=>{if(active){setSources(a);setRows(b)}}).catch(()=>{if(active)setNotice('error')}).finally(()=>{if(active)setLoading(false)});
   return()=>{active=false};
  },[org,mode,sourcePage,listPage]);
- function canReplace(){return !dirty||window.confirm(t.discard)}
- function switchMode(next:Mode){
-  if(mode===next||busy||!canReplace())return;
+ async function canReplace(){return !dirty||await ask(t.discard,'discard')}
+ async function switchMode(next:Mode){
+  if(mode===next||busy||!await canReplace())return;
   setSources([]);setRows([]);setSourcePage(0);setListPage(0);setEditing(null);setMode(next);setDirty(false);setNotice(null);
  }
  function edit(p:Partial<Editor>){setEditing(e=>e?{...e,...p}:e);setDirty(true);setNotice(null)}
@@ -90,7 +92,7 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
   return()=>window.removeEventListener('hashchange',followSource);
  },[org,canWrite,busy,dirty,mode]);
  async function start(id:string,sourceMode:Mode=mode){
-  if(!id||busy||!canWrite||!canReplace())return;
+  if(!id||busy||!canWrite||!await canReplace())return;
   setBusy(true);setNotice(null);
   try{
    const source=await api<Source>('/sources/'+id+'?mode='+sourceMode);
@@ -100,13 +102,13 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
   finally{setBusy(false)}
  }
  async function open(id:string){
-  if(busy||!canReplace())return;
+  if(busy||!await canReplace())return;
   setBusy(true);setNotice(null);
   try{restore(await api<Draft>('/'+id))}
   catch{setNotice('error')}finally{setBusy(false)}
  }
- function clear(){
-  if(!canReplace())return;
+ async function clear(){
+  if(!await canReplace())return;
   setEditing(null);setDirty(false);setNotice(null);
  }
  async function save(e:FormEvent){

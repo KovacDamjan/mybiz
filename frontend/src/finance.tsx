@@ -1,3 +1,4 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
@@ -37,6 +38,7 @@ function date(value:string,locale:Locale){
 }
 
 export function Finance({org,locale,canWrite,active}:{org:string;locale:Locale;canWrite:boolean;active:boolean}){
+ const ask=useConfirm();
  const t=copy[locale],apiRoot='/api/v1/organizations/'+org;
  const handledHash=useRef('');
  const quickLock=useRef(false),quickPending=useRef<{key:string;id:string}|null>(null);
@@ -72,29 +74,30 @@ export function Finance({org,locale,canWrite,active}:{org:string;locale:Locale;c
    .then(x=>{if(live){setChoices(x);setKnownChoices(previous=>[...previous.filter(a=>!x.some(b=>a.invoice_id===b.invoice_id)),...x])}}).catch(()=>{if(live)setNotice('error')});
   return()=>{live=false};
  },[org,mode,editor?.partnerId,choicePage]);
- function canLeave(){return !dirty||window.confirm(t.discard)}
- function switchMode(next:Mode){
-  if(mode===next||busy||!canLeave())return;
+ async function canLeave(){return !dirty||await ask(t.discard,'discard')}
+ async function switchMode(next:Mode){
+  if(mode===next||busy||!await canLeave())return;
   setMode(next);setInvoicePage(0);setPaymentPage(0);setInvoiceRows([]);setPaymentRows([]);
   setSelected(null);setEditor(null);setDirty(false);setNotice(null);setVoidReason('');
  }
  function edit(p:Partial<Editor>){setEditor(x=>x?{...x,...p}:x);setDirty(true);setNotice(null)}
- function start(row?:Receivable){
-  if(busy||!canLeave())return;
+ async function start(row?:Receivable){
+  if(busy||!await canLeave())return;
   setSelected(null);setChoicePage(0);setChoices(row?[row]:[]);setKnownChoices(row?[row]:[]);setNotice(null);setDirty(false);
   setEditor({id:crypto.randomUUID(),partnerId:row?.partner_id??'',paidOn:today(),amount:row?.open_total??'',note:'',
    allocations:row?[{invoiceId:row.invoice_id,amount:row.open_total}]:[]});
  }
- function startMatch(){
-  if(!selected||busy||!canLeave())return;
+ async function startMatch(){
+  if(!selected||busy||!await canLeave())return;
   setChoicePage(0);setChoices([]);setKnownChoices([]);setNotice(null);setDirty(false);
   setEditor({id:crypto.randomUUID(),receiptId:selected.id,partnerId:selected.partner_id,paidOn:selected.paid_on,
    amount:selected.unallocated_total,note:'',allocations:[{invoiceId:'',amount:''}]});
  }
  async function open(id:string,followLink=false){
   if(busy)return;
-  if(!canLeave()){
-   if(followLink)window.history.replaceState(null,'','#finance');
+  const origin=location.hash;
+  if(!await canLeave()){
+   if(followLink&&location.hash===origin)window.history.replaceState(null,'','#finance');
    return;
   }
   if(!followLink&&location.hash.startsWith('#finance/')){
@@ -125,7 +128,7 @@ export function Finance({org,locale,canWrite,active}:{org:string;locale:Locale;c
   const [i,p]=await fetchLists();setInvoiceRows(i);setPaymentRows(p);
  }
  async function recordFull(row:Receivable){
-  if(busy||quickLock.current||!canWrite||!canLeave())return;
+  if(busy||quickLock.current||!canWrite||!await canLeave())return;
   const paidOn=today(),key=[mode,row.invoice_id,row.open_total,paidOn].join(':');
   const id=quickPending.current?.key===key?quickPending.current.id:crypto.randomUUID();
   quickPending.current={key,id};quickLock.current=true;setBusy(true);setNotice(null);
@@ -208,7 +211,7 @@ export function Finance({org,locale,canWrite,active}:{org:string;locale:Locale;c
      {(choicePage>0||choices.length===25)&&<div className="document-pagination">{choicePage>0&&<button className="secondary-button" type="button" onClick={()=>setChoicePage(choicePage-1)}>{t.prev}</button>}
       {choices.length===25&&<button className="secondary-button" type="button" onClick={()=>setChoicePage(choicePage+1)}>{t.next}</button>}</div>}
     </div>}
-    <div className="finance-form-footer"><strong>{t.unallocated}: {money(remaining,locale)}</strong><button className="secondary-button" type="button" onClick={()=>{if(canLeave()){setEditor(null);setDirty(false)}}}>{t.cancel}</button>
+    <div className="finance-form-footer"><strong>{t.unallocated}: {money(remaining,locale)}</strong><button className="secondary-button" type="button" onClick={async()=>{if(await canLeave()){setEditor(null);setDirty(false)}}}>{t.cancel}</button>
      <button className="primary-button" type="submit"><Icon name="check"/>{editor.receiptId?t.saveMatch:t.save}</button></div>
    </fieldset>
   </form>}

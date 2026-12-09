@@ -1,3 +1,4 @@
+import {ConfirmationProvider} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 import {messages,initialLocale,saveLocale,type Locale} from './i18n';
@@ -85,8 +86,8 @@ function App(){
  }
  function reauthenticate(){setUser(null);setPassword('');setSecondNeeded(false);setError(false);setLimited(false)}
  async function signOut(){setBusy(true);setError(false);try{await logout();setUser(null)}catch{setError(true)}finally{setBusy(false)}}
- function openTaxReviewYear(year:number){
-  if(taxReviewRef.current?.openYear(year))location.hash='#tax-review';
+ async function openTaxReviewYear(year:number){
+  if(await taxReviewRef.current?.openYear(year))location.hash='#tax-review';
  }
  const language=<select id="locale" aria-label={t.language} value={locale} onChange={e=>setLocale(e.target.value==='en'?'en':'sl')}><option value="sl">Slovenščina</option><option value="en">English</option></select>;
  const appearance=themeCopy[locale];
@@ -94,7 +95,7 @@ function App(){
   onChange={e=>setTheme(normalizeTheme(e.target.value))}>
   <option value="system">{appearance.system}</option><option value="light">{appearance.light}</option><option value="dark">{appearance.dark}</option>
  </select>;
- return <div className={user?'layout':'auth-shell'}>
+ return <ConfirmationProvider locale={locale}><div className={user?'layout':'auth-shell'}>
   <a className="skip-link" href="#main-content">{n.skip}</a>
   {user&&<aside className="sidebar">
    <a className="brand-link" href="#overview" aria-label="MyBiz"><Brand/></a>
@@ -145,6 +146,6 @@ function App(){
     onChange={e=>setSecondFactor(e.target.value)}/><small>{n.secondHelp}</small></>}
     <button disabled={busy}>{t.login}<Icon name="arrow" size={17}/></button></form></section>}
   </main>
- </div>;
+ </div></ConfirmationProvider>;
 }
 createRoot(document.getElementById('root')!).render(<App/>);

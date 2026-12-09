@@ -1,3 +1,4 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
@@ -45,6 +46,7 @@ function date(value:string,locale:Locale){
 }
 
 export function FilingArchive({org,year,revision,locale,canWrite,active,onDirtyChange}:{org:string;year:number;revision:number;locale:Locale;canWrite:boolean;active:boolean;onDirtyChange:(dirty:boolean)=>void}){
+ const ask=useConfirm();
  const t=copy[locale],root='/api/v1/organizations/'+org+'/tax/filing-archive/'+year;
  const [result,setResult]=useState<Page>({rows:[],hasNext:false}),[page,setPage]=useState(0),[q,setQ]=useState(''),[refresh,reload]=useState(0);
  const [selected,setSelected]=useState<Filing|null>(null),[draft,setDraft]=useState<Draft|null>(null),[dirty,setDirty]=useState(false);
@@ -74,9 +76,9 @@ export function FilingArchive({org,year,revision,locale,canWrite,active,onDirtyC
   return()=>{clearTimeout(timer);abort.abort()};
  },[root,active,q,page,refresh]);
  function focus(){requestAnimationFrame(()=>detail.current?.focus())}
- function leave(){return !dirty||window.confirm(t.discard)}
- function start(prior?:Filing){
-  if(!leave())return;
+ async function leave(){return !dirty||await ask(t.discard,'discard')}
+ async function start(prior?:Filing){
+  if(!await leave())return;
   setNotice(null);setDirty(false);
   setDraft({id:crypto.randomUUID(),kind:prior?'CORRECTION':'ORIGINAL',edpReference:'',filedOn:today(),
    reviewRevision:null,priorId:prior?.id??null,priorRef:prior?.edp_reference??'',note:''});focus();
@@ -90,7 +92,7 @@ export function FilingArchive({org,year,revision,locale,canWrite,active,onDirtyC
   }finally{setBusy(false)}
  }
  async function open(id:string){
-  if(!leave())return;
+  if(!await leave())return;
   await run(async()=>{setSelected(await get<Filing>('/'+id));setDraft(null);setDirty(false);setReason('');focus()});
  }
  async function save(e:FormEvent){
@@ -137,7 +139,7 @@ export function FilingArchive({org,year,revision,locale,canWrite,active,onDirtyC
       </div>
       {(revision>0||draft.reviewRevision)&&<label className="tax-confirm"><input id="filing-link-review" type="checkbox" checked={draft.reviewRevision!==null}
        onChange={e=>patch({reviewRevision:e.target.checked?revision:null})}/>{t.link} ({t.revision} {draft.reviewRevision??revision})</label>}
-      <div className="finance-form-footer"><button type="button" className="secondary-button" onClick={()=>{if(leave()){setDraft(null);setDirty(false);focus()}}}>{t.cancel}</button>
+      <div className="finance-form-footer"><button type="button" className="secondary-button" onClick={async()=>{if(await leave()){setDraft(null);setDirty(false);focus()}}}>{t.cancel}</button>
        <button className="primary-button" type="submit"><Icon name="check"/>{t.save}</button></div>
      </fieldset>
     </form>:selected?<div className="paper-card expense-summary filing-summary">

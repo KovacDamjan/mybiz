@@ -1,3 +1,4 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
@@ -26,6 +27,7 @@ const copies={
  revisit:'After this change you must sign in again. Previous sessions have ended.',continue:'Saved. Go to sign-in',remaining:'Unused recovery codes'}
 };
 export function AccountSecurity({locale,active,onReauthenticate}:{locale:Locale;active:boolean;onReauthenticate:()=>void}){
+ const ask=useConfirm();
  const t=copies[locale];
  const [status,setStatus]=useState<Status|null>(null),[pending,setPending]=useState<Enrollment|null>(null);
  const [codes,setCodes]=useState<string[]>([]),[disabled,setDisabled]=useState(false),[loading,setLoading]=useState(false);
@@ -62,7 +64,7 @@ export function AccountSecurity({locale,active,onReauthenticate}:{locale:Locale;
   catch(e){setError((e as Error).message==='409'?'expired':'error')}finally{setCode('');setBusy(false)}
  }
  async function disable(e:FormEvent){
-  e.preventDefault();if(busy||!window.confirm(t.disableHint))return;
+  e.preventDefault();if(busy||!await ask(t.disableHint,'disable'))return;
   setBusy(true);setError(null);
   try{await post<void>('disable',{password,code});setDisabled(true)}
   catch{setError('error')}finally{setPassword('');setCode('');setBusy(false)}

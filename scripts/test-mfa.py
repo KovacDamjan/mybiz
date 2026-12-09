@@ -208,7 +208,9 @@ def browser():
             type_text("#mfa-disable input[type=password]",PASSWORD)
             type_text("#mfa-disable input[autocomplete=one-time-code]",codes[1])
             click("#mfa-disable button[type=submit]")
-            call("POST",root+"/alert/accept",{})
+            wait(lambda: js("return document.querySelector('#mybiz-confirmation[open] h2')?.textContent==='Izklop dvostopenjske prijave';"))
+            assert js("return document.activeElement?.hasAttribute('data-confirm-cancel');")
+            click("#mybiz-confirmation [data-confirm-accept]")
             wait(lambda: js("return !!document.querySelector('#account-security .mfa-card > button');"))
             print("MFA browser passed: enroll, recovery-code sign-in, localized mobile view, and disable.")
         finally:

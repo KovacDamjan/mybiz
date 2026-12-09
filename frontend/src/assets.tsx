@@ -1,3 +1,4 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
@@ -52,6 +53,7 @@ function date(value:string,locale:Locale){
 }
 
 export function Assets({org,locale,canWrite,active}:{org:string;locale:Locale;canWrite:boolean;active:boolean}){
+ const ask=useConfirm();
  const t=messages[locale],root='/api/v1/organizations/'+org+'/assets';
  const [page,setPage]=useState(0),[result,setResult]=useState<Page>({rows:[],hasNext:false});
  const [q,setQ]=useState(''),[status,setStatus]=useState<Status|''>(''),[rev,refresh]=useState(0);
@@ -96,15 +98,15 @@ export function Assets({org,locale,canWrite,active}:{org:string;locale:Locale;ca
    .catch(()=>{if(!abort.signal.aborted)setExpenseFailed(true)}),150);
   return()=>{clearTimeout(timer);abort.abort()};
  },[active,root,expenseQuery,occurrenceMoney]);
- function canDiscard(){return !dirty||window.confirm(t.discard)}
- function start(kind:Kind){
-  if(!canDiscard())return;
+ async function canDiscard(){return !dirty||await ask(t.discard,'discard')}
+ async function start(kind:Kind){
+  if(!await canDiscard())return;
   setPicked(null);setExpenses([]);setExpenseQuery('');setDirty(false);setNotice(null);
   setForm({id:crypto.randomUUID(),kind,description:'',occurredOn:today(),documentReference:'',amount:'',expenseId:'',note:''});reportFocus();
  }
  function patch(values:Partial<Form>){if(form){setForm({...form,...values});setDirty(true)}}
  async function open(id:string){
-  if(busy||!canDiscard())return;
+  if(busy||!await canDiscard())return;
   setBusy(true);setNotice(null);
   try{setSelected(await read<Asset>('/'+id));setForm(null);setDirty(false);reportFocus()}
   catch{setNotice({key:'error',error:true})}finally{setBusy(false)}
@@ -115,7 +117,7 @@ export function Assets({org,locale,canWrite,active}:{org:string;locale:Locale;ca
   if(amount!==null&&(!/^\d{1,22}(\.\d{1,2})?$/.test(amount)||!/[1-9]/.test(amount))){
    setNotice({key:'invalid',error:true});return;
   }
-  if(form.kind==='VOID'&&!window.confirm(t.inactive))return;
+  if(form.kind==='VOID'&&!await ask(t.inactive,'void'))return;
   setBusy(true);setNotice(null);
   try{
    const {id,kind,description,occurredOn,documentReference,expenseId,note}=form;
@@ -165,7 +167,7 @@ export function Assets({org,locale,canWrite,active}:{org:string;locale:Locale;ca
        <label className="expense-wide">{form.kind==='VOID'?t.reason:t.note}<input id="asset-note" maxLength={500}
         required={form.kind==='VOID'} value={form.note} onChange={e=>patch({note:e.target.value})}/></label>
       </div>
-      <div className="finance-form-footer"><button type="button" className="secondary-button" onClick={()=>{if(canDiscard()){setForm(null);setDirty(false);reportFocus()}}}>{t.cancel}</button>
+      <div className="finance-form-footer"><button type="button" className="secondary-button" onClick={async()=>{if(await canDiscard()){setForm(null);setDirty(false);reportFocus()}}}>{t.cancel}</button>
        <button className="primary-button" type="submit"><Icon name="check"/>{t.save}</button></div>
      </fieldset>
     </form>:selected?<div className="paper-card expense-summary">

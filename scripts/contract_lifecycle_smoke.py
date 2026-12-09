@@ -148,8 +148,22 @@ def verify_contract_browser(req, api, base, username, password):
             stop=row(used)+" [data-stop-contract]"
             eventually(lambda: available(remove) and available(stop))
             assert not available(row(used)+" [data-delete-contract]")
+            click("#theme option[value=dark]")
+            eventually(lambda: js("return getComputedStyle(document.documentElement).colorScheme==='dark';"))
             click(remove)
-            call("POST",root+"/alert/accept",{})
+            eventually(lambda: available("#mybiz-confirmation[open] [data-confirm-cancel]"))
+            assert js("""const modal=document.querySelector('#mybiz-confirmation');
+                return getComputedStyle(modal).backgroundColor===getComputedStyle(document.querySelector('.workspace-top')).backgroundColor
+                    && modal.getBoundingClientRect().width <= document.documentElement.clientWidth;""")
+            js("location.hash='#overview';")
+            eventually(lambda: not available("#mybiz-confirmation[open]"))
+            assert req(contracts+unused)["version"]==1, "Leaving the dialog must not delete"
+            click("nav a[href='#contracts']")
+            eventually(lambda: available(remove))
+            click(remove)
+            eventually(lambda: available("#mybiz-confirmation[open] [data-confirm-accept]"))
+            assert js("return document.activeElement?.hasAttribute('data-confirm-cancel');")
+            click("#mybiz-confirmation [data-confirm-accept]")
             eventually(lambda: not available(row(unused)+" [data-document-id]") and req(contracts+unused,404) is None)
             click(stop)
             eventually(lambda: not available(stop))
@@ -160,7 +174,9 @@ def verify_contract_browser(req, api, base, username, password):
             delete=f"#invoice-drafts li:has([data-document-id='{generated}']) [data-delete-draft]"
             eventually(lambda: available(delete))
             click(delete)
-            call("POST",root+"/alert/accept",{})
+            eventually(lambda: available("#mybiz-confirmation[open] [data-confirm-accept]"))
+            assert js("return document.activeElement?.hasAttribute('data-confirm-cancel');")
+            click("#mybiz-confirmation [data-confirm-accept]")
             eventually(lambda: not available(delete))
             assert req(contracts+used+"/runs")[0]["draftId"] is None
             click("nav a[href='#contracts']")

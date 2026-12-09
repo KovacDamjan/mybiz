@@ -1,3 +1,4 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useImperativeHandle,useRef,useState,type FormEvent,type Ref} from 'react';
 import {csrf} from './auth';
 import {Icon} from './icons';
@@ -374,10 +375,11 @@ function suggestionPath(year:number,from:string,through:string){
  return year+'/revenue-suggestion?'+new URLSearchParams({from,through});
 }
 
-export type TaxReviewNavigation={openYear:(year:number)=>boolean};
+export type TaxReviewNavigation={openYear:(year:number)=>Promise<boolean>};
 export function TaxReview({org,locale,canWrite,active,navigation}:{
  org:string;locale:Locale;canWrite:boolean;active:boolean;navigation:Ref<TaxReviewNavigation>
 }){
+ const ask=useConfirm();
  const t=copies[locale],root='/api/v1/organizations/'+org+'/tax/annual-review/';
  const pt=printCopies[locale];
  const [year,setYear]=useState(yearNow),[invalidYear,setInvalidYear]=useState(false);
@@ -443,9 +445,9 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
   }
  },[active]);
  useEffect(()=>{if(active&&notice)conflictAlert.current?.focus()},[active,notice]);
- function leave(){return !dirty||window.confirm(t.discard)}
- function openRevision(value:number|null){
-  if(busy||importing||!leave())return;
+ async function leave(){return !dirty||await ask(t.discard,'discard')}
+ async function openRevision(value:number|null){
+  if(busy||importing||!await leave())return;
   setPrintError(false);
   setDirty(false);setNotice(null);setAck(false);setRevision(value);setReload(x=>x+1);
  }
@@ -456,9 +458,9 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
   if(n<1900||n>9998){setInvalidYear(true);yearField.current?.focus();return}
   selectYear(n);
  }
- function selectYear(n:number){
+ async function selectYear(n:number){
   setInvalidYear(false);
-  if((dirty||(archiveDirty&&n!==year))&&!window.confirm(t.discard)){
+  if((dirty||(archiveDirty&&n!==year))&&!await ask(t.discard,'discard')){
    if(yearField.current)yearField.current.value=String(year);
    return false;
   }
@@ -467,10 +469,10 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
   setDirty(false);setAck(false);setNotice(null);setRevision(null);setPastPages([]);setYear(n);setReload(x=>x+1);
   return true;
  }
- useImperativeHandle(navigation,()=>({openYear(n){
+ useImperativeHandle(navigation,()=>({async openYear(n){
   if(busy||importing||!Number.isInteger(n)||n<1900||n>9998)return false;
   // Opening the same tax year from Calendar must not discard the current work.
-  if(n!==year&&!selectYear(n))return false;
+  if(n!==year&&!await selectYear(n))return false;
   if(n===year&&yearField.current)yearField.current.value=String(year);
   setInvalidYear(false);
   focusOnAccess.current=true;
@@ -493,7 +495,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
    const suggested=suggestedInputs(draft,data.rows,t.invoiceSource);
    if(!suggested){setNotice({key:'invoiceLimit',error:true});return}
    if(suggested.accountingRevenue&&draft.accountingRevenue&&
-      draft.accountingRevenue!==evidenceWireTotal(draft.revenueItems??[])&&!window.confirm(t.invoiceReplace))return;
+      draft.accountingRevenue!==evidenceWireTotal(draft.revenueItems??[])&&!await ask(t.invoiceReplace,'replace'))return;
    patch(suggested);
   }catch{if(!controller.signal.aborted)setNotice({key:'invoiceError',error:true})}
   finally{if(!controller.signal.aborted){setImporting(false);importRequest.current=null}}

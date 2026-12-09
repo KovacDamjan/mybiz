@@ -1,0 +1,22 @@
+.mybiz-confirmation {
+ box-sizing:border-box; width:min(30rem,calc(100% - 2rem)); max-height:calc(100dvh - 2rem);
+ margin:auto; padding:clamp(1rem,4vw,1.45rem); overflow:auto;
+ border:1px solid var(--line); border-radius:var(--radius);
+ color:var(--ink); background:var(--surface); box-shadow:0 1.25rem 3.5rem #09182755;
+}
+.mybiz-confirmation::backdrop { background:#09182770; }
+.confirmation-heading,.confirmation-actions { display:flex; align-items:center; gap:.65rem; }
+.confirmation-mark {
+ display:grid; place-items:center; flex:0 0 2.2rem; height:2.2rem; border-radius:.6rem;
+ color:var(--accent); background:var(--soft); border:1px solid var(--line);
+}
+.mybiz-confirmation h2 { margin:0; font-size:1.15rem; overflow-wrap:anywhere; }
+.mybiz-confirmation p { margin:.85rem 0 1.1rem; color:var(--muted); overflow-wrap:anywhere; }
+.confirmation-actions { justify-content:flex-end; flex-wrap:wrap; }
+.confirmation-actions > button { min-height:2.6rem; }
+.confirmation-danger {
+ background:#9e3038; color:white; border:1px solid #9e3038; border-radius:.6rem;
+ padding:.45rem .8rem; font-weight:700; cursor:pointer;
+}
+.confirmation-danger:hover { background:#832730; }
+@media(max-width:365px){ .confirmation-actions > button { flex:1 1 8rem; } }

@@ -1,3 +1,4 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {csrf} from './auth';
 import type {Locale} from './i18n';
@@ -71,6 +72,7 @@ const decimals=(raw:string|number|undefined,scale:number)=>{
 };
 
 export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite:boolean}){
+ const ask=useConfirm();
  const t=labels[locale],g=guide[locale],v=vatUi[locale],base='/api/v1/organizations/'+encodeURIComponent(org);
  const [data,setData]=useState<Record<Kind,Row[]>>({categories:[],units:[],products:[]});
  const [vatRates,setVatRates]=useState<VatRates>(unresolvedVatRates);
@@ -97,9 +99,9 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
  useEffect(()=>{let alive=true;request(base+'/invoice-settings/vat-rates').then(x=>{if(alive)setVatRates(x)}).catch(()=>{if(alive)setVatRates(unresolvedVatRates)});return()=>{alive=false}},[base,reload]);
  useEffect(()=>{if(draft?.mode==='duplicate')codeField.current?.focus();else if(draft)formField.current?.focus()},[draft?.row.id,draft?.mode]);
 
- const canLeave=()=>!dirty||window.confirm(t.discard);
- function open(mode:Work['mode'],element:HTMLElement,source?:Row){
-  if(!canLeave())return;
+ const canLeave=async()=>!dirty||await ask(t.discard,'discard');
+ async function open(mode:Work['mode'],element:HTMLElement,source?:Row){
+  if(!await canLeave())return;
   opener.current=element;setHistory(null);setDirty(false);setSaved(false);setError(null);
   const row=source?{...source,price:source.price_text??source.price,discount:source.discount_text??source.discount}:blank();
   if(mode==='new'&&tab==='products'){
@@ -140,8 +142,8 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
   fold([x.name,x.code,x.symbol,x.description,category(x),unit(x)].filter(Boolean).join(' ')).includes(needle))
   .sort((a,b)=>a.name.localeCompare(b.name,locale==='sl'?'sl-SI':'en-GB')||(a.code??'').localeCompare(b.code??'')):[];
  function sectionLabel(key:Tab){return key==='vat'?g.vat:key==='transfer'?g.import:t[key]}
- function selectSection(key:Tab){
-  if(key===tab||busy||!canLeave())return;
+ async function selectSection(key:Tab){
+  if(key===tab||busy||!await canLeave())return;
   setTab(key);setDraft(null);setHistory(null);setDirty(false);setSearch('');setFilter('all');setSaved(false);setError(null);
  }
  const addLabel=tab==='products'?g.add:tab==='categories'?g.newCategory:g.newUnit;
@@ -221,8 +223,8 @@ export function Catalog({org,locale,canWrite}:{org:string;locale:Locale;canWrite
       {canWrite&&<button type="button" className="secondary-button" disabled={busy} onClick={e=>open('edit',e.currentTarget,x)}>{t.edit}</button>}
       {tab==='products'&&<details className="catalog-row-options"><summary>{g.moreActions}</summary><div>
        {canWrite&&<button type="button" data-catalog-action="duplicate" disabled={busy} onClick={e=>open('duplicate',e.currentTarget,x)}>{t.duplicate}</button>}
-       <button type="button" data-catalog-action="history" disabled={busy} onClick={e=>{
-        if(!canLeave())return;opener.current=e.currentTarget;setDraft(null);setDirty(false);setHistory(x);setError(null)}}>{t.history}</button>
+       <button type="button" data-catalog-action="history" disabled={busy} onClick={async e=>{
+        const trigger=e.currentTarget;if(!await canLeave())return;opener.current=trigger;setDraft(null);setDirty(false);setHistory(x);setError(null)}}>{t.history}</button>
       </div></details>}
      </div>
     </li>)}</ul>}

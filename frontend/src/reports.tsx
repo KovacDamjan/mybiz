@@ -1,8 +1,9 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {Icon} from './icons';
 import {openAnnualPrint} from './annual-report-print';
 import {type Locale} from './i18n';
-import {AnnualInvoiceTarget,confirmTargetDiscard,type TargetGuard} from './annual-invoice-target';
+import {AnnualInvoiceTarget,targetDiscardMessage,type TargetGuard} from './annual-invoice-target';
 import {AnnualIssuedInvoices} from './annual-issued-invoices';
 
 type Amounts={invoiced:string;received:string;recordedExpenses:string};
@@ -44,6 +45,7 @@ export function formatMoney(value:string,locale:Locale){
 }
 
 export function Reports({org,locale,active,canWrite}:{org:string;locale:Locale;active:boolean;canWrite:boolean}){
+ const ask=useConfirm();
  const t=annualReportCopy[locale],root='/api/v1/organizations/'+org+'/reports/annual';
  const [year,setYear]=useState(()=>reportYearFromRoute()??currYear()),[invalidYear,setInvalidYear]=useState(false);
  const yearField=useRef<HTMLInputElement>(null);
@@ -61,10 +63,11 @@ export function Reports({org,locale,active,canWrite}:{org:string;locale:Locale;a
    .finally(()=>{if(!abort.signal.aborted)setLoading(false)});
   return()=>abort.abort();
  },[root,active,year,revision]);
- function show(value:number,fromRoute=false){
+ async function show(value:number,fromRoute=false){
   if(!Number.isInteger(value)||value<1900||value>9998)return;
-  if(targetGuard.busy||(value!==year&&targetGuard.dirty&&!confirmTargetDiscard(locale))){
-   if(fromRoute)history.replaceState(null,'','#reports/'+year);
+  const origin=location.hash;
+  if(targetGuard.busy||(value!==year&&targetGuard.dirty&&!await ask(targetDiscardMessage(locale),'discard'))){
+   if(fromRoute&&location.hash===origin)history.replaceState(null,'','#reports/'+year);
    if(yearField.current)yearField.current.value=String(year);
    setInvalidYear(false);return;
   }

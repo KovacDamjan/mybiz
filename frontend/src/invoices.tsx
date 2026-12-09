@@ -1,3 +1,4 @@
+import {useConfirm} from './confirmation-dialog';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {type Locale} from './i18n';
 import {csrf} from './auth';
@@ -132,6 +133,7 @@ const invoiceHub={
  en:{title:'Invoices',listIntro:'Find your drafts and issued invoices, or start a new one.',create:'New invoice',back:'Back to invoices',newDraft:'New invoice',editDraft:'Edit draft',noNumber:'Unnumbered',reference:'Number',customer:'Customer',date:'Date',amount:'Amount',status:'Status',actions:'Actions',search:'Search by customer or invoice number',noMatches:'No invoices match these filters.',draft:'Draft',test:'Test-issued',issued:'Issued',issue:'Issue',more:'More',previewNote:'Preview does not assign a number.',testNote:'For testing only. This is not a valid invoice.'}
 };
 export function Invoices({org,locale,canWrite,active,quote=false,recurring=false,issuerRevision=0}:{org:string;locale:Locale;canWrite:boolean;active:boolean;quote?:boolean;recurring?:boolean;issuerRevision?:number}){
+ const ask=useConfirm();
  const ca=contractActions[locale],qt=quoteLabels[locale], ct=contractLabels[locale], t=recurring?{...label[locale],...ct}:quote?{...label[locale],...qt}:label[locale];
  const base='/api/v1/organizations/'+org, sectionId=recurring?'contracts':quote?'quotes':'invoice-drafts', path=recurring?'/recurring-contracts':'/'+sectionId;
  const invoice=!quote&&!recurring, actions=invoiceActions[locale], hub=invoiceHub[locale];
@@ -182,15 +184,16 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  },[pdfDocument]);
  function change(p:Partial<Draft>){setRunResult(null);setDraft(d=>d?{...d,...p}:d);setDirty(true);setReadiness(null);setOfficial(null);setNotice(null)}
  function replace(d:Draft){setWorkMessage(null);setCopyState(null);setHistory(null);setHistoryPage(0);setRunResult(null);setDraft(d);setSnapshot(null);setReadiness(null);setOfficial(null);setPreview(false);setDirty(false);setNotice(null)}
- const canReplace=()=>!dirty||window.confirm(t.unsaved);
+ const canReplace=async()=>!dirty||await ask(t.unsaved,'discard');
  function clearInvoiceLink(){
   if(location.hash.startsWith('#'+sectionId+'/')){
    handledHash.current='';window.history.replaceState(null,'','#'+sectionId);
   }
  }
  async function open(id:string,followLink=false){
-  if(!canReplace()){
-   if(followLink)window.history.replaceState(null,'','#'+sectionId);
+  const origin=location.hash;
+  if(!await canReplace()){
+   if(followLink&&location.hash===origin)window.history.replaceState(null,'','#'+sectionId);
    return;
   }
   if(!followLink)clearInvoiceLink();
@@ -231,7 +234,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    const buyer=fresh.find(p=>p.id===draft.partnerId&&p.active&&p.country==='SI'&&(p.kind==='CUSTOMER'||p.kind==='BOTH'));
    const fields=isTest?snapshot!:draft;
    const initial={...blank(),pricesIncludeVat:true};
-   if(draft.domesticStandardVat&&!draft.pricesIncludeVat&&!window.confirm(v.confirmConvert))return;
+   if(draft.domesticStandardVat&&!draft.pricesIncludeVat&&!await ask(v.confirmConvert,'convert'))return;
    const lines=fields.lines.map(item=>{const {description,unit,quantity,price,discount}=item;return ({
     key:crypto.randomUUID(),productId:null,description,unit,quantity:tidy(quantity),price:tidy(price),discount:tidy(discount),
     vatRateCode:rateFor('vatRateCode' in item?item.vatRateCode as VatRateCode|null:undefined)
@@ -266,7 +269,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   try{await loadPdf(id,version,test)}catch{setNotice('error')}finally{setBusy(false)}
  }
  async function deleteDraft(id:string,version:number){
-  if(!invoice||!canWrite||busy||!window.confirm(actions.deletePrompt))return;
+  if(!invoice||!canWrite||busy||!await ask(actions.deletePrompt,'delete'))return;
   setBusy(true);setNotice(null);setWorkMessage(null);
   try{
    const token=await csrf(),r=await fetch(base+path+'/'+id+'?version='+version,{method:'DELETE',headers:{[token.headerName]:token.token}});
@@ -278,14 +281,14 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   }catch(e){if(e instanceof Error&&e.message==='409')setWorkMessage('deleteConflict');else setNotice('error')}
   finally{setBusy(false)}
  }
- function backToInvoices(){
-  if(!canReplace()||busy)return;
+ async function backToInvoices(){
+  if(!await canReplace()||busy)return;
   clearInvoiceLink();setDraft(null);setDirty(false);setSnapshot(null);setPreview(false);setReadiness(null);setOfficial(null);setNotice(null);setWorkMessage(null);
   if(stage==='TEST'){setStage('WORK');setRows([]);setPage(0);setLoading(true);}
   requestAnimationFrame(()=>document.getElementById(sectionId+'-heading')?.focus());
  }
- function pickStage(next:InvoiceStage){
-  if(next===stage||busy||!canReplace())return;
+ async function pickStage(next:InvoiceStage){
+  if(next===stage||busy||!await canReplace())return;
   clearInvoiceLink();setStage(next);setPage(0);setRows([]);setLoading(true);
   setDraft(null);setDirty(false);setSnapshot(null);setReadiness(null);setOfficial(null);setPreview(false);setWorkMessage(null);setNotice(null);
  }
@@ -309,7 +312,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   if(!recurring||!canWrite||busy)return;
   // Do not discard an edited contract merely to stop its saved schedule.
   if(dirty)return;
-  if(remove&&!window.confirm(ca.prompt))return;
+  if(remove&&!await ask(ca.prompt,'delete'))return;
   setBusy(true);setNotice(null);setContractNotice(null);
   try{
    const token=await csrf(),headers={[token.headerName]:token.token};
@@ -432,7 +435,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  const buyer=draft&&(snapshot?.buyer.name??(quote&&!dirty?draft.savedBuyerName:null)??partners.find(p=>p.id===draft.partnerId)?.name);
  const g=guides[locale],activeServices=products.filter(p=>p.active);
  const focusBuyer=()=>requestAnimationFrame(()=>document.getElementById(sectionId+'-buyer')?.focus());
- const startNew=()=>{if(canReplace()){
+ const startNew=async()=>{if(await canReplace()){
   clearInvoiceLink();const initial={...blank(),...(invoice?{pricesIncludeVat:true}:{})};replace(recurring?{...initial,dueDate:'',title:'',active:false,intervalMonths:1}:quote?{...initial,dueDate:dueDate(initial.invoiceDate,30)}:initial);
   if(invoice){if(stage==='TEST'||stage==='ISSUED')switchStageForNewDraft();setSearchText('');setSearch('');focusBuyer();}
  }};
