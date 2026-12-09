@@ -1459,6 +1459,32 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#expenses .expense-detail')?.textContent.includes('SUP-011');"))
             assert js("return document.querySelector('#expenses .expense-detail').textContent.includes('Archived');")
             print("Browser partner links passed: exact invoice, quote, contract, receipt and archived expense on 390px plus refreshed catalog")
+            if live_issue:
+                # The actual issued, unpaid invoice must become evidence, not just
+                # an amount in the separate annual business overview.
+                current = js("return new Intl.DateTimeFormat('en',{timeZone:'Europe/Ljubljana',year:'numeric'}).format(new Date());")
+                click("nav a[href='#tax-review']")
+                eventually(lambda: js("return !!document.querySelector('#tax-year');"))
+                replace_text("#tax-year", current)
+                click("#tax-review .report-controls button")
+                eventually(lambda: js("return document.querySelector('#tax-period-end')?.value===arguments[0]+'-12-31';", current))
+                tax_state = call("POST",root+"/execute/async",{"script":"""
+                    const [year,done]=arguments;
+                    (async()=>{
+                        const me=await (await fetch('/api/v1/auth/me')).json();
+                        const url='/api/v1/organizations/'+me.organizations[0].id+'/tax/annual-review/'+year;
+                        const [review,suggestion]=await Promise.all([fetch(url).then(r=>r.json()),
+                            fetch(url+'/revenue-suggestion?from='+year+'-01-01&through='+year+'-12-31').then(r=>r.json())]);
+                        done([review.revision,suggestion.rows]);
+                    })().catch(error=>done([String(error),[]]));
+                ""","args":[current]})
+                assert any(row["id"]==catalog_invoice and row["amount"]=="13.46" for row in tax_state[1]), tax_state
+                if tax_state[0]==0:
+                    total = str(sum(int(row["amount"].replace(".","")) for row in tax_state[1]))
+                    total = total.zfill(3)
+                    assert js("return document.querySelector('#tax-accountingRevenue')?.value===arguments[0] && [...document.querySelectorAll('#revenue-evidence [data-evidence=ISSUED_INVOICE]')].some(item=>item.textContent.includes('13.46'));", total[:-2]+"."+total[-2:])
+                print("Browser FURS verified: real unpaid invoice available as revenue evidence and prefilled for a new review.")
+
 
         finally:
             try:

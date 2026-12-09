@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {Icon} from './icons';
 import {type Locale} from './i18n';
 
-type Source={id:string;reference:string;buyer:string;amount:string;issuedOn:string;serviceOn:string|null};
+export type Source={id:string;reference:string;buyer:string;amount:string;issuedOn:string;serviceOn:string|null};
 export type RevenueItem={kind:'ISSUED_INVOICE'|'EXTERNAL';invoiceId:string|null;reference:string;amount:string;
  note:string;issuedOn:string|null;serviceOn:string|null};
 const copies={
@@ -43,6 +43,11 @@ function display(value:string,locale:Locale){
  return locale==='sl'?sign+normalized+','+fraction+' €':sign+'€'+normalized+'.'+fraction;
 }
 
+export function itemFromInvoice(source:Source):RevenueItem{
+ return {kind:'ISSUED_INVOICE',invoiceId:source.id,reference:source.reference,amount:source.amount,
+  note:'',issuedOn:source.issuedOn,serviceOn:source.serviceOn};
+}
+
 export function RevenueEvidence({root,locale,readonly,items,periodStart,periodEnd,onChange,onUseTotal}:{root:string;locale:Locale;readonly:boolean;
  periodStart:string|null;periodEnd:string|null;
  items:RevenueItem[];onChange:(items:RevenueItem[])=>void;onUseTotal:(total:string)=>void}){
@@ -77,8 +82,7 @@ export function RevenueEvidence({root,locale,readonly,items,periodStart,periodEn
  function patch(i:number,update:Partial<RevenueItem>){onChange(items.map((entry,j)=>i===j?{...entry,...update}:entry))}
  function include(source:Source){
   if(items.length>=120||items.some(x=>x.invoiceId===source.id))return;
-  onChange([...items,{kind:'ISSUED_INVOICE',invoiceId:source.id,reference:source.reference,amount:source.amount,
-   note:'',issuedOn:source.issuedOn,serviceOn:source.serviceOn}]);
+  onChange([...items,itemFromInvoice(source)]);
  }
  function external(){
   if(items.length>=120)return;

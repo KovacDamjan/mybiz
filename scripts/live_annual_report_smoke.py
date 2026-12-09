@@ -32,5 +32,19 @@ def verify_live_annual_report(req, api, year, month, exempt_book, standard_book)
         rows = req(tax_root + "?q=" + detail["reference"])["rows"]
         item = next(row for row in rows if row["id"] == ident)
         assert item["amount"] == (detail.get("netTotal") or detail["total"]), item
+    tax_report = api + f"/tax/annual-review/{year}"
+    bounds = f"?from={year}-01-01&through={year}-12-31"
+    suggestion = req(tax_report + "/revenue-suggestion" + bounds)
+    expected = {ident: detail["netTotal"] for ident, detail in ((exempt_id, exempt), (standard_id, standard))
+                if (detail.get("serviceStartOn") or detail["serviceOn"]).startswith(str(year))}
+    selected = {row["id"]: row["amount"] for row in suggestion["rows"]}
+    assert not suggestion["hasNext"] and {ident: amount for ident, amount in selected.items() if ident in ids} == expected, suggestion
+    # Compare against full-year results: if service started on another day,
+    # filtering to the date of issue must not silently include the full amount.
+    today = standard["issuedOn"]
+    narrow = req(tax_report + f"/revenue-suggestion?from={today}&through={today}")
+    assert ids.isdisjoint(row["id"] for row in narrow["rows"]), narrow
+    req(tax_report + f"/revenue-suggestion?from={year-1}-12-31&through={today}", 400)
+    req(f"/api/v1/organizations/{uuid4()}/tax/annual-review/{year}/revenue-suggestion" + bounds, 403)
     assert Decimal(standard["total"]) > Decimal(standard["netTotal"])
     print("Annual report verified: after issue, both real invoice types in correct year; gross for business, net for tax evidence; no drafts or tests.")

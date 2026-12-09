@@ -3,7 +3,7 @@ import {csrf} from './auth';
 import {Icon} from './icons';
 import {FilingArchive} from './filing-archive';
 import {AnnualDisclosure,disclosureReady,normalizeDisclosure,type Disclosure} from './annual-disclosure';
-import {RevenueEvidence,evidenceWireTotal,type RevenueItem} from './revenue-evidence';
+import {RevenueEvidence,evidenceWireTotal,itemFromInvoice,type RevenueItem,type Source} from './revenue-evidence';
 import {type Locale} from './i18n';
 import {openTaxPrint,type TaxPrintSection} from './tax-review-print';
 
@@ -24,7 +24,7 @@ const copies={
  unknown:'Še ni potrjeno',norm:'Dejanski prihodki in normirani odhodki',other:'Drugačen način',part:'Popoldanski s.p.',otherInsurance:'Drugačen ali spremenjen status',
  revenue:'Prihodki in uskladitve',revenueAmount:'Potrjeni prihodki po računovodskih pravilih (EUR)',revenueSource:'Vir zneska prihodkov',adjustment:'Neto uskladitev iz prejšnjega vnosa (EUR)',
  adjustmentHelp:'Starejši neto vnos se ne pretvori samodejno v povečanja ali zmanjšanja.',adjustmentSource:'Pojasnilo in vir uskladitve',
- refNote:'MyBiz ne prevzame zneska iz izdanih računov ali prejetih plačil.',reconciliation:'Akontacije in prispevki',
+ refNote:'MyBiz predizpolni prihodke iz izdanih računov brez DDV, tudi če še niso plačani. Plačila so ločeno v letnem poslovnem pregledu.',invoiceImport:'Prevzemi izdane račune za obdobje',invoiceScope:'Samodejno se upoštevajo računi, pri katerih sta izdaja in celotna storitev v izbranem obdobju. Račune na meji obdobja preveri v podlagi spodaj.',invoiceNone:'Ni primernih računov za samodejni prevzem.',invoiceError:'Računov ni bilo mogoče prevzeti. Poskusi znova.',invoiceLimit:'Več kot 120 postavk. Delni seštevek ni bil prevzet.',invoiceReplace:'Uporabi izračunani seštevek namesto vnesenega zneska?',invoiceSource:'Izdani računi v MyBiz',reconciliation:'Akontacije in prispevki',
  advanceEvidence:'Dodaj podlago za odmerjene akontacije',advanceHelp:'Vnesi obdobje in vir zneska. Uporabi podlago za odmerjene akontacije, ne potrdila o plačilu.',copyPeriod:'Uporabi datuma pregleda',advanceStart:'Podlaga velja od',advanceEnd:'Podlaga velja do',advanceSource:'Vir odmerjenih akontacij',
  ASSESSED_EVIDENCE_INCOMPLETE:'Vnesi odmerjeni znesek, obdobje podlage in vir.',
  ASSESSED_EVIDENCE_PERIOD_MISMATCH:'Obdobje odmerjenih akontacij se ne ujema z obdobjem pregleda.',
@@ -61,7 +61,7 @@ const copies={
  unknown:'Not confirmed',norm:'Actual revenue and flat-rate expenses',other:'Another regime',part:'Part-time sole proprietor',otherInsurance:'Different or changed status',
  revenue:'Revenue and adjustments',revenueAmount:'Confirmed accounting revenue (EUR)',revenueSource:'Source of accounting revenue',adjustment:'Net adjustment from an earlier entry (EUR)',
  adjustmentHelp:'An earlier net entry is never split into increases and decreases automatically.',adjustmentSource:'Explanation and source of adjustment',
- refNote:'MyBiz does not copy the amount from invoices or cash receipts.',reconciliation:'Tax advances and contributions',
+ refNote:'MyBiz fills draft revenue from issued invoices excluding VAT, even if unpaid. Receipts are separate in the annual business overview.',invoiceImport:'Use issued invoices for this period',invoiceScope:'Automatic inclusion requires both issuance and the full service to be in the period. Review boundary invoices in the evidence below.',invoiceNone:'No invoices qualify for automatic inclusion.',invoiceError:'Could not retrieve issued invoices. Try again.',invoiceLimit:'More than 120 items. No partial total was applied.',invoiceReplace:'Replace the entered amount with the calculated total?',invoiceSource:'MyBiz issued invoices',reconciliation:'Tax advances and contributions',
  advanceEvidence:'Add evidence for assessed advances',advanceHelp:'Enter the covered period and the source of the amount. Use a record of assessed advances, not a payment receipt.',copyPeriod:'Use review dates',advanceStart:'Evidence period start',advanceEnd:'Evidence period end',advanceSource:'Source of assessed advances',
  ASSESSED_EVIDENCE_INCOMPLETE:'Enter the assessed amount, the evidence period and its source.',
  ASSESSED_EVIDENCE_PERIOD_MISMATCH:'The assessed-advance period does not match the review period.',
@@ -360,6 +360,20 @@ function reviewField(blocker:CopyKey,year:number,v:Inputs):string|undefined{
  }
 }
 
+type Suggestion={rows:Source[];hasNext:boolean};
+function suggestedInputs(input:Inputs,rows:Source[],source:string):Partial<Inputs>|null{
+ const prior=input.revenueItems??[];
+ const ids=new Set(prior.map(item=>item.invoiceId));
+ const items=[...prior,...rows.filter(row=>!ids.has(row.id)).map(itemFromInvoice)];
+ if(items.length>120)return null;
+ const sum=evidenceWireTotal(items);
+ if(sum===null||sum.startsWith('-'))return {revenueItems:items};
+ return {revenueItems:items,accountingRevenue:sum,revenueSource:input.revenueSource||source};
+}
+function suggestionPath(year:number,from:string,through:string){
+ return year+'/revenue-suggestion?'+new URLSearchParams({from,through});
+}
+
 export type TaxReviewNavigation={openYear:(year:number)=>boolean};
 export function TaxReview({org,locale,canWrite,active,navigation}:{
  org:string;locale:Locale;canWrite:boolean;active:boolean;navigation:Ref<TaxReviewNavigation>
@@ -379,6 +393,12 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
  const [archiveDirty,setArchiveDirty]=useState(false);
  const pending=useRef<{signature:string;id:string}|null>(null);
  const [loadError,setLoadError]=useState(false);
+ const [importing,setImporting]=useState(false);
+ const importRequest=useRef<AbortController|null>(null);
+ useEffect(()=>{
+  setImporting(false);
+  return()=>{importRequest.current?.abort();importRequest.current=null};
+ },[root,active,year,revision,reload]);
  const before=pastPages.at(-1);
  async function read<T>(path:string,signal:AbortSignal):Promise<T>{
   const r=await fetch(root+path,{cache:'no-store',signal});
@@ -390,7 +410,19 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
   if(loaded?.year===year&&(revision===null||revision===loaded.revision)&&dirty)return;
   const abort=new AbortController();setLoading(true);setLoadError(false);
   read<Review>(String(year)+(revision===null?'':'?revision='+revision),abort.signal)
-   .then(x=>{if(!abort.signal.aborted){setLoaded(x);setDraft(x.inputs);setDirty(false);setAck(false)}})
+    .then(async x=>{
+    let initial=x.inputs;
+    if(x.revision===0&&canWrite&&revision===null&&initial.periodStart&&initial.periodEnd){
+     const from=x.calendarStart??initial.periodStart;
+     try{
+      const data=await read<Suggestion>(suggestionPath(year,from,initial.periodEnd),abort.signal);
+      if(abort.signal.aborted)return;
+      if(data.hasNext)setNotice({key:'invoiceLimit',error:true});
+      else if(data.rows.length)initial={...initial,periodStart:from,...suggestedInputs(initial,data.rows,t.invoiceSource)};
+     }catch{if(!abort.signal.aborted)setNotice({key:'invoiceError',error:true})}
+    }
+    if(!abort.signal.aborted){setLoaded(x);setDraft(initial);setDirty(false);setAck(false)}
+   })
    .catch(()=>{if(!abort.signal.aborted){setLoadError(true);setLoaded(null);setDraft(null)}})
    .finally(()=>{if(!abort.signal.aborted)setLoading(false)});
   return()=>abort.abort();
@@ -413,12 +445,12 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
  useEffect(()=>{if(active&&notice)conflictAlert.current?.focus()},[active,notice]);
  function leave(){return !dirty||window.confirm(t.discard)}
  function openRevision(value:number|null){
-  if(busy||!leave())return;
+  if(busy||importing||!leave())return;
   setPrintError(false);
   setDirty(false);setNotice(null);setAck(false);setRevision(value);setReload(x=>x+1);
  }
  function chooseYear(e:FormEvent<HTMLFormElement>){
-  e.preventDefault();if(busy)return;
+  e.preventDefault();if(busy||importing)return;
   const raw=new FormData(e.currentTarget).get('year');
   const n=typeof raw==='string'&&/^[0-9]{4}$/.test(raw)?Number(raw):0;
   if(n<1900||n>9998){setInvalidYear(true);yearField.current?.focus();return}
@@ -436,7 +468,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
   return true;
  }
  useImperativeHandle(navigation,()=>({openYear(n){
-  if(busy||!Number.isInteger(n)||n<1900||n>9998)return false;
+  if(busy||importing||!Number.isInteger(n)||n<1900||n>9998)return false;
   // Opening the same tax year from Calendar must not discard the current work.
   if(n!==year&&!selectYear(n))return false;
   if(n===year&&yearField.current)yearField.current.value=String(year);
@@ -445,8 +477,29 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
   return true;
  }}));
  function patch(values:Partial<Inputs>){if(draft){setDraft({...draft,...values});setDirty(true);setAck(false)}}
+ function updateRevenueItems(items:RevenueItem[]){
+  const derived=draft?.revenueSource===copies.sl.invoiceSource||draft?.revenueSource===copies.en.invoiceSource;
+  const sum=derived?evidenceWireTotal(items):null;
+  patch({revenueItems:items,...(derived?{accountingRevenue:sum?.startsWith('-')?null:sum}:{})});
+ }
+ async function importInvoices(){
+  if(!draft?.periodStart||!draft.periodEnd||readonly||busy||loading||importing)return;
+  const controller=new AbortController();importRequest.current=controller;setImporting(true);setNotice(null);
+  try{
+   const data=await read<Suggestion>(suggestionPath(year,draft.periodStart,draft.periodEnd),controller.signal);
+   if(controller.signal.aborted)return;
+   if(data.hasNext){setNotice({key:'invoiceLimit',error:true});return}
+   if(!data.rows.length){setNotice({key:'invoiceNone'});return}
+   const suggested=suggestedInputs(draft,data.rows,t.invoiceSource);
+   if(!suggested){setNotice({key:'invoiceLimit',error:true});return}
+   if(suggested.accountingRevenue&&draft.accountingRevenue&&
+      draft.accountingRevenue!==evidenceWireTotal(draft.revenueItems??[])&&!window.confirm(t.invoiceReplace))return;
+   patch(suggested);
+  }catch{if(!controller.signal.aborted)setNotice({key:'invoiceError',error:true})}
+  finally{if(!controller.signal.aborted){setImporting(false);importRequest.current=null}}
+ }
  async function save(e:FormEvent){
-  e.preventDefault();if(!draft||loaded?.year!==year||loading||busy||revision!==null||!canWrite)return;
+  e.preventDefault();if(!draft||loaded?.year!==year||loading||busy||importing||revision!==null||!canWrite)return;
   const submitter=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement|null;
   const reviewed=submitter?.value==='reviewed';
   if(reviewed&&!ack)return;
@@ -583,7 +636,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
       </button>:t[k]}</li>;
      })}</ul>:<p>{t.complete}</p>}
     </section>
-    <fieldset className="document-fields" disabled={busy||readonly}>
+    <fieldset className="document-fields" disabled={busy||importing||readonly}>
      <div className="finance-fields">
       <label>{t.start}<input id="tax-period-start" type="date" min={year+'-01-01'} max={year+'-12-31'} value={draft.periodStart??''}
        onChange={e=>patch({periodStart:e.target.value||null})}/></label>
@@ -595,6 +648,9 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
        <option value="UNCONFIRMED">{t.unknown}</option><option value="PART_TIME">{t.part}</option><option value="OTHER_OR_CHANGED">{t.otherInsurance}</option></select></label>
      </div>
      <div className="tax-cluster"><h3>{t.revenue}</h3><p>{t.refNote}</p>
+      {!readonly&&<><p>{t.invoiceScope}</p><button id="tax-import-invoices" type="button" className="secondary-button"
+       disabled={busy||importing||!draft.periodStart||!draft.periodEnd||draft.periodStart>draft.periodEnd}
+       onClick={importInvoices}>{importing?t.loading:t.invoiceImport}</button></>}
       <div className="finance-fields">{amount('accountingRevenue',t.revenueAmount)}{reference('revenueSource',t.revenueSource)}
        {amount('adjustment',t.adjustment)}{reference('adjustmentSource',t.adjustmentSource)}</div><p>{t.adjustmentHelp}</p>
        <label className="tax-confirm"><input id="tax-directional" type="checkbox" checked={!!draft.directionalAdjustment}
@@ -609,7 +665,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
        </div></>}
       </div>
      <RevenueEvidence key={year+':'+(revision??'latest')} root={root+year} locale={locale} readonly={readonly}
-      items={draft.revenueItems??[]} periodStart={draft.periodStart} periodEnd={draft.periodEnd} onChange={items=>patch({revenueItems:items})}
+      items={draft.revenueItems??[]} periodStart={draft.periodStart} periodEnd={draft.periodEnd} onChange={updateRevenueItems}
       onUseTotal={total=>patch({accountingRevenue:total})}/>
      <AnnualDisclosure year={year} locale={locale} value={draft.disclosure} onChange={disclosure=>patch({disclosure})}/>
      <div className="tax-cluster"><h3>{t.reconciliation}</h3><p>{t.zero}</p>

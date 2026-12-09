@@ -96,6 +96,34 @@ public class AnnualTaxReviewController {
         return privateResponse(new SourcePage(rows.subList(0,Math.min(rows.size(),25)),rows.size()>25));
     }
 
+    @GetMapping("/{year}/revenue-suggestion")
+    public ResponseEntity<SourcePage> suggestedRevenue(Principal user,@PathVariable UUID org,@PathVariable int year,
+            @RequestParam LocalDate from,@RequestParam LocalDate through) {
+        access.require(user,org,false);checkYear(year);
+        if(from.getYear()!=year||through.getYear()!=year||through.isBefore(from))throw bad();
+        // Auto-fill only unambiguous in-period invoices. Cross-period documents
+        // remain available in the manual picker, with their dates shown.
+        var rows=db.query(invoiceQuery()+"""
+            and s.issued_on between ? and ?
+            and coalesce(nullif(i.snapshot->>'serviceStartDate',''),i.snapshot->>'serviceDate')>=?
+            and i.snapshot->>'serviceDate'<=?
+            and not exists (
+                select from (
+                    select distinct on(tax_year) inputs from annual_tax_review_revisions
+                    where organization_id=? and tax_year<>? and status='INPUTS_REVIEWED'
+                    order by tax_year,revision desc
+                ) other
+                cross join lateral jsonb_array_elements(
+                    case when jsonb_typeof(other.inputs->'revenueItems')='array'
+                         then other.inputs->'revenueItems' else '[]'::jsonb end) candidate
+                where candidate->>'invoiceId'=s.invoice_id::text
+            )
+            order by s.issued_on,s.invoice_id limit 121
+            """,AnnualTaxReviewController::invoice,org,LocalDate.of(year,1,1),LocalDate.of(year+1,1,1),
+            boundary(year),boundary(year+1),from,through,from.toString(),through.toString(),org,year);
+        return privateResponse(new SourcePage(rows.subList(0,Math.min(rows.size(),120)),rows.size()>120));
+    }
+
     @GetMapping("/{year}/history")
     public ResponseEntity<HistoryPage> history(Principal user,@PathVariable UUID org,@PathVariable int year,
             @RequestParam(required=false) Integer before) {
