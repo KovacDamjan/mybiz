@@ -23,3 +23,9 @@ Catalog edits never alter issued invoices; manual line overrides never alter cat
 On an issued invoice and in receivables, routine confirmation records the displayed outstanding amount and today’s Ljubljana date in one action, only for money already received. The separate edit action opens prefilled fields without writing; an edited receipt is written only on save. A changed balance or date requires a fresh view, duplicate retries record at most one receipt, and simultaneous full confirmations cannot overpay. Corrections use the existing audited reversal. No money is transferred.
 
 Default flow: reuse known values, offer a direct action for the common case, and disclose optional fields only on the explicit edit path. Keep a deliberate review only when the step needs a real decision (for example issuing an immutable invoice or permanently deleting fictional data).
+
+### Catalog acceptance
+
+The catalog opens on services with a prominent New service action, search and status filter. The service list shows names and exact prices first; duplicate and price history are secondary row actions. A routine new service needs only its name and price, with a default unit and generated code. Categories, units, VAT rates and CSV transfer remain directly reachable without crowding the list. Company settings have a single separate home.
+
+Recurring contracts can be deleted only before producing documents; pausing stops future generation while retaining history. Deleting a generated, unissued draft preserves a cancellation marker for its original period, preventing silent regeneration. Issued invoices remain immutable.

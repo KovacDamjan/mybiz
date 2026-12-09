@@ -758,6 +758,12 @@ if os.environ.get("MYBIZ_DOMESTIC_VAT_SMOKE") == "true":
     from test_domestic_standard_vat import verify_domestic_vat
     verify_domestic_vat(req, api)
 
+from contract_lifecycle_smoke import verify_contract_lifecycle
+verify_contract_lifecycle(req, api, other_org)
+
 if os.environ.get("MYBIZ_LIVE_INVOICE_SMOKE") == "true":
     from test_live_invoice import verify_live_invoice
     verify_live_invoice(req,api)
+    if os.environ.get("MYBIZ_TEST_BROWSER") == "true":
+        from contract_lifecycle_smoke import verify_contract_browser
+        verify_contract_browser(req, api, base, os.environ["MYBIZ_OWNER_USERNAME"], os.environ["MYBIZ_OWNER_PASSWORD"])

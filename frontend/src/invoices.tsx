@@ -9,14 +9,14 @@ import {type VatRateCode,type VatRates,unresolvedVatRates,vatLabel,vatUi} from '
 
 type Line={key:string;productId:string|null;description:string;unit:string;quantity:string;price:string;discount:string;vatRateCode?:VatRateCode|null};
 type TestIssuance={test_number?:string;issued_on?:string};
-type RecurringRun={periodOn:string;draftId:string;templateVersion:number};
+type RecurringRun={periodOn:string;draftId:string|null;templateVersion:number};
 type RunResult={outcome:'GENERATED'|'PAUSED'|'NOT_DUE'|'ENDED'|'CUSTOMER_INELIGIBLE'|'NO_OWNER';created:RecurringRun[];nextDueOn:string|null;remainingDue:boolean};
 type ServicePreset='day'|'week'|'weekToDate'|'month'|'monthToDate'|'previousMonth'|'custom';
 type Draft={id:string;pricesIncludeVat?:boolean;domesticStandardVat?:boolean;officialIssued?:boolean;title?:string;active?:boolean;intervalMonths?:number;nextDueOn?:string|null;runs?:RecurringRun[];testIssuance?:TestIssuance;convertedDraftId?:string|null;savedBuyerName?:string|null;partnerId:string;invoiceDate:string;dueDate:string;serviceDate:string;serviceStartDate:string;servicePreset:ServicePreset;notes:string;documentDiscount:string;version:number;lines:Line[]};
 type Snapshot={buyer:{name:string};seller:{name:string};number:string;issuedOn:string;draftDate:string;
  dueDate:string;serviceDate?:string|null;serviceStartDate?:string|null;notes:string;documentDiscount:string;total:string;
  lines:{description:string;unit:string;quantity:string;price:string;discount:string}[]};
-type ListRow={id:string;official_reference?:string|null;version:number;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;due_date?:string|null;partner_name:string;invoice_date:string;total:string;test_number?:string;converted_draft_id?:string|null};
+type ListRow={id:string;has_runs?:boolean;official_reference?:string|null;version:number;title?:string;active?:boolean;interval_months?:number;next_due_on?:string|null;due_date?:string|null;partner_name:string;invoice_date:string;total:string;test_number?:string;converted_draft_id?:string|null};
 type Partner={id:string;name:string;active:boolean;country:string;kind:string;payment_days:number};
 type Product={id:string;code:string;name:string;description:string;unit_id:string;vat_rate_code?:VatRateCode|null;price_text:string;discount_text:string;active:boolean};
 type Unit={id:string;symbol:string};
@@ -32,6 +32,14 @@ const quoteLabels={
 const contractLabels={
  sl:{title:'Pogodbe',loading:'Nalagam pogodbe …',new:'Nova pogodba',date:'Prvi obračun',due:'Zadnji obračun',save:'Shrani pogodbo',saved:'Pogodba je shranjena.',notice:'Iz predloge pripravi ponavljajoče se osnutke računov. Izdaja in pošiljanje ostaneta ročna.',error:'Pogodbe ni bilo mogoče naložiti ali shraniti.',conflict:'Pogodba je bila spremenjena ali pa želiš spremeniti že uporabljen urnik. Odpri jo znova.',label:'Naziv pogodbe',schedule:'Pogostost',monthly:'Mesečno',quarterly:'Vsake tri mesece',semiannual:'Vsakih šest mesecev',annually:'Letno',active:'Samodejno pripravljaj osnutke',finishHint:'Datum zaključka ni obvezen.',run:'Pripravi zapadle osnutke',history:'Ustvarjeni osnutki',nextDue:'Naslednji obračun',activeTag:'Aktivno',pausedTag:'Začasno ustavljeno',endedTag:'Zaključeno',details:'Podatki pogodbe',shortHint:'Izberi kupca in urnik ponavljanja.',perPeriod:'Na obračunsko obdobje',empty:'Pripravi prvo pogodbo',emptyHint:'Določi kupca, urnik in ponavljajoče se postavke.',generated:'Novi osnutki',remaining:'Nekaj obdobij še čaka. Ponovi zagon.',paused:'Pogodba je začasno ustavljena.',notDue:'Noben obračun še ni zapadel.',ended:'Pogodba je zaključena.',ineligible:'Kupec ne izpolnjuje pogojev za pripravo osnutka.',openDraft:'Odpri osnutek računa',period:'Obdobje'},
  en:{title:'Contracts',loading:'Loading contracts…',new:'New contract',date:'First billing date',due:'Last billing date',save:'Save contract',saved:'Contract saved.',notice:'Generate recurring invoice drafts from a template. Issuing and sending stay manual.',error:'Could not load or save the contract.',conflict:'The contract changed, or its schedule has already been used. Reopen it and try again.',label:'Contract name',schedule:'Frequency',monthly:'Monthly',quarterly:'Every three months',semiannual:'Every six months',annually:'Yearly',active:'Automatically prepare drafts',finishHint:'The end date is optional.',run:'Generate due drafts',history:'Generated drafts',nextDue:'Next billing date',activeTag:'Active',pausedTag:'Paused',endedTag:'Ended',details:'Contract details',shortHint:'Set the customer and recurring schedule.',perPeriod:'Per billing period',empty:'Create your first contract',emptyHint:'Set a customer, a schedule and recurring line items.',generated:'New drafts',remaining:'Some periods are still due. Run again to continue.',paused:'The contract is paused.',notDue:'No billing period is due yet.',ended:'The contract has ended.',ineligible:'The customer is not eligible for draft generation.',openDraft:'Open invoice draft',period:'Period'}
+};
+const contractActions={
+ sl:{remove:'Izbriši pogodbo',pause:'Ustavi ponavljanje',prompt:'Trajno izbrišem to pogodbo?',removed:'Pogodba je izbrisana.',
+  stopped:'Ponavljanje je ustavljeno. Povezani dokumenti ostanejo.',blocked:'Pogodba se je spremenila ali že ima zgodovino. Odpri jo znova.',
+  keep:'Pogodba ima zgodovino. Izbris ni na voljo.',skipped:'Osnutek izbrisan. Obdobje je preskočeno.'},
+ en:{remove:'Delete contract',pause:'Stop recurring drafts',prompt:'Permanently delete this contract?',removed:'Contract deleted.',
+  stopped:'Recurring drafts stopped. Linked documents were kept.',blocked:'The contract changed or already has history. Reopen it.',
+  keep:'This contract has history and cannot be deleted.',skipped:'Draft deleted. This period was skipped.'}
 };
 const readinessLabels:Record<Locale,Record<string,string>>={
  sl:{SELLER_ADDRESS:'Dopolni naziv in poslovni naslov izdajatelja.',SELLER_TAX_NUMBER:'Vnesi 8-mestno davčno številko izdajatelja brez predpone SI.',SELLER_IBAN:'Vnesi veljaven slovenski IBAN izdajatelja.',BUYER_DOMESTIC_ACTIVE:'Izberi aktivnega kupca iz Slovenije.',BUYER_ADDRESS:'Dopolni naziv in naslov kupca.',ISSUE_DATE_NOT_TODAY:'Datum izdaje nastavi na današnji dan.',SERVICE_DATE:'Vnesi datum opravljene storitve.',DUE_DATE:'Rok plačila ne sme biti pred datumom izdaje.',LINES:'Dodaj vsaj eno postavko.',POSITIVE_TOTAL:'Račun mora imeti pozitiven skupni znesek.',TEST_ISSUED:'Ta osnutek je že izdan kot testni račun.'},
@@ -124,13 +132,14 @@ const invoiceHub={
  en:{title:'Invoices',listIntro:'Find your drafts and issued invoices, or start a new one.',create:'New invoice',back:'Back to invoices',newDraft:'New invoice',editDraft:'Edit draft',noNumber:'Unnumbered',reference:'Number',customer:'Customer',date:'Date',amount:'Amount',status:'Status',actions:'Actions',search:'Search by customer or invoice number',noMatches:'No invoices match these filters.',draft:'Draft',test:'Test-issued',issued:'Issued',issue:'Issue',more:'More',previewNote:'Preview does not assign a number.',testNote:'For testing only. This is not a valid invoice.'}
 };
 export function Invoices({org,locale,canWrite,active,quote=false,recurring=false,issuerRevision=0}:{org:string;locale:Locale;canWrite:boolean;active:boolean;quote?:boolean;recurring?:boolean;issuerRevision?:number}){
- const qt=quoteLabels[locale], ct=contractLabels[locale], t=recurring?{...label[locale],...ct}:quote?{...label[locale],...qt}:label[locale];
+ const ca=contractActions[locale],qt=quoteLabels[locale], ct=contractLabels[locale], t=recurring?{...label[locale],...ct}:quote?{...label[locale],...qt}:label[locale];
  const base='/api/v1/organizations/'+org, sectionId=recurring?'contracts':quote?'quotes':'invoice-drafts', path=recurring?'/recurring-contracts':'/'+sectionId;
  const invoice=!quote&&!recurring, actions=invoiceActions[locale], hub=invoiceHub[locale];
  const [searchText,setSearchText]=useState(''),[search,setSearch]=useState('');
  const [stage,setStage]=useState<InvoiceStage>('WORK'),[workMessage,setWorkMessage]=useState<'deleted'|'deleteConflict'|'correctionSaved'|null>(null);
  const [pdfDocument,setPdfDocument]=useState<{url:string;filename:string;test:boolean}|null>(null);
  const pdfDialog=useRef<HTMLDialogElement>(null),pdfAfterSave=useRef(false),issueAfterSave=useRef(false);
+ const [contractNotice,setContractNotice]=useState<'removed'|'stopped'|'blocked'|null>(null);
  const [runResult,setRunResult]=useState<RunResult|null>(null);
  const [copyState,setCopyState]=useState<'kept'|'choose'|null>(null);
  const [historyPage,setHistoryPage]=useState(0),[history,setHistory]=useState<RecurringRun[]|null>(null);
@@ -296,6 +305,32 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    if(page===0)setRows(await api<ListRow[]>(listUrl(0)));else setPage(0);
   }catch(e){setNotice(e instanceof Error&&e.message==='409'?'conflict':'error')}finally{setBusy(false)}
  }
+ async function manageContract(id:string,version:number,remove:boolean){
+  if(!recurring||!canWrite||busy)return;
+  // Do not discard an edited contract merely to stop its saved schedule.
+  if(dirty)return;
+  if(remove&&!window.confirm(ca.prompt))return;
+  setBusy(true);setNotice(null);setContractNotice(null);
+  try{
+   const token=await csrf(),headers={[token.headerName]:token.token};
+   if(remove){
+    const r=await fetch(base+path+'/'+id+'?version='+version,{method:'DELETE',headers});
+    if(!r.ok)throw Error(String(r.status));
+    if(draft?.id===id){
+     clearInvoiceLink();setDraft(null);setHistory(null);setHistoryPage(0);setRunResult(null);setPreview(false);
+    }
+    setRows(rows=>rows.filter(r=>r.id!==id));setContractNotice('removed');
+   }else{
+    const saved=await api<Saved>(path+'/'+id+'/pause',{method:'POST',
+     headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({version})});
+    if(draft?.id===id){setDraft(fromSaved(saved));setHistory(null);setHistoryPage(0);setRunResult(null)}
+    setRows(rows=>rows.map(r=>r.id===id?{...r,version:saved.version,active:false}:r));setContractNotice('stopped');
+   }
+   const next=await api<ListRow[]>(listUrl(page));
+   if(page>0&&!next.length)setPage(page-1);else setRows(next);
+  }catch(e){if(e instanceof Error&&[404,409].includes(Number(e.message)))setContractNotice('blocked');else setNotice('error')}
+  finally{setBusy(false)}
+ }
  async function generateRecurring(){
   if(!recurring||!draft||!draft.version||dirty||busy)return;
   setBusy(true);setNotice(null);setRunResult(null);
@@ -434,7 +469,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
  return <section id={sectionId} className="sales-workspace" aria-labelledby={sectionId+'-heading'}>
   <header className={'sales-hero'+(viewingInvoice?' invoice-editor-hero':'')}>
    <div>{viewingInvoice?<button id="invoice-back-to-list" type="button" className="secondary-button" disabled={busy} onClick={backToInvoices}>{hub.back}</button>:<span className="eyebrow">{recurring?(locale==='sl'?'PONAVLJANJE':'RECURRING'):ui.sales}</span>}
-    <h1 id={sectionId+'-heading'} tabIndex={invoice?-1:undefined}>{viewingInvoice?(draft!.testIssuance?.test_number??(draft!.version?hub.editDraft:hub.newDraft)):invoice?hub.title:t.title}</h1>
+    <h1 id={sectionId+'-heading'} tabIndex={invoice||recurring?-1:undefined}>{viewingInvoice?(draft!.testIssuance?.test_number??(draft!.version?hub.editDraft:hub.newDraft)):invoice?hub.title:t.title}</h1>
     {!viewingInvoice&&<p>{quote?(locale==='sl'?'Pripravi ponudbo, izvozi PDF in po potrebi ustvari osnutek računa.':'Prepare a quote, export a PDF and create an invoice draft when needed.'):invoice?hub.listIntro:t.notice}</p>}</div>
    {!viewingInvoice&&newButton}
   </header>
@@ -449,6 +484,8 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
     maxLength={120} onChange={e=>setSearchText(e.target.value)}/></label>
   </div>}
   {invoice&&!viewingInvoice&&stage==='TEST'&&<p className="feedback" role="status">{hub.testNote}</p>}
+  {recurring&&contractNotice&&<p className={contractNotice==='blocked'?'feedback error':'feedback success'}
+   role={contractNotice==='blocked'?'alert':'status'}>{ca[contractNotice]}</p>}
   {workMessage&&<p className={workMessage==='deleteConflict'?'feedback error':'feedback success'} role={workMessage==='deleteConflict'?'alert':'status'}>{actions[workMessage]}</p>}
   {notice&&<p className={notice==='saved'?'feedback success':'feedback error'} role={notice==='saved'?'status':'alert'}>{notice==='notConvertible'?qt.notConvertible:t[notice]}</p>}
   <div hidden={viewingInvoice}>
@@ -463,6 +500,10 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
      <span className="document-value"><strong>{money(r.total,locale)}</strong><small>{recurring?(!r.active?ct.pausedTag:!r.next_due_on||r.due_date&&r.next_due_on>r.due_date?ct.endedTag:ct.activeTag):r.converted_draft_id?qt.convertedBadge:r.test_number?t.issued:ui.stored}</small></span>
      <Icon name="arrow" size={16}/></>}
     </button>}
+    {recurring&&canWrite&&<div className="invoice-row-tools">
+     {!r.has_runs&&<button type="button" data-delete-contract disabled={busy||dirty} onClick={()=>void manageContract(r.id,r.version,true)}>{ca.remove}</button>}
+     {r.active&&<button type="button" data-stop-contract disabled={busy||dirty} onClick={()=>void manageContract(r.id,r.version,false)}>{ca.pause}</button>}
+    </div>}
     {invoice&&<div className="invoice-row-tools">
      {r.official_reference&&canWrite&&<a href={'#credits/'+r.id}>{actions.correction}</a>}
      {!r.official_reference&&r.test_number&&<button type="button" disabled={busy} onClick={()=>void viewPdf(r.id,r.version,true)}>{actions.peek}</button>}
@@ -593,7 +634,7 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
      </details>
     </fieldset></form>}
     {recurring&&((draft.runs?.length??0)>0||historyPage>0)&&<div className="paper-card contract-history"><header className="paper-heading"><h2>{ct.history}</h2></header>
-     <ul className="contract-runs">{currentRuns.map(run=><li key={run.draftId}><span>{ct.period}: <strong>{shortDate(run.periodOn,locale)}</strong></span><a href={'#invoice-drafts/'+run.draftId}>{ct.openDraft} <Icon name="arrow" size={16}/></a></li>)}</ul>
+     <ul className="contract-runs">{currentRuns.map(run=><li key={run.periodOn}><span>{ct.period}: <strong>{shortDate(run.periodOn,locale)}</strong></span>{run.draftId?<a href={'#invoice-drafts/'+run.draftId}>{ct.openDraft} <Icon name="arrow" size={16}/></a>:<span>{ca.skipped}</span>}</li>)}</ul>
      {(historyPage>0||currentRuns.length===25)&&<div className="document-pagination">{historyPage>0&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void viewHistory(historyPage-1)}>{t.previous}</button>}
       {currentRuns.length===25&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void viewHistory(historyPage+1)}>{t.next}</button>}</div>}
     </div>}
@@ -634,6 +675,12 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
      {runResult&&<p className="contract-run-status" role="status">{runResult.outcome==='GENERATED'?ct.generated+': '+runResult.created.length:
       runResult.outcome==='PAUSED'?ct.paused:runResult.outcome==='NOT_DUE'?ct.notDue:runResult.outcome==='ENDED'?ct.ended:ct.ineligible}
       {runResult.remainingDue&&<small>{ct.remaining}</small>}</p>}
+     {recurring&&editable&&draft.version>0&&!dirty&&<>
+      {draft.runs?.length?<small>{ca.keep}</small>:<button className="secondary-button" type="button" disabled={busy}
+       onClick={()=>void manageContract(draft.id,draft.version,true)}>{ca.remove}</button>}
+      {draft.active&&<button className="secondary-button" type="button" disabled={busy}
+       onClick={()=>void manageContract(draft.id,draft.version,false)}>{ca.pause}</button>}
+     </>}
      {invoice&&!draft.pricesIncludeVat&&editable&&draft.version>0&&!dirty&&<details className="catalog-option-panel"><summary>{g.reviewTools}</summary>
       <div><button className="secondary-button" type="button" disabled={busy} onClick={()=>void checkReadiness()}>{t.check}</button>
       <button id="invoice-final-review" className="secondary-button" ref={officialTrigger} type="button" aria-haspopup="dialog" disabled={busy} onClick={()=>void openOfficialPreview()}>{locale==='sl'?'Končni predogled':'Final review'}</button></div>

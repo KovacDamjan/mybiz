@@ -271,7 +271,13 @@ public class InvoiceDraftController {
         if(version<1)throw bad();
         if(issuance.lockDraft(org,id)!=version||isIssued(org,id))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed or was issued");
-        // References from converted quotes and recurring runs also prevent deletion.
+        // Keep the period as cancelled so a recurrence can never recreate it.
+        // If another dependency (for example a converted quote) blocks deletion,
+        // the transaction also rolls back the cancellation.
+        db.update("""
+            update recurring_invoice_runs set draft_id=null,cancelled_at=now()
+            where organization_id=? and draft_id=?
+            """,org,id);
         if(db.update("delete from invoice_drafts where organization_id=? and id=? and version=?",org,id,version)!=1)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Draft changed");
         return ResponseEntity.noContent().build();

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +37,8 @@ public class RecurringContractsController {
         access.require(user,org,false);checkPage(page);
         return db.queryForList("""
             select c.id,c.title,c.partner_id,p.name as partner_name,c.starts_on::text as invoice_date,c.ends_on::text as due_date,
-                c.total::text as total,c.version,c.active,c.next_due_on::text as next_due_on,c.interval_months
+                c.total::text as total,c.version,c.active,c.next_due_on::text as next_due_on,c.interval_months,
+                exists(select 1 from recurring_invoice_runs r where r.organization_id=c.organization_id and r.contract_id=c.id) as has_runs
             from recurring_contracts c join business_partners p on p.organization_id=c.organization_id and p.id=c.partner_id
             where c.organization_id=? order by c.updated_at desc,c.id limit 25 offset ?
             """,org,page*25);
@@ -107,6 +109,35 @@ public class RecurringContractsController {
             insert into recurring_contract_lines(organization_id,contract_id,position,product_id,description,unit,quantity,price,discount,amount)
             values(?,?,?,?,?,?,?,?,?,?)
             """,values.rows());
+        return read(org,id);
+    }
+
+    @DeleteMapping("/{id}")
+    @Transactional
+    public ResponseEntity<Void> delete(Principal user,@PathVariable UUID org,@PathVariable UUID id,@RequestParam long version){
+        access.require(user,org,true);
+        if(version<1)throw bad();
+        // Same lock as generation: a concurrent run either wins and prevents deletion,
+        // or observes that the contract no longer exists.
+        if(drafts.lock(org,id).version()!=version)throw conflict();
+        if(Boolean.TRUE.equals(db.queryForObject("""
+            select exists(select 1 from recurring_invoice_runs where organization_id=? and contract_id=?)
+            """,Boolean.class,org,id)))throw conflict();
+        if(db.update("delete from recurring_contracts where organization_id=? and id=?",org,id)!=1)throw conflict();
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/{id}/pause")
+    @Transactional
+    public Map<String,Object> pause(Principal user,@PathVariable UUID org,@PathVariable UUID id,@RequestBody Generate request){
+        access.require(user,org,true);
+        if(request.version()==null||request.version()<1)throw bad();
+        var current=drafts.lock(org,id);
+        if(current.version()!=request.version())throw conflict();
+        if(current.active())db.update("""
+            update recurring_contracts set active=false,version=version+1,updated_at=now()
+            where organization_id=? and id=?
+            """,org,id);
         return read(org,id);
     }
 
