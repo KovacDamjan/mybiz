@@ -754,6 +754,9 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#tax-review .report-controls button")
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2024-01-01';"))
             assert js("return document.querySelector('#tax-accountingRevenue').value==='' && document.querySelector('#tax-inputs button[value=reviewed]').disabled;")
+            assert js("""return document.querySelector('#tax-disclosure-choice').value==='NONE'
+                && !document.querySelector('#tax-disclosure-optional-note').open
+                && !document.querySelector('#tax-disclosure-add');""")
             click("#tax-insurance option[value=OTHER_OR_CHANGED]")
             type_text("#tax-accountingRevenue", "680,20")
             type_text("#tax-revenueSource", "Sample reconciled revenue")
@@ -805,7 +808,9 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-review .feedback.success')?.textContent==='Draft saved.';"))
             assert js("""const [first,retry]=window.mybizDddSaveAttempts;
                 return window.mybizDddSaveAttempts.length===2 && first.url===retry.url && first.body===retry.body
-                    && first.status===200 && retry.status===200 && first.revision===1 && retry.revision===1; """)
+                    && first.status===200 && retry.status===200 && first.revision===1 && retry.revision===1
+                    && JSON.parse(first.body).inputs.disclosure.choice==='NONE'
+                    && JSON.parse(first.body).inputs.disclosure.source==='' && JSON.parse(first.body).reviewed===false; """)
             eventually(lambda: js("return document.querySelectorAll('#tax-review .tax-history li').length===1;"))
             js("window.fetch=window.mybizDddSaveFetch;delete window.mybizDddSaveFetch;delete window.mybizDddSaveAttempts;")
             print("Browser annual review retry passed: lost response, exact request reuse, and one saved revision.")
@@ -817,7 +822,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 && document.querySelector('#tax-print-unsaved').textContent.includes('Save changes');""")
             type_text("#tax-contributionsRecorded", "34,50")
             type_text("#tax-reconciliationSource", "Sample advances and contributions")
-            assert js("return document.querySelector('#tax-confirm').disabled;")
+            assert js("return !document.querySelector('#tax-confirm').disabled && document.querySelector('#tax-inputs button[value=reviewed]').disabled;")
             click("#tax-disclosure-choice option[value=DECLARED]")
             click("#tax-disclosure-add")
             type_text("#tax-review [data-disclosure=name]", "Sample employer")
@@ -903,7 +908,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("""const col=(key)=>[...document.querySelectorAll('[data-tax-change="'+key+'"] td')].map(e=>e.textContent).join('|');
                 return col('assessed')==='Ni vneseno|0,00 EUR' && col('paid')==='Ni vneseno|12,20 EUR'
                     && col('increases')==='Ni vneseno|0,30 EUR' && !document.querySelector('[data-tax-change=revenueAmount]')
-                    && col('annexFinding')==='Ni vneseno|Vnosi v pregledu: 1'
+                    && col('annexFinding')==='Predlog: brez takih prihodkov|Vnosi v pregledu: 1'
                     && col('regime')==='Še ni potrjeno|Dejanski prihodki in normirani odhodki'
                     && col('insurance')==='Drugačen ali spremenjen status|Popoldanski s.p.'
                     && !document.querySelector('#tax-compare-result').textContent.includes('10000001');""")
@@ -944,6 +949,8 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             type_text("#tax-accountingRevenue", "680,20")
             type_text(revenue_blocker, "\ue007")
             assert js("return document.activeElement.id==='tax-revenueSource' && document.querySelector('#tax-accountingRevenue').value==='680,20';")
+            assert js("return document.querySelector('#tax-disclosure-choice').value==='NONE';")
+            click("#tax-disclosure-choice option[value='']")
             disclosure_blocker="[data-review-blocker='DISCLOSURE_REQUIRED']"
             click(disclosure_blocker)
             assert js("return document.activeElement.id==='tax-disclosure-choice';")
@@ -1059,6 +1066,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             verify_tax_print("en","Working annual review printout · 2027","Revision 1 · Draft",
                 "Not an official tax return. Do not file.",["67.89 EUR","0.00 EUR","12.20 EUR","Initial advance estimate"],[])
             click("#tax-disclosure-choice option[value=NONE]")
+            open_details("#tax-disclosure-optional-note")
             type_text("#tax-disclosure-none-source","Synthetic Annex finding")
             click("#tax-inputs button[value=draft]")
             eventually(lambda: js("return document.querySelector('#tax-review .feedback.success')?.textContent==='Draft saved.';"))
@@ -1066,7 +1074,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('[data-tax-change=annexFinding] td:last-child')?.textContent==='No such revenue';"))
             assert js("""const result=document.querySelector('#tax-compare-result');
                 return result.querySelectorAll('tbody tr').length===1
-                    && result.querySelector('tbody td').textContent==='Not entered'
+                    && result.querySelector('tbody td').textContent==='Suggested: no such revenue'
                     && !result.textContent.includes('Synthetic Annex finding')
                     && !document.querySelector('#tax-ddd-download a,#tax-ddd-download button');""")
             replace_text("#tax-advancesPaid", "99,90")
@@ -1531,6 +1539,41 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 eventually(lambda: js("""return document.querySelector("[data-invoice-payment-status]")?.innerText.trim()==="Paid" && !!document.querySelector('.booked-payment [role=status] a[href^="#finance/"]');"""))
                 assert js("return !document.querySelector('.booked-payment-form, #invoice-payment-confirm, #invoice-payment-edit, dialog[open]');")
                 print("Browser payment: editable prefills, partial payment, no-dialog full settlement and a receipt link.")
+
+            click("nav a[href='#tax-review']")
+            eventually(lambda: js("return !!document.querySelector('#tax-year');"))
+            replace_text("#tax-year","2031")
+            click("#tax-review .report-controls button")
+            eventually(lambda: js("return document.querySelector('#tax-period-end')?.value==='2031-12-31';"))
+            assert js("""return document.querySelector('#tax-disclosure-choice').value==='NONE'
+                && !document.querySelector('#tax-disclosure-optional-note').open
+                && !document.querySelector('#tax-disclosure-add');""")
+            click("#tax-regime option[value=NORMIRANI]")
+            click("#tax-insurance option[value=PART_TIME]")
+            for key,value in (('accountingRevenue','0'),('revenueSource','Synthetic records'),
+                              ('advancesAssessed','0'),('advancesPaid','0'),('contributionsRecorded','0'),
+                              ('reconciliationSource','Synthetic assessment')):
+                type_text("#tax-"+key,value)
+            click("#tax-inputs button[value=draft]")
+            eventually(lambda: js("return document.querySelector('#tax-review .feedback.success')?.textContent==='Draft saved.';"))
+            assert js("return document.querySelector('#tax-inputs button[value=reviewed]').disabled;")
+            eventually(lambda: js("return !document.querySelector('#tax-confirm').matches(':disabled');"))
+            click("#tax-confirm")
+            eventually(lambda: js("return document.querySelector('#tax-confirm').checked && !document.querySelector('#tax-inputs button[value=reviewed]').matches(':disabled');"))
+            click("#tax-inputs button[value=reviewed]")
+            eventually(lambda: js("return document.querySelector('#tax-inputs [data-tax-status]')?.textContent==='Inputs reviewed';"))
+            audit=call("POST",root+"/execute/async",{"script":"""
+                const done=arguments[0];
+                (async()=>{
+                    const me=await (await fetch('/api/v1/auth/me')).json();
+                    const url='/api/v1/organizations/'+me.organizations[0].id+'/tax/annual-review/2031';
+                    const [saved,review]=await Promise.all([fetch(url+'?revision=1').then(r=>r.json()),fetch(url).then(r=>r.json())]);
+                    done([saved.status,saved.inputs.disclosure,review.status,review.inputs.disclosure,review.filingAvailable]);
+                })().catch(error=>done([String(error)]));
+            ""","args":[]})
+            assert audit==["DRAFT",{"choice":"NONE","source":"","entries":[]},"INPUTS_REVIEWED",
+                           {"choice":"NONE","source":"User declaration at annual review","entries":[]},False],audit
+            print("Browser Annex 16 default verified: No suggested, draft not attested, final review records declaration without notes.")
 
 
 

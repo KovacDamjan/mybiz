@@ -7,7 +7,8 @@ export type Disclosure={choice:'NONE'|'DECLARED';source:string;entries:Entry[]};
 const copies={
  sl:{title:'Prihodki od povezanih oseb ali delodajalca',annex:'Priloga 16 · delovni pregled',
   hint:'Vnesi že preverjene računovodske prihodke. Zneski so del prihodkov, ne dodatek k njim. MyBiz ne določa povezanosti.',
-  choice:'Ugotovitev za izbrano leto',unknown:'Še ni pregledano',none:'Nisem imel takih prihodkov',declared:'Imel sem take prihodke',
+  choice:'Ali je imel tvoj s.p. prihodke od tvojega delodajalca ali povezane osebe?',unknown:'Še ni pregledano',none:'Ne',declared:'Da',
+  noFields:'Dodatnih podatkov ni treba vnesti. Odgovor preveri pred shranjevanjem kot pregledano.',optionalNote:'Dodaj opombo (neobvezno)',
   add:'Dodaj osebo ali delodajalca',remove:'Odstrani',entry:'Vnos',name:'Naziv osebe ali delodajalca',id:'Slovenska davčna številka',
   kind:'Vrsta povezanosti',pick:'Izberi vrsto',amount:'Prihodki (EUR)',source:'Vir in kratka opomba',noneSource:'Na čem temelji ugotovitev?',
   total:'Skupaj za Prilogo 16',limit:'Najprej odstrani vnose, če želiš spremeniti ugotovitev.',
@@ -16,7 +17,8 @@ const copies={
   A:'A · Povezana oseba, ki opravlja dejavnost',B:'B · Povezana oseba, ki ne opravlja dejavnosti',C:'C · Delodajalec po pogodbi o zaposlitvi'},
  en:{title:'Revenue from related parties or employers',annex:'Annex 16 · working review',
   hint:'Use reviewed accounting revenue. These amounts are a subset, not an addition. MyBiz does not determine relationships.',
-  choice:'Finding for the selected year',unknown:'Not reviewed yet',none:'No such revenue',declared:'Received such revenue',
+  choice:'Did your business earn revenue from your employer or a related party?',unknown:'Not reviewed yet',none:'No',declared:'Yes',
+  noFields:'No additional details are needed. Check your answer before saving as reviewed.',optionalNote:'Add a note (optional)',
   add:'Add a party or employer',remove:'Remove',entry:'Entry',name:'Name of party or employer',id:'Slovenian tax number',
   kind:'Relationship type',pick:'Select a type',amount:'Revenue (EUR)',source:'Source and short note',noneSource:'What supports this finding?',
   total:'Annex 16 total',limit:'Remove the entries first if you need to change the finding.',
@@ -58,16 +60,22 @@ export function AnnualDisclosure({year,locale,value,onChange}:{year:number;local
  if(ready)for(const row of entries)if(row.kind)totals[row.kind]+=cents(row.amount)!;
  const format=(n:bigint)=>(locale==='sl'?wire(n).replace('.',','):wire(n))+' EUR';
  return <section className="tax-cluster" aria-labelledby="annual-disclosure-title">
-   <span className="eyebrow">{t.annex}</span><h3 id="annual-disclosure-title" tabIndex={-1}>{t.title}</h3><p>{t.hint}</p>
+   <span className="eyebrow">{t.annex}</span><h3 id="annual-disclosure-title" tabIndex={-1}>{t.title}</h3>
    <div className="finance-fields"><label className="expense-wide">{t.choice}<select id="tax-disclosure-choice"
     disabled={entries.length>0} value={value?.choice??''} onChange={e=>{
      const choice=e.target.value;if(!choice)onChange(null);
      else onChange({choice:choice==='NONE'?'NONE':'DECLARED',source:'',entries:[]});
     }}><option value="">{t.unknown}</option><option value="NONE">{t.none}</option>
     <option value="DECLARED">{t.declared}</option></select></label>
-    {value?.choice==='NONE'&&<label className="expense-wide">{t.noneSource}<input id="tax-disclosure-none-source" maxLength={400}
-     value={value.source} onChange={e=>onChange({...value,source:e.target.value})}/></label>}</div>
-   {value?.choice==='DECLARED'&&<>
+    {value?.choice==='NONE'&&<>
+     <p className="expense-wide" id="tax-disclosure-no-fields">{t.noFields}</p>
+     <details id="tax-disclosure-optional-note" className="expense-wide catalog-option-panel">
+      <summary>{t.optionalNote}</summary>
+      <label>{t.noneSource}<input id="tax-disclosure-none-source" maxLength={400}
+       value={value.source} onChange={e=>onChange({...value,source:e.target.value})}/></label>
+     </details>
+    </>}</div>
+   {value?.choice==='DECLARED'&&<><p>{t.hint}</p>
     {entries.map((row,i)=>{
      // This is a structural warning for the verified v11 period only.
      // Do not truncate or apply a schema limit to the saved working name.
@@ -93,7 +101,7 @@ export function AnnualDisclosure({year,locale,value,onChange}:{year:number;local
     {entries.length<120&&<button id="tax-disclosure-add" type="button" className="secondary-button"
      onClick={()=>onChange({...value,entries:[...entries,{name:'',taxId:'',kind:'',amount:'',source:''}]})}>{t.add}</button>}
    </>}
-   {ready&&<div className="finance-fields" aria-live="polite">
+   {ready&&value?.choice==='DECLARED'&&<div className="finance-fields" aria-live="polite">
     {kinds.map(kind=><div key={kind}>{t[kind]}: <strong data-disclosure-total={kind}>{format(totals[kind])}</strong></div>)}
     <div>{t.total}: <strong id="tax-disclosure-total">{format(totals.A+totals.B+totals.C)}</strong></div>
    </div>}

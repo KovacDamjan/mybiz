@@ -38,7 +38,7 @@ const copies={
  readiness:'Kaj še manjka',complete:'Vsi zahtevani podatki za ta delovni pregled so vneseni.',history:'Zgodovina različic',noHistory:'Ni še shranjene različice.',
  older:'Starejše različice',newer:'Novejše različice',latest:'Odpri zadnjo različico',past:'Starejša različica samo za vpogled.',revision:'Različica',
  DRAFT:'Osnutek',INPUTS_REVIEWED:'Podatki pregledani',save:'Shrani osnutek',review:'Shrani kot pregledano',
- confirm:'Preveril sem obdobje, zneske in njihove vire.',saved:'Osnutek je shranjen.',reviewed:'Podatki so shranjeni kot pregledani.',
+ confirm:'Preveril sem obdobje, zneske, njihove vire in odgovor za Prilogo 16.',saved:'Osnutek je shranjen.',reviewed:'Podatki so shranjeni kot pregledani.',
  loading:'Nalagam …',retry:'Poskusi znova',error:'Podatkov ni bilo mogoče naložiti ali shraniti.',
  conflict:'Različica se je spremenila ali je izbrani račun že v pregledu drugega leta. Preveri zadnjo različico in izbrane račune.',invalid:'Preveri obdobje in zneske. Zneski naj imajo največ dve decimalki.',
  staleRevision:'Med urejanjem je bila shranjena novejša različica. Tvoji neshranjeni vnosi so še odprti.',
@@ -75,7 +75,7 @@ const copies={
  readiness:'What is missing',complete:'All required inputs for this working review are present.',history:'Revision history',noHistory:'No saved revision yet.',
  older:'Older revisions',newer:'Newer revisions',latest:'Open latest revision',past:'Older revision, read-only.',revision:'Revision',
  DRAFT:'Draft',INPUTS_REVIEWED:'Inputs reviewed',save:'Save draft',review:'Save as reviewed',
- confirm:'I checked the period, figures and their sources.',saved:'Draft saved.',reviewed:'Inputs saved as reviewed.',
+ confirm:'I checked the period, figures, their sources and the Annex 16 answer.',saved:'Draft saved.',reviewed:'Inputs saved as reviewed.',
  loading:'Loading…',retry:'Retry',error:'Could not load or save the inputs.',
  conflict:'The revision changed, or a selected invoice is already in a different reviewed year. Check your revision and selected invoices.',invalid:'Check the period and amounts. Use no more than two decimals.',
  staleRevision:'A newer revision was saved while you were editing. Your unsaved inputs are still open.',
@@ -100,10 +100,10 @@ const yearNow=()=>Number(new Intl.DateTimeFormat('en',{timeZone:'Europe/Ljubljan
 const printCopies={
  sl:{open:'Odpri izpis',command:'Natisni / shrani PDF',title:'Delovni izpis letnega pregleda',warning:'Ni uradni obračun in ni za oddajo.',
   savedOnly:'Za izpis najprej shrani spremembe.',blocked:'Brskalnik ni odprl izpisa. Dovoli pojavna okna za MyBiz in poskusi znova.',
-  missing:'Ni vneseno',annex:'Priloga 16',annexNone:'Brez takih prihodkov',annexDeclared:'Vnosi v pregledu'},
+  missing:'Ni vneseno',annex:'Priloga 16',annexNone:'Brez takih prihodkov',annexSuggested:'Predlog: brez takih prihodkov',annexDeclared:'Vnosi v pregledu'},
  en:{open:'Open print view',command:'Print / save PDF',title:'Working annual review printout',warning:'Not an official tax return. Do not file.',
   savedOnly:'Save changes before printing.',blocked:'The browser did not open the print view. Allow pop-ups for MyBiz and try again.',
-  missing:'Not entered',annex:'Annex 16',annexNone:'No such revenue',annexDeclared:'Entries in review'}
+  missing:'Not entered',annex:'Annex 16',annexNone:'No such revenue',annexSuggested:'Suggested: no such revenue',annexDeclared:'Entries in review'}
 };
 const downloadCopy={
  sl:{title:'Prenos DDD-DDD (XML)', unavailable:'Uradni prenos še ni na voljo.',
@@ -149,12 +149,12 @@ function normalized(v:string|null,signed:boolean){
 const comparisonCopy={
  sl:{open:'Primerjaj s prejšnjo različico',close:'Zapri primerjavo',field:'Podatek',
   dates:{periodStart:'Začetek obračuna',periodEnd:'Konec obračuna',assessmentStart:'Začetek obdobja odmere akontacije',assessmentEnd:'Konec obdobja odmere akontacije'},
-  annex:'Ugotovitev za Prilogo 16',annexNone:'Brez takih prihodkov',annexDeclared:'Vnosi v pregledu',
+  annex:'Ugotovitev za Prilogo 16',annexNone:'Brez takih prihodkov',annexSuggested:'Predlog: brez takih prihodkov',annexDeclared:'Vnosi v pregledu',
   none:'Med shranjenima različicama se prikazani podatki niso spremenili.',missing:'Ni vneseno',
   note:'Primerjava prikazuje spremenjen davčni profil, datume, zneske in povzetek Priloge 16. Ne primerja posameznih vnosov ali virov in ne izračuna davka.'},
  en:{open:'Compare with previous revision',close:'Close comparison',field:'Field',
   dates:{periodStart:'Return period start',periodEnd:'Return period end',assessmentStart:'Advance assessment period start',assessmentEnd:'Advance assessment period end'},
-  annex:'Annex 16 finding',annexNone:'No such revenue',annexDeclared:'Entries in review',
+  annex:'Annex 16 finding',annexNone:'No such revenue',annexSuggested:'Suggested: no such revenue',annexDeclared:'Entries in review',
   none:'None of the displayed fields changed between the saved revisions.',missing:'Not entered',
   note:'Shows changes to the tax profile, dates, amounts and the Annex 16 summary. This does not compare individual entries or evidence, or calculate tax.'}
 };
@@ -191,7 +191,7 @@ function annexFinding(value:Inputs['disclosure']):string|null{
  if(!value)return null;
  // Keep an explicit finding of no related income distinct from no finding,
  // or a declared draft whose rows have not been entered yet.
- return value.choice==='NONE'?'NONE':String(value.entries.length);
+ return value.choice==='NONE'?(value.source.trim()?'NONE':'NONE_SUGGESTED'):String(value.entries.length);
 }
 
 function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;locale:Locale}){
@@ -228,7 +228,7 @@ function TaxRevisionComparison({root,saved,locale}:{root:string;saved:Review;loc
   const {kind}=row,value=row[side];
   if(value===null)return c.missing;
   if(kind==='amount')return (locale==='sl'?value.replace('.',','):value)+' EUR';
-  if(kind==='annex')return value==='NONE'?c.annexNone:c.annexDeclared+': '+value;
+  if(kind==='annex')return value==='NONE'?c.annexNone:value==='NONE_SUGGESTED'?c.annexSuggested:c.annexDeclared+': '+value;
   const date=new Date(value+'T00:00:00Z');
   return <time dateTime={value}>{Number.isNaN(date.getTime())?value:dateDisplay.format(date)}</time>;
  }
@@ -333,7 +333,7 @@ function indicators(year:number,v:Inputs,calendarStart?:string|null):CopyKey[]{
   if(!ev.periodStart||!ev.periodEnd||!ev.source.trim()||!v.advancesAssessed?.trim())result.push('ASSESSED_EVIDENCE_INCOMPLETE');
   else if(ev.periodStart!==v.periodStart||ev.periodEnd!==v.periodEnd)result.push('ASSESSED_EVIDENCE_PERIOD_MISMATCH');
  }
- if(!disclosureReady(v.disclosure))result.push('DISCLOSURE_REQUIRED');
+ if(v.disclosure?.choice!=='NONE'&&!disclosureReady(v.disclosure))result.push('DISCLOSURE_REQUIRED');
  return result;
 }
 
@@ -356,8 +356,7 @@ function reviewField(blocker:CopyKey,year:number,v:Inputs):string|undefined{
   case 'ASSESSED_EVIDENCE_INCOMPLETE':return blank(v.advancesAssessed)?'tax-advancesAssessed':
     blank(v.advanceEvidence?.periodStart)?'tax-advance-periodStart':blank(v.advanceEvidence?.periodEnd)?'tax-advance-periodEnd':'tax-advance-source';
   case 'ASSESSED_EVIDENCE_PERIOD_MISMATCH':return v.advanceEvidence?.periodStart!==v.periodStart?'tax-advance-periodStart':'tax-advance-periodEnd';
-  case 'DISCLOSURE_REQUIRED':return v.disclosure?.choice==='NONE'?'tax-disclosure-none-source':
-    v.disclosure?.entries.length?'annual-disclosure-title':v.disclosure?.choice==='DECLARED'?'tax-disclosure-add':'tax-disclosure-choice';
+  case 'DISCLOSURE_REQUIRED':return v.disclosure?.entries.length?'annual-disclosure-title':v.disclosure?.choice==='DECLARED'?'tax-disclosure-add':'tax-disclosure-choice';
  }
 }
 
@@ -414,6 +413,8 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
   read<Review>(String(year)+(revision===null?'':'?revision='+revision),abort.signal)
     .then(async x=>{
     let initial=x.inputs;
+    if(x.revision===0&&canWrite&&revision===null&&!initial.disclosure)
+     initial={...initial,disclosure:{choice:'NONE',source:'',entries:[]}};
     if(x.revision===0&&canWrite&&revision===null&&initial.periodStart&&initial.periodEnd){
      const from=x.calendarStart??initial.periodStart;
      try{
@@ -521,6 +522,10 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
    for(const key of moneyKeys)inputs[key]=normalized(draft[key],key==='adjustment');
    inputs.revenueItems=(draft.revenueItems??[]).map(x=>x.kind==='EXTERNAL'?{...x,amount:normalized(x.amount,true)??''}:x);
    inputs.disclosure=normalizeDisclosure(draft.disclosure);
+   if(reviewed&&inputs.disclosure?.choice==='NONE'&&!inputs.disclosure.source.trim()){
+    // The existing explicit review is the evidence; an untouched draft is not.
+    inputs.disclosure={...inputs.disclosure,source:locale==='sl'?'Izjava uporabnika pri letnem pregledu':'User declaration at annual review'};
+   }
    if(draft.directionalAdjustment){
     const value=draft.directionalAdjustment;
     inputs.directionalAdjustment={decreases:normalized(value.decreases,false),increases:normalized(value.increases,false),source:value.source};
@@ -553,7 +558,8 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
  }
  const valid=loaded?.year===year&&!!draft&&!loading;
  const readonly=revision!==null||!canWrite;
- const check=valid&&draft?(dirty?indicators(year,draft,loaded?.calendarStart):loaded!.reviewBlockers as CopyKey[]):[];
+ const check=valid&&draft?(dirty||loaded!.revision===0&&!readonly?indicators(year,draft,loaded?.calendarStart):
+  (loaded!.reviewBlockers as CopyKey[]).filter(code=>!(code==='DISCLOSURE_REQUIRED'&&!readonly&&draft.disclosure?.choice==='NONE'))):[];
  const editable=valid&&!readonly;
  const canOpenNewer=notice?.key==='staleRevision'||notice?.key==='conflict';
  const reviewConflict=canOpenNewer||notice?.key==='revenueConflict'||notice?.key==='reusedRequest';
@@ -581,7 +587,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
     ...(v.initialAdvanceEstimate?[[t.initialEstimateAmount,euro(v.initialAdvanceEstimate.amount)] as [string,string],
       [t.initialEstimateSource,show(v.initialAdvanceEstimate.source)] as [string,string]]:[])]},
    {title:pt.annex,rows:[[pt.annex,annex?.choice==='DECLARED'?pt.annexDeclared+': '+annex.entries.length:
-      annex?.choice==='NONE'?pt.annexNone:pt.missing]]}
+      annex?.choice==='NONE'?(annex.source.trim()?pt.annexNone:pt.annexSuggested):pt.missing]]}
   ];
   const subtitle=t.revision+' '+loaded.revision+' · '+t[loaded.status]+
    (loaded.recordedAt?' · '+formatHistory(loaded.recordedAt):'');
