@@ -1,4 +1,4 @@
-name: Promote private Synology MyBiz 1.0.0-rc.23
+name: Promote private Synology MyBiz 1.0.0-rc.24
 on:
   push:
     branches: [develop]
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   promote:
-    if: github.repository == 'KovacDamjan/mybiz' && github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.before == '8920d0c80ec98dde7643aa5acb55ff7b458625b0' && github.event.head_commit.message == '[mybiz-invoice-layout-latest] Promote streamlined annual settlement'
+    if: github.repository == 'KovacDamjan/mybiz' && github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.before == '8ce77294e38c61193d18660c217571e083775985' && github.event.head_commit.message == '[mybiz-invoice-layout-latest] Promote local MFA setup QR'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -48,14 +48,14 @@ jobs:
           unset GHCR_TOKEN
           base=ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425
           db="$base-db@sha256:b801576b9389c727ffd2b9f9c2e0b3750efdb15707671ebfb2e3d12c8f49909c"
-          sha=8920d0c80ec98dde7643aa5acb55ff7b458625b0
+          sha=8ce77294e38c61193d18660c217571e083775985
           declare -A wanted=(
-            [backend]=sha256:040c034c758404717b6f7523a1394300bc0135134e59268fee64a5c76a637a45
-            [frontend-loopback]=sha256:47112111069938520498baa3cd9cd5178986ee4d73c160e635595d697e15e313
+            [backend]=sha256:db37522067ceb9c7b9752d096cee957d4d86bfeefd491e63ef64581c4cd54afe
+            [frontend-loopback]=sha256:5afb11d6e2b63bbb9f37e84d2aac73dc910cc0c48d95a494f5f80ef4177a05fb
           )
           declare -A expected=(
-            [backend]=sha256:0691a3011a03aa04cc0bc0e3d4ae839ed2d02b487c8cecb1bbfac7073518e10a
-            [frontend-loopback]=sha256:85de97e259e6a5495819d853703b138de682cc7c2dc41f82fd0d281c417ca826
+            [backend]=sha256:040c034c758404717b6f7523a1394300bc0135134e59268fee64a5c76a637a45
+            [frontend-loopback]=sha256:47112111069938520498baa3cd9cd5178986ee4d73c160e635595d697e15e313
           )
           declare -A old replacing
           components=(backend frontend-loopback)
@@ -129,4 +129,4 @@ jobs:
             printf 'verified_latest_%s=%s\n' "$component" "${wanted[$component]}" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           test "$(digest "$db")" = "${db##*@}"
-          printf 'verified_db_unchanged=%s\nrc=1.0.0-rc.23\nsource=%s\n' "$db" "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'verified_db_unchanged=%s\nrc=1.0.0-rc.24\nsource=%s\n' "$db" "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
