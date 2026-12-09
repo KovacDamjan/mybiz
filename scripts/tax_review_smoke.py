@@ -50,10 +50,21 @@ def verify_tax_review(req, base, api, other_org):
         req(new(), 400, "PUT", {**full, "inputs": {**expected, **malformed}}, csrf=True)
 
     for missing in [{"periodStart": "2025-02-01"}, {"regime": "OTHER"}, {"insurance": "OTHER_OR_CHANGED"},
-                    {"revenueSource": ""}, {"adjustmentSource": ""}, {"advancesPaid": None},
+                    {"revenueSource": ""}, {"adjustmentSource": ""}, {"advancesAssessed": None},
                     {"disclosure": None}, {"disclosure":{"choice":"NONE","source":""}},
                     {"disclosure":{"choice":"DECLARED","entries":[]}}]:
         req(new(), 422, "PUT", {**full, "inputs": {**expected, **missing}}, csrf=True)
+
+    # The annual review must not force entry of investor/owner bookkeeping amounts.
+    simple_root = api+"/tax/annual-review/2030"
+    simple = {**expected,"periodStart":"2030-01-01","periodEnd":"2030-12-31",
+              "advancesAssessed":"0","advancesPaid":None,"contributionsRecorded":None,"reconciliationSource":""}
+    simple_review = req(simple_root+"/revisions/"+str(uuid4()),200,"PUT",
+                        {"expectedRevision":0,"reviewed":True,"inputs":simple},csrf=True)
+    assert simple_review["status"]=="INPUTS_REVIEWED" and not simple_review["filingAvailable"]
+    assert simple_review["inputs"]["advancesPaid"] is None and simple_review["inputs"]["contributionsRecorded"] is None
+    assert simple_review["inputs"]["advancesAssessed"]=="0.00"
+    print("Simplified annual settlement verified: assessed advance required; bookkeeping may remain blank.")
 
     first = {"name":"Vzorčna oseba Čebela", "taxId":"10000001", "kind":"A", "amount":"0.10", "source":"Synthetic ledger A"}
     second = {"name":"Vzorčna oseba Žolna", "taxId":"10000002", "kind":"B", "amount":"0.20", "source":"Synthetic ledger B"}

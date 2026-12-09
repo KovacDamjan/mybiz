@@ -816,11 +816,17 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             print("Browser annual review retry passed: lost response, exact request reuse, and one saved revision.")
             click("#tax-regime option[value=NORMIRANI]")
             click("#tax-insurance option[value=PART_TIME]")
+            assert js("""return !document.querySelector('#tax-bookkeeping-notes').open
+                && !document.querySelector('#tax-advance-options').open
+                && !document.querySelector('#tax-extra-revenue').open;""")
             type_text("#tax-advancesAssessed", "0")
+            open_details("#tax-bookkeeping-notes")
             type_text("#tax-advancesPaid", "12,20")
             assert js("""return document.querySelector('#tax-print-open').disabled
                 && document.querySelector('#tax-print-unsaved').textContent.includes('Save changes');""")
+            open_details("#tax-bookkeeping-notes")
             type_text("#tax-contributionsRecorded", "34,50")
+            open_details("#tax-bookkeeping-notes")
             type_text("#tax-reconciliationSource", "Sample advances and contributions")
             assert js("return !document.querySelector('#tax-confirm').disabled && document.querySelector('#tax-inputs button[value=reviewed]').disabled;")
             click("#tax-disclosure-choice option[value=DECLARED]")
@@ -832,14 +838,20 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.querySelector('#tax-confirm').disabled;")
             click("#tax-review [data-disclosure=kind] option[value=C]")
             assert js("return document.querySelector('#tax-disclosure-total').textContent==='10.25 EUR';")
+            open_details("#tax-extra-revenue")
             type_text("#tax-adjustment", "0")
+            open_details("#tax-extra-revenue")
             click("#tax-directional")
             assert js("return document.querySelector('#tax-confirm').disabled;")
+            open_details("#tax-extra-revenue")
             type_text("#tax-directional-decreases", "0,30")
+            open_details("#tax-extra-revenue")
             type_text("#tax-directional-increases", "0,40")
+            open_details("#tax-extra-revenue")
             type_text("#tax-directional-source", "Synthetic separate adjustment source")
             assert js("return document.querySelector('#tax-confirm').disabled && document.querySelector('.tax-blockers').textContent.includes('do not match');")
             call("POST",find("#tax-directional-increases")+"/clear",{})
+            open_details("#tax-extra-revenue")
             type_text("#tax-directional-increases", "0,3")
             eventually(lambda: js("return !document.querySelector('#tax-confirm').disabled;"))
             click("#tax-confirm")
@@ -956,13 +968,19 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             assert js("return document.activeElement.id==='tax-disclosure-choice';")
             click("[data-review-blocker='RECONCILIATION_REQUIRED']")
             assert js("return document.activeElement.id==='tax-advancesAssessed';")
+            open_details("#tax-extra-revenue")
             type_text("#tax-adjustment", "-5")
+            open_details("#tax-bookkeeping-notes")
             type_text("#tax-advancesPaid", "12,20")
             assert_ddd_download("unsaved", "Prenos DDD-DDD (XML)", 2026, "še preverjamo pravila")
             assert js("return ['2','3','25'].every(k=>document.querySelector('[data-ddd-field=\"'+k+'\"] dd').textContent==='Ni vneseno');")
+            open_details("#tax-extra-revenue")
             click("#tax-directional")
+            open_details("#tax-extra-revenue")
             type_text("#tax-directional-decreases", "5")
+            open_details("#tax-extra-revenue")
             type_text("#tax-directional-increases", "0")
+            open_details("#tax-extra-revenue")
             type_text("#tax-directional-source", "Synthetic 2026 adjustment evidence")
             assert js("return !document.querySelector('[data-review-blocker=DIRECTIONAL_ADJUSTMENT_INCOMPLETE]');")
             type_text("#tax-advancesAssessed", "0")
@@ -970,6 +988,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                     && document.querySelector('#tax-ddd-map').textContent.includes('Neshranjeni vnosi')
                     && !document.querySelector('#tax-ddd-map').textContent.includes('12,20');""")
             assert js("return document.querySelector('[data-ddd-field=\"25\"] [data-ddd-source]').textContent==='Manjka vir';")
+            open_details("#tax-advance-options")
             click("#tax-advance-evidence")
             type_text("#tax-advance-source", "Synthetic annual advances decision")
             assert js("return document.querySelector('[data-ddd-field=\"25\"] [data-ddd-source]').textContent.includes('obdobje podlage');")
@@ -1033,17 +1052,22 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2027-01-01';"))
             assert js("return document.querySelector('#tax-ddd-map [data-ddd-provisional]').textContent.includes('not confirmed for 2027') && document.querySelectorAll('#tax-ddd-map [data-ddd-field]').length===4 && !document.querySelector('#tax-ddd-map [download]');")
             type_text("#tax-advancesAssessed", "0")
+            open_details("#tax-bookkeeping-notes")
             type_text("#tax-advancesPaid", "12,20")
+            open_details("#tax-advance-options")
             click("#tax-advance-evidence")
             type_text("#tax-advance-source", "Synthetic 2027 assessed-advance evidence")
             assert js("return document.querySelector('.tax-blockers').textContent.includes('evidence period');")
             click("#tax-advance-copy-period")
             assert js("return document.querySelector('#tax-advance-periodStart').value==='2027-01-01' && document.querySelector('#tax-advance-periodEnd').value==='2027-12-31';")
+            open_details("#tax-advance-options")
             click("#tax-initial-estimate")
+            open_details("#tax-advance-options")
             type_text("#tax-initial-estimate-amount","67,89")
             click("#tax-inputs button[value=draft]")
             eventually(lambda: js("return document.querySelector('#tax-review [role=alert]')?.textContent.includes('amount and source of the initial estimate');"))
             assert js("return document.activeElement.id==='tax-initial-estimate-source' && document.querySelector('#tax-initial-estimate-amount').value==='67,89';")
+            open_details("#tax-advance-options")
             type_text("#tax-initial-estimate-source","Synthetic startup estimate, not the assessment")
 
             click("#tax-inputs button[value=draft]")
@@ -1077,6 +1101,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                     && result.querySelector('tbody td').textContent==='Suggested: no such revenue'
                     && !result.textContent.includes('Synthetic Annex finding')
                     && !document.querySelector('#tax-ddd-download a,#tax-ddd-download button');""")
+            open_details("#tax-bookkeeping-notes")
             replace_text("#tax-advancesPaid", "99,90")
             other_save = call("POST", root + "/execute/async", {"args": [], "script": """
                 const done=arguments[arguments.length-1];
@@ -1551,8 +1576,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#tax-regime option[value=NORMIRANI]")
             click("#tax-insurance option[value=PART_TIME]")
             for key,value in (('accountingRevenue','0'),('revenueSource','Synthetic records'),
-                              ('advancesAssessed','0'),('advancesPaid','0'),('contributionsRecorded','0'),
-                              ('reconciliationSource','Synthetic assessment')):
+                              ('advancesAssessed','0')):
                 type_text("#tax-"+key,value)
             click("#tax-inputs button[value=draft]")
             eventually(lambda: js("return document.querySelector('#tax-review .feedback.success')?.textContent==='Draft saved.';"))
@@ -1568,11 +1592,12 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                     const me=await (await fetch('/api/v1/auth/me')).json();
                     const url='/api/v1/organizations/'+me.organizations[0].id+'/tax/annual-review/2031';
                     const [saved,review]=await Promise.all([fetch(url+'?revision=1').then(r=>r.json()),fetch(url).then(r=>r.json())]);
-                    done([saved.status,saved.inputs.disclosure,review.status,review.inputs.disclosure,review.filingAvailable]);
+                    done([saved.status,saved.inputs.disclosure,review.status,review.inputs.disclosure,review.filingAvailable,
+                          review.inputs.advancesAssessed,review.inputs.advancesPaid,review.inputs.contributionsRecorded,review.inputs.reconciliationSource]);
                 })().catch(error=>done([String(error)]));
             ""","args":[]})
             assert audit==["DRAFT",{"choice":"NONE","source":"","entries":[]},"INPUTS_REVIEWED",
-                           {"choice":"NONE","source":"User declaration at annual review","entries":[]},False],audit
+                           {"choice":"NONE","source":"User declaration at annual review","entries":[]},False,"0.00",None,None,""],audit
             print("Browser Annex 16 default verified: No suggested, draft not attested, final review records declaration without notes.")
 
 

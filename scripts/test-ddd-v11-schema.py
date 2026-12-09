@@ -418,9 +418,58 @@ def check_settlement_wire_characterization(schema):
             schema.assertValid(doc)
 
 
+def check_two_employer_round_trip(schema):
+    # Fixed independent figures, not taken from a real employer or ledger.
+    # Annex C disclosures are a subset of revenue (and never salary).
+    doc = fixture(False)
+    form = at(doc, "d:body/d:DDD_DDD")
+    part = at(form, "d:Att01n")
+    for item in part:
+        amount = CALCULATED_FIELDS.get(xml.QName(item).localname)
+        item.attrib.clear()
+        if amount is None:
+            item.set(f"{{{XSI}}}nil", "true")
+        item.text = amount
+    flag = at(form, "d:EnclosedAtt16")
+    flag.text = "true"
+    annex = xml.Element(f"{{{F}}}Att16")
+    flag.addnext(annex)
+    table = child(annex, "Table")
+    employer_rows = (("MYBIZ FIKTIVNI DELODAJALEC A", "10000001", "1200.00"),
+                     ("MYBIZ FIKTIVNI DELODAJALEC B", "10000002", "600.00"))
+    for name, tax, amount in employer_rows:
+        row = child(table, "RowData")
+        for code, value in (("RelatedPersonName", name), ("TaxNo", tax), ("RelationType", "C"), ("E10", amount)):
+            child(row, code, value)
+    for code, amount in (("E10RelationTypeASum", "0.00"), ("E10RelationTypeBSum", "0.00"),
+                         ("E10RelationTypeCSum", "1800.00"), ("E10Sum", "1800.00")):
+        child(annex, code, amount)
+
+    def verify(candidate):
+        schema.assertValid(candidate)
+        verify_probe_envelope(candidate, with_annex=True)
+        verify_part_vi(candidate, CALCULATED_FIELDS)
+        restored = at(candidate, "d:body/d:DDD_DDD/d:Att16")
+        rows = [tuple(at(row, "d:"+key).text for key in ("RelatedPersonName", "TaxNo", "E10"))
+                for row in at(restored, "d:Table")]
+        if tuple(rows) != employer_rows or any(at(row, "d:RelationType").text != "C" for row in at(restored, "d:Table")):
+            raise ValueError("Both fictional employers must be separate Annex C rows")
+        if tuple(at(restored, "d:"+key).text for key in ("E10RelationTypeASum", "E10RelationTypeBSum",
+                                                       "E10RelationTypeCSum", "E10Sum")) != ("0.00", "0.00", "1800.00", "1800.00"):
+            raise ValueError("Annex C subtotal does not match the reviewed fictional employers")
+
+    round_trip(doc, verify, "MYBIZ-SYNTHETIC-DO-NOT-FILE-DDD-DDD-2026-TWO-EMPLOYERS.xml")
+    wrong = parse_without_doctype(xml.tostring(doc), parser())
+    at(wrong, "d:body/d:DDD_DDD/d:Att01n/d:E10").text = "16200.00"
+    schema.assertValid(wrong)  # schema validity cannot detect duplicating disclosures as revenue
+    with TestCase().assertRaises(ValueError):
+        verify(wrong)
+
+
 def run_checks(schema):
     test = TestCase()
     check_settlement_wire_characterization(schema)
+    check_two_employer_round_trip(schema)
     for annex in (False, True):
         # Parse serialization too, to validate the actual namespace and wire shape.
         doc = parse_without_doctype(xml.tostring(fixture(annex)), parser())

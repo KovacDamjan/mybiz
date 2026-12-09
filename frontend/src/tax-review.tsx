@@ -25,15 +25,15 @@ const copies={
  unknown:'Še ni potrjeno',norm:'Dejanski prihodki in normirani odhodki',other:'Drugačen način',part:'Popoldanski s.p.',otherInsurance:'Drugačen ali spremenjen status',
  revenue:'Prihodki in uskladitve',revenueAmount:'Potrjeni prihodki po računovodskih pravilih (EUR)',revenueSource:'Vir zneska prihodkov',adjustment:'Neto uskladitev iz prejšnjega vnosa (EUR)',
  adjustmentHelp:'Starejši neto vnos se ne pretvori samodejno v povečanja ali zmanjšanja.',adjustmentSource:'Pojasnilo in vir uskladitve',
- refNote:'MyBiz predizpolni prihodke iz izdanih računov brez DDV, tudi če še niso plačani. Plačila so ločeno v letnem poslovnem pregledu.',invoiceImport:'Prevzemi izdane račune za obdobje',invoiceScope:'Samodejno se upoštevajo računi, pri katerih sta izdaja in celotna storitev v izbranem obdobju. Račune na meji obdobja preveri v podlagi spodaj.',invoiceNone:'Ni primernih računov za samodejni prevzem.',invoiceError:'Računov ni bilo mogoče prevzeti. Poskusi znova.',invoiceLimit:'Več kot 120 postavk. Delni seštevek ni bil prevzet.',invoiceReplace:'Uporabi izračunani seštevek namesto vnesenega zneska?',invoiceSource:'Izdani računi v MyBiz',reconciliation:'Akontacije in prispevki',
+ refNote:'MyBiz predizpolni prihodke iz izdanih računov brez DDV, tudi če še niso plačani. Plačila so ločeno v letnem poslovnem pregledu.',invoiceImport:'Prevzemi izdane račune za obdobje',invoiceScope:'Samodejno se upoštevajo računi, pri katerih sta izdaja in celotna storitev v izbranem obdobju. Račune na meji obdobja preveri v podlagi spodaj.',invoiceNone:'Ni primernih računov za samodejni prevzem.',invoiceError:'Računov ni bilo mogoče prevzeti. Poskusi znova.',invoiceLimit:'Več kot 120 postavk. Delni seštevek ni bil prevzet.',invoiceReplace:'Uporabi izračunani seštevek namesto vnesenega zneska?',invoiceSource:'Izdani računi v MyBiz',reconciliation:'Letni poračun',bookkeeping:'Plačila in prispevki (neobvezno)',advanceOptions:'Podlaga in začetna ocena (neobvezno)',advancedRevenue:'Posebni popravki prihodkov',
  advanceEvidence:'Dodaj podlago za odmerjene akontacije',advanceHelp:'Vnesi obdobje in vir zneska. Uporabi podlago za odmerjene akontacije, ne potrdila o plačilu.',copyPeriod:'Uporabi datuma pregleda',advanceStart:'Podlaga velja od',advanceEnd:'Podlaga velja do',advanceSource:'Vir odmerjenih akontacij',
  ASSESSED_EVIDENCE_INCOMPLETE:'Vnesi odmerjeni znesek, obdobje podlage in vir.',
  ASSESSED_EVIDENCE_PERIOD_MISMATCH:'Obdobje odmerjenih akontacij se ne ujema z obdobjem pregleda.',
- assessed:'Odmerjene akontacije (EUR)',paid:'Plačane akontacije (EUR)',contributions:'Evidentirani prispevki (EUR)',reconcileSource:'Vir in opomba k akontacijam in prispevkom',
+ assessed:'Obračunana akontacija za leto (EUR)',paid:'Plačane akontacije (EUR)',contributions:'Evidentirani prispevki (EUR)',reconcileSource:'Vir in opomba k akontacijam in prispevkom',
  initialEstimate:'Dodaj začetno oceno iz DD-IPDO',initialEstimateAmount:'Začetna ocena akontacije (EUR)',initialEstimateSource:'Vir začetne ocene',
  initialEstimateHelp:'Samo za evidenco. Ocena ne nadomesti odmerjene ali plačane akontacije.',
  initialEstimateInvalid:'Vnesi znesek in vir začetne ocene ali odstrani to polje.',
- zero:'Če podatki kažejo nič, vpiši 0. Prazno polje pomeni, da podatek še ni vnesen.',
+ zero:'Uporabi obračunani znesek akontacije za to leto, ne seštevka nakazil. Vpiši 0 le, če obračunani znesek res znaša 0 EUR.',
  noticeTitle:'Delovni pregled, ne uradni obračun',notice:'MyBiz tu ne obračuna davka, ne izdela XML-ja in ne odda obrazca. Oznaka »Podatki pregledani« ni potrditev FURS-a.',
  readiness:'Kaj še manjka',complete:'Vsi zahtevani podatki za ta delovni pregled so vneseni.',history:'Zgodovina različic',noHistory:'Ni še shranjene različice.',
  older:'Starejše različice',newer:'Novejše različice',latest:'Odpri zadnjo različico',past:'Starejša različica samo za vpogled.',revision:'Različica',
@@ -55,22 +55,22 @@ const copies={
  directionHelp:'Vnesi zneska iz preverjene podlage. Nič vnesi izrecno; prazno pomeni, da podatek manjka. MyBiz ne presoja davčne obravnave.',
  DIRECTIONAL_ADJUSTMENT_INCOMPLETE:'Vnesi obe uskladitvi in vir, tudi če sta zneska nič.',
  DIRECTIONAL_ADJUSTMENT_CONFLICT:'Razlika med povečanji in zmanjšanji se ne ujema z neto vnosom.',
- ADJUSTMENT_SOURCE_REQUIRED:'Dodaj pojasnilo in vir uskladitve.',RECONCILIATION_REQUIRED:'Vnesi odmerjene in plačane akontacije, prispevke in njihov vir.',
+ ADJUSTMENT_SOURCE_REQUIRED:'Dodaj pojasnilo in vir uskladitve.',RECONCILIATION_REQUIRED:'Vnesi obračunano akontacijo za leto.',
  DISCLOSURE_REQUIRED:'Dopolni pregled za Prilogo 16: potrdi, da takih prihodkov ni bilo, ali navedi prihodke in vire.'},
  en:{title:'Annual FURS review',eyebrow:'DDD-DDD / DOHDEJ',intro:'Collect and review the inputs for the annual tax return, separately from the business overview.',
  archiveLink:'Open filed returns archive',year:'Tax year',show:'Show year',yearError:'Enter a four-digit year between 1900 and 9998.',period:'Period and status',start:'From',end:'To',regime:'Tax regime',insurance:'Insurance status for the period',
  unknown:'Not confirmed',norm:'Actual revenue and flat-rate expenses',other:'Another regime',part:'Part-time sole proprietor',otherInsurance:'Different or changed status',
  revenue:'Revenue and adjustments',revenueAmount:'Confirmed accounting revenue (EUR)',revenueSource:'Source of accounting revenue',adjustment:'Net adjustment from an earlier entry (EUR)',
  adjustmentHelp:'An earlier net entry is never split into increases and decreases automatically.',adjustmentSource:'Explanation and source of adjustment',
- refNote:'MyBiz fills draft revenue from issued invoices excluding VAT, even if unpaid. Receipts are separate in the annual business overview.',invoiceImport:'Use issued invoices for this period',invoiceScope:'Automatic inclusion requires both issuance and the full service to be in the period. Review boundary invoices in the evidence below.',invoiceNone:'No invoices qualify for automatic inclusion.',invoiceError:'Could not retrieve issued invoices. Try again.',invoiceLimit:'More than 120 items. No partial total was applied.',invoiceReplace:'Replace the entered amount with the calculated total?',invoiceSource:'MyBiz issued invoices',reconciliation:'Tax advances and contributions',
+ refNote:'MyBiz fills draft revenue from issued invoices excluding VAT, even if unpaid. Receipts are separate in the annual business overview.',invoiceImport:'Use issued invoices for this period',invoiceScope:'Automatic inclusion requires both issuance and the full service to be in the period. Review boundary invoices in the evidence below.',invoiceNone:'No invoices qualify for automatic inclusion.',invoiceError:'Could not retrieve issued invoices. Try again.',invoiceLimit:'More than 120 items. No partial total was applied.',invoiceReplace:'Replace the entered amount with the calculated total?',invoiceSource:'MyBiz issued invoices',reconciliation:'Annual settlement',bookkeeping:'Payments and contributions (optional)',advanceOptions:'Evidence and initial estimate (optional)',advancedRevenue:'Special revenue adjustments',
  advanceEvidence:'Add evidence for assessed advances',advanceHelp:'Enter the covered period and the source of the amount. Use a record of assessed advances, not a payment receipt.',copyPeriod:'Use review dates',advanceStart:'Evidence period start',advanceEnd:'Evidence period end',advanceSource:'Source of assessed advances',
  ASSESSED_EVIDENCE_INCOMPLETE:'Enter the assessed amount, the evidence period and its source.',
  ASSESSED_EVIDENCE_PERIOD_MISMATCH:'The assessed-advance period does not match the review period.',
- assessed:'Assessed tax advances (EUR)',paid:'Paid tax advances (EUR)',contributions:'Recorded contributions (EUR)',reconcileSource:'Source and note for advances and contributions',
+ assessed:'Assessed advance for the year (EUR)',paid:'Paid tax advances (EUR)',contributions:'Recorded contributions (EUR)',reconcileSource:'Source and note for advances and contributions',
  initialEstimate:'Add initial DD-IPDO estimate',initialEstimateAmount:'Initial advance estimate (EUR)',initialEstimateSource:'Source of initial estimate',
  initialEstimateHelp:'For reference only. The estimate does not replace assessed or paid advances.',
  initialEstimateInvalid:'Enter the amount and source of the initial estimate, or remove it.',
- zero:'Enter 0 if the records show zero. Leave a field blank only when the amount is not known.',
+ zero:'Use the assessed advance for this year, not the sum of payments. Enter 0 only if the assessment is actually zero.',
  noticeTitle:'Working review, not an official return',notice:'MyBiz does not calculate tax, generate XML or submit a return here. “Inputs reviewed” is not FURS approval.',
  readiness:'What is missing',complete:'All required inputs for this working review are present.',history:'Revision history',noHistory:'No saved revision yet.',
  older:'Older revisions',newer:'Newer revisions',latest:'Open latest revision',past:'Older revision, read-only.',revision:'Revision',
@@ -92,7 +92,7 @@ const copies={
  directionHelp:'Enter amounts from reviewed evidence. Enter zero explicitly; a blank means unknown. MyBiz does not determine tax treatment.',
  DIRECTIONAL_ADJUSTMENT_INCOMPLETE:'Enter both adjustments and their source, even if the amounts are zero.',
  DIRECTIONAL_ADJUSTMENT_CONFLICT:'Increases minus decreases do not match the net adjustment.',
- ADJUSTMENT_SOURCE_REQUIRED:'Add the explanation and source for the adjustment.',RECONCILIATION_REQUIRED:'Enter assessed and paid advances, contributions, and their source.',
+ ADJUSTMENT_SOURCE_REQUIRED:'Add the explanation and source for the adjustment.',RECONCILIATION_REQUIRED:'Enter the assessed advance for the year.',
  DISCLOSURE_REQUIRED:'Complete the Annex 16 review: confirm no such revenue or enter the amounts and sources.'}
 };
 type CopyKey=keyof typeof copies.sl;
@@ -110,6 +110,8 @@ const downloadCopy={
   manual:'Ko bo izvoz na voljo, datoteko preneseš tukaj in jo sam uvoziš v eDavke.',
   notSupported:'MyBiz za to davčno leto še nima preverjenega izvoza.',
   verification:'Za to leto še preverjamo pravila in vsebino datoteke za uvoz.',
+  beta:'Preden bo datoteka na voljo za oddajo, je treba preveriti uvoz v testne eDavke.',schema:'Objavljena shema v11 velja do konca leta 2026. Za 2027 je prikaz le delovni.',
+  download:'Prenesi XML za ročni uvoz',ready:'Datoteka je pripravljena za ročni uvoz.',readFailed:'Stanja prenosa ni bilo mogoče preveriti.',
   unsaved:'Neshranjene spremembe niso del pregledane različice.',
   historical:'Gledaš zgodovinsko različico. Za pripravo izvoza uporabi zadnjo različico.',
   reviewed:'Podatki so pregledani, vendar datoteka za oddajo še ni na voljo.',
@@ -118,21 +120,43 @@ const downloadCopy={
   manual:'Once export is available, download the file here and import it into eDavki yourself.',
   notSupported:'MyBiz does not have a verified export for this tax year yet.',
   verification:'The rules and import file for this year are still being verified.',
+  beta:'Import must be verified in the eDavki test portal before a file is offered for filing.',schema:'The published v11 schema covers periods through 2026. The 2027 view is provisional.',
+  download:'Download XML for manual import',ready:'The file is ready for manual import.',readFailed:'Could not check download availability.',
   unsaved:'Unsaved changes are not part of the reviewed revision.',
   historical:'This is a past revision. Use the latest revision to prepare for export.',
   reviewed:'Inputs are reviewed, but a file for filing is not available yet.',
   draft:'Complete the inputs and save a reviewed revision first.'},
 };
 
-function DddDownloadStatus({year,locale,dirty,historical,reviewed}:{year:number;locale:Locale;dirty:boolean;historical:boolean;reviewed:boolean}){
- const c=downloadCopy[locale];
- // This is preparation guidance only. Do not infer export permission from review status or year.
+type XmlReadiness={year:number;revision:number;downloadAvailable:boolean;blockers:string[]};
+function DddDownloadStatus({root,year,revision,locale,dirty,historical,reviewed,active,canWrite}:{
+ root:string;year:number;revision:number;locale:Locale;dirty:boolean;historical:boolean;reviewed:boolean;active:boolean;canWrite:boolean;
+}){
+ const c=downloadCopy[locale],url=root+year+'/ddd-xml',byRevision='?revision='+revision;
+ const enabled=active&&canWrite&&year===2026&&reviewed&&!dirty&&!historical&&revision>0;
+ const [result,setResult]=useState<{key:string;value:XmlReadiness|null}|null>(null);
+ const key=enabled?url+byRevision:'';
+ useEffect(()=>{
+  if(!key)return;
+  const controller=new AbortController();
+  fetch(url+'/readiness'+byRevision,{signal:controller.signal,cache:'no-store'})
+   .then(async r=>{if(!r.ok)throw Error('readiness');return r.json() as Promise<XmlReadiness>})
+   .then(value=>{if(!controller.signal.aborted&&value.year===year&&value.revision===revision)setResult({key,value})})
+   .catch(()=>{if(!controller.signal.aborted)setResult({key,value:null})});
+  return()=>controller.abort();
+ },[key]);
+ const status=key&&result?.key===key?result:null;
+ const exportReady=status?.value?.downloadAvailable===true&&status.value.blockers.length===0;
  const state=historical?'historical':dirty?'unsaved':reviewed?'reviewed':'draft';
  return <section className="paper-card" id="tax-ddd-download" aria-labelledby="tax-ddd-download-heading">
   <header className="paper-heading"><div><p>{year}</p><h2 id="tax-ddd-download-heading">{c.title}</h2></div></header>
-  <p><strong>{c.unavailable}</strong></p>
-  <p>{year===2026?c.verification:c.notSupported}</p>
-  <p data-ddd-preparation={state}>{c[state]}</p>
+  <p><strong>{exportReady?c.ready:c.unavailable}</strong></p>
+  {!exportReady&&<p>{year===2026?c.verification:c.notSupported}</p>}
+  {year===2027&&<p>{c.schema}</p>}
+  {(!exportReady||state!=='reviewed')&&<p data-ddd-preparation={state}>{c[state]}</p>}
+  {status?.value?.blockers.includes('EDAVKI_TEST_IMPORT_REQUIRED')&&<p>{c.beta}</p>}
+  {status&&!status.value&&<p role="status">{c.readFailed}</p>}
+  {exportReady&&<a className="primary-button" download href={url+byRevision}><Icon name="download"/>{c.download}</a>}
   <p>{c.manual}</p>
  </section>;
 }
@@ -327,7 +351,7 @@ function indicators(year:number,v:Inputs,calendarStart?:string|null):CopyKey[]{
  if(items.length&&(!total||evidenceWireTotal([{...items[0],amount:revenue}])!==total))result.push('REVENUE_ITEMS_MISMATCH');
  if(v.adjustment&&/[1-9]/.test(v.adjustment)&&!v.adjustmentSource.trim())result.push('ADJUSTMENT_SOURCE_REQUIRED');
  if(v.directionalAdjustment)result.push(...directionalBlockers(v.directionalAdjustment,v.adjustment));
- if(!v.advancesAssessed?.trim()||!v.advancesPaid?.trim()||!v.contributionsRecorded?.trim()||!v.reconciliationSource.trim())result.push('RECONCILIATION_REQUIRED');
+ if(!v.advancesAssessed?.trim())result.push('RECONCILIATION_REQUIRED');
  const ev=v.advanceEvidence;
  if(ev){
   if(!ev.periodStart||!ev.periodEnd||!ev.source.trim()||!v.advancesAssessed?.trim())result.push('ASSESSED_EVIDENCE_INCOMPLETE');
@@ -351,8 +375,7 @@ function reviewField(blocker:CopyKey,year:number,v:Inputs):string|undefined{
   case 'DIRECTIONAL_ADJUSTMENT_INCOMPLETE':return missingValue(v.directionalAdjustment?.decreases)?'tax-directional-decreases':
     missingValue(v.directionalAdjustment?.increases)?'tax-directional-increases':'tax-directional-source';
   case 'DIRECTIONAL_ADJUSTMENT_CONFLICT':return 'tax-adjustment';
-  case 'RECONCILIATION_REQUIRED':return blank(v.advancesAssessed)?'tax-advancesAssessed':blank(v.advancesPaid)?'tax-advancesPaid':
-    blank(v.contributionsRecorded)?'tax-contributionsRecorded':'tax-reconciliationSource';
+  case 'RECONCILIATION_REQUIRED':return 'tax-advancesAssessed';
   case 'ASSESSED_EVIDENCE_INCOMPLETE':return blank(v.advancesAssessed)?'tax-advancesAssessed':
     blank(v.advanceEvidence?.periodStart)?'tax-advance-periodStart':blank(v.advanceEvidence?.periodEnd)?'tax-advance-periodEnd':'tax-advance-source';
   case 'ASSESSED_EVIDENCE_PERIOD_MISMATCH':return v.advanceEvidence?.periodStart!==v.periodStart?'tax-advance-periodStart':'tax-advance-periodEnd';
@@ -513,6 +536,8 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
    try{amount=normalized(estimate.amount,false)}catch{/* Invalid amounts are handled below. */}
    if(amount===null||!estimate.source.trim()){
     setNotice({key:'initialEstimateInvalid',error:true});
+    const options=document.getElementById('tax-advance-options') as HTMLDetailsElement|null;
+    if(options)options.open=true;
     document.getElementById(amount===null?'tax-initial-estimate-amount':'tax-initial-estimate-source')?.focus();
     return;
    }
@@ -639,7 +664,11 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
      {check.length?<ul className="tax-blockers">{check.map(k=>{
       const target=editable?reviewField(k,year,draft):undefined;
       return <li key={k}>{target?<button type="button" className="secondary-button tax-blocker-link" disabled={busy}
-       data-review-blocker={k} onClick={()=>document.getElementById(target)?.focus()}>
+       data-review-blocker={k} onClick={()=>{
+        const element=document.getElementById(target);const options=element?.closest('details');
+        if(options)options.open=true;
+        element?.focus();
+       }}>
        <span>{t[k]}</span><Icon name="arrow" size={16}/>
       </button>:t[k]}</li>;
      })}</ul>:<p>{t.complete}</p>}
@@ -659,8 +688,9 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
       {!readonly&&<><p>{t.invoiceScope}</p><button id="tax-import-invoices" type="button" className="secondary-button"
        disabled={busy||importing||!draft.periodStart||!draft.periodEnd||draft.periodStart>draft.periodEnd}
        onClick={importInvoices}>{importing?t.loading:t.invoiceImport}</button></>}
-      <div className="finance-fields">{amount('accountingRevenue',t.revenueAmount)}{reference('revenueSource',t.revenueSource)}
-       {amount('adjustment',t.adjustment)}{reference('adjustmentSource',t.adjustmentSource)}</div><p>{t.adjustmentHelp}</p>
+      <div className="finance-fields">{amount('accountingRevenue',t.revenueAmount)}{reference('revenueSource',t.revenueSource)}</div>
+      <details key={year+'-extra-revenue'} id="tax-extra-revenue" className="catalog-option-panel"><summary>{t.advancedRevenue}</summary>
+       <div className="finance-fields">{amount('adjustment',t.adjustment)}{reference('adjustmentSource',t.adjustmentSource)}</div><p>{t.adjustmentHelp}</p>
        <label className="tax-confirm"><input id="tax-directional" type="checkbox" checked={!!draft.directionalAdjustment}
          onChange={e=>patch({directionalAdjustment:e.target.checked?{decreases:null,increases:null,source:''}:null})}/>{t.direction}</label>
        {draft.directionalAdjustment&&<><p>{t.directionHelp}</p><div className="finance-fields">
@@ -671,14 +701,18 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
           value={draft.directionalAdjustment.source}
           onChange={e=>patch({directionalAdjustment:{...draft.directionalAdjustment!,source:e.target.value}})}/></label>
        </div></>}
-      </div>
+      </details></div>
      <RevenueEvidence key={year+':'+(revision??'latest')} root={root+year} locale={locale} readonly={readonly}
       items={draft.revenueItems??[]} periodStart={draft.periodStart} periodEnd={draft.periodEnd} onChange={updateRevenueItems}
       onUseTotal={total=>patch({accountingRevenue:total})}/>
      <AnnualDisclosure year={year} locale={locale} value={draft.disclosure} onChange={disclosure=>patch({disclosure})}/>
      <div className="tax-cluster"><h3>{t.reconciliation}</h3><p>{t.zero}</p>
-      <div className="finance-fields">{amount('advancesAssessed',t.assessed)}{amount('advancesPaid',t.paid)}
-       {amount('contributionsRecorded',t.contributions)}{reference('reconciliationSource',t.reconcileSource)}</div>
+      <div className="finance-fields">{amount('advancesAssessed',t.assessed)}</div>
+      <details key={year+'-bookkeeping-notes'} id="tax-bookkeeping-notes" className="catalog-option-panel"><summary>{t.bookkeeping}</summary>
+       <div className="finance-fields">{amount('advancesPaid',t.paid)}
+        {amount('contributionsRecorded',t.contributions)}{reference('reconciliationSource',t.reconcileSource)}</div>
+      </details>
+      <details key={year+'-advance-options'} id="tax-advance-options" className="catalog-option-panel"><summary>{t.advanceOptions}</summary>
       <label className="tax-confirm">
        <input id="tax-advance-evidence" type="checkbox" checked={!!draft.advanceEvidence}
          onChange={e=>patch({advanceEvidence:e.target.checked?{periodStart:null,periodEnd:null,source:''}:null})}/>{t.advanceEvidence}</label>
@@ -705,6 +739,7 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
          onChange={e=>patch({initialAdvanceEstimate:{...draft.initialAdvanceEstimate!,source:e.target.value}})}/></label>
        </div>
       </>}
+      </details>
      </div>
      {editable&&<div className="tax-cluster">
       <label className="tax-confirm"><input id="tax-confirm" type="checkbox" checked={ack} disabled={check.length>0} onChange={e=>setAck(e.target.checked)}/>{t.confirm}</label>
@@ -714,7 +749,8 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
     </fieldset>
    </form>
    <div className="tax-rail">
-    <DddDownloadStatus year={year} locale={locale} dirty={dirty} historical={revision!==null} reviewed={loaded.status==='INPUTS_REVIEWED'}/>
+    <DddDownloadStatus root={root} year={year} revision={loaded.revision} locale={locale} dirty={dirty} historical={revision!==null}
+      reviewed={loaded.status==='INPUTS_REVIEWED'} active={active} canWrite={canWrite}/>
     <DddFieldMap year={year} inputs={draft} dirty={dirty} revision={loaded.revision} locale={locale}/>
     <div className="paper-card"><header className="paper-heading"><h2>{t.history}</h2></header>
      {active&&!dirty&&!busy&&loaded.revision>1&&<TaxRevisionComparison key={year+':'+loaded.revision} root={root} saved={loaded} locale={locale}/>}

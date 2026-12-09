@@ -342,8 +342,9 @@ public class AnnualTaxReviewController {
                     .compareTo(new BigDecimal(v.adjustment()))!=0)
                 result.add("DIRECTIONAL_ADJUSTMENT_CONFLICT");
         }
-        if(v.advancesAssessed()==null||v.advancesPaid()==null||v.contributionsRecorded()==null||v.reconciliationSource().isBlank())
-            result.add("RECONCILIATION_REQUIRED");
+        // A bank payment and a contribution record are local bookkeeping only.
+        // Do not infer the assessed advance from them or require them to review a return.
+        if(v.advancesAssessed()==null)result.add("RECONCILIATION_REQUIRED");
         var advance=v.advanceEvidence();
         if(advance!=null) {
             if(advance.periodStart()==null||advance.periodEnd()==null||advance.source().isBlank()||v.advancesAssessed()==null)

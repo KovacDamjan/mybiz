@@ -540,6 +540,8 @@ verify_catalog_csv(req, api, other_org, unit_id, product["code"])
 
 from tax_review_smoke import verify_tax_review
 verify_tax_review(req, base, api, other_org)
+from annual_xml_gate_smoke import verify_annual_xml_gate
+verify_annual_xml_gate(req, http, base, api)
 from tax_archive_smoke import verify_tax_archive
 verify_tax_archive(req, http, base, api, other_org)
 from tax_calendar_smoke import verify_tax_calendar
