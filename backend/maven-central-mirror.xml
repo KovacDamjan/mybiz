@@ -1,0 +1,12 @@
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0">
+  <mirrors>
+    <!-- Only used after a rate limit from the default Central endpoint.
+         https://docs.cloud.google.com/docs/buildpacks/java#google-cloud-hosted-maven-central-mirror -->
+    <mirror>
+      <id>central-google-mirror</id>
+      <name>Google Cloud mirror of Maven Central</name>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>

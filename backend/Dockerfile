@@ -1,8 +1,15 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /src
-COPY pom.xml .
+COPY pom.xml maven-central-mirror.xml ./
 COPY src src
-RUN mvn -B verify
+RUN if mvn -B -C verify > /tmp/mybiz-maven.log 2>&1; then \
+      cat /tmp/mybiz-maven.log; \
+    else \
+      cat /tmp/mybiz-maven.log; \
+      grep -Eq 'repo[.]maven[.]apache[.]org.*status code: 429' /tmp/mybiz-maven.log || exit 1; \
+      echo 'Maven Central rate limited this build; retrying verify via its Google Cloud mirror'; \
+      mvn -B -C -U -s maven-central-mirror.xml verify; \
+    fi
 FROM eclipse-temurin:21-jre
 WORKDIR /app
 COPY --from=build /src/target/mybiz-0.1.0-SNAPSHOT.jar app.jar
