@@ -26,3 +26,25 @@ in ponovno ustvari celoten stack brez začetnih prijavnih skrivnosti, nato
 preveri prijavo prek zaupanja vrednega HTTPS, osnutek in izolirano obnovo.
 Paket CI je označen izključno za preizkus; končna predaja zahteva vse
 [pogoje za izdajo](NAS_RELEASE_CHECKLIST.md) in preveritev na lastnikovem NAS-u.
+
+## Read-only production preflight
+
+After the owner installs the approved four-service Synology stack, run the
+Python 3 helper locally on the intended NAS using a Docker-authorized account:
+
+    python3 scripts/check-production-stack.py CONFIRMED_MYBIZ_DB_CONTAINER \
+      --db-digest sha256:VERIFIED_DB_DIGEST \
+      --backend-digest sha256:VERIFIED_BACKEND_DIGEST \
+      --frontend-digest sha256:VERIFIED_FRONTEND_DIGEST \
+      --db-volume mybiz_data
+
+Replace the three digest placeholders with the full verified manifest digests
+(including sha256:), and confirm the actual persistent volume name. The
+tool is read-only: it inspects the exact Compose project, checks image digests,
+isolated network, local database listener, no published ports, the persistent
+volume, cookie configuration, absence of synthetic-reset and bootstrap secrets,
+MFA enrollment and recovery-code availability, and directory freshness.
+It prints only PASS/FAIL results, not passwords, private keys or account data.
+Do not enable production based on its exit status alone. Private HTTPS login
+and logout, external network exposure, restart, encrypted off-device backup and
+isolated recovery, business acceptance and legal checks remain manual gates.

@@ -27,6 +27,7 @@ jobs:
         run: |
           python3 scripts/test-portainer-candidate.py
           python3 scripts/test-restore-image-selection.py
+          python3 scripts/test-production-preflight.py
       - name: Verify encrypted backup publication atomicity
         run: bash scripts/test-encrypted-backup-atomicity.sh
       - name: Prepare disposable second-factor encryption key
