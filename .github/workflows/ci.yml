@@ -27,6 +27,8 @@ jobs:
         run: |
           python3 scripts/test-portainer-candidate.py
           python3 scripts/test-restore-image-selection.py
+      - name: Verify encrypted backup publication atomicity
+        run: bash scripts/test-encrypted-backup-atomicity.sh
       - name: Prepare disposable second-factor encryption key
         run: |
           key="$(openssl rand -base64 32)"
@@ -343,6 +345,13 @@ jobs:
           curl --fail --retry 30 --retry-all-errors --retry-delay 3 http://127.0.0.1:8088/health
           python3 scripts/test-invoice-drafts.py
           docker compose exec -T db psql -U mybiz -d mybiz -v ON_ERROR_STOP=1 -Atc "select (select count(*)=3 from official_invoices) and not exists(select 1 from official_invoices i left join official_invoice_originals o using (organization_id,draft_id) where i.live_review_fingerprint is null or o.draft_id is null) and not exists(select 1 from official_invoice_sequences s left join lateral (select count(*) as n, max(i.sequence_number) as latest from official_invoices i where i.organization_id=s.organization_id and i.issue_year=s.issue_year) i on true where i.n<>s.last_number or i.latest is distinct from s.last_number)" | grep -Fx t
+      - name: Verify encrypted backup and exact live invoice original restore
+        env:
+          DB_PASSWORD: ci-ephemeral-only
+        run: |
+          test "$GITHUB_ACTIONS" = true
+          source_db="$(docker compose ps -q db)"
+          MYBIZ_BACKUP_RELEASE="$GITHUB_SHA" bash scripts/test-encrypted-backup.sh "$source_db"
       - name: Verify the one-time schema-scoped deletion in the disposable stack
         if: matrix.test_issuance == 'false'
         env:

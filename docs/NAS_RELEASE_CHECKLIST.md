@@ -79,3 +79,12 @@ Preizkus paketa pred in po vrnitvi ponovno odpre vzorčni davčni dosje prek
 HTTPS: preveri starejši pregled, zadnji osnutek, razveljavitev lokalnega
 arhivskega zapisa in točno vsebino priponke. Pri tem ne uporablja eDavkov,
 pravih podatkov ali lastnikovega NAS-a.
+
+## Šifrirana varnostna kopija pred poslovno izdajo
+
+Uporabi [nov postopek z javnim obnovitvenim ključem](BACKUP_RESTORE.md#production-backup-public-key-encryption).
+Na NAS shrani samo javno potrdilo in preverjen prstni odtis; zasebni ključ
+hrani ločeno. Pred prvim pravim računom je treba na dejanskem NAS-u potrditi
+dnevni urnik in kopijo zunaj NAS-a, preveriti obnovo s pripetim DB digestom
+ter preveriti originalne PDF-je in ponovno prijavo z originalnim MFA ključem.
+Samodejno brisanje starih varnostnih kopij ni vključeno.

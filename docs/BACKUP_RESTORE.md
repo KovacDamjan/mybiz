@@ -2,6 +2,90 @@
 
 The PostgreSQL 17 database contains the business data and all current attachments, including expense files, filed-return copies and XML receipts. The scripts use one consistent database snapshot, not a copy of a running PostgreSQL data directory. See the [PostgreSQL backup](https://www.postgresql.org/docs/17/app-pgdump.html) and [restore](https://www.postgresql.org/docs/17/app-pgrestore.html) manuals.
 
+## Production backup: public-key encryption
+
+The production-oriented wrapper streams one compressed PostgreSQL custom dump
+directly through OpenSSL CMS authenticated AES-256-GCM encryption with a
+3072-bit RSA recovery certificate (OAEP, SHA-256). The NAS needs only the public
+certificate and its independently verified fingerprint, **not the private key**.
+It publishes a new bundle atomically only after both dump and encryption finish.
+The existing unencrypted wrapper below remains for disposable rehearsals.
+
+1. On a trusted recovery workstation with OpenSSL 3 and protected storage,
+   create a dedicated certificate and encrypted private key. Do not copy the
+   private key or its passphrase to the NAS or Git:
+
+   ```sh
+   umask 077
+   openssl req -x509 -newkey rsa:3072 -days 3650 \
+       -subj "/CN=MyBiz Backup Recovery" \
+       -keyout mybiz-recovery-key.pem -out mybiz-recovery-cert.pem
+   openssl x509 -in mybiz-recovery-cert.pem -outform DER -out mybiz-recovery-cert.der
+   openssl dgst -sha256 mybiz-recovery-cert.der
+   ```
+
+   OpenSSL prompts for the private-key encryption passphrase. Store the key,
+   passphrase, certificate and the independently recorded lowercase SHA-256
+   fingerprint separately in protected recovery storage. Keep old recovery keys
+   until their last backup expires; create and rehearse a new key before the
+   certificate expires. This is a dedicated recovery certificate, not the DSM TLS certificate.
+2. Transfer **only** the public PEM certificate to the protected NAS
+   configuration folder. Check that the NAS has Bash and OpenSSL 3 with CMS
+   AES-GCM support. Do not fall back to an unencrypted dump if the tool or
+   encryption fails. Keep the script checkout, certificate and fingerprint
+   configuration writable only by a trusted administrator.
+3. Identify the Compose DB container name/ID from the intended single MyBiz
+   stack (never select the first PostgreSQL container on a shared NAS).
+   Run the wrapper before enabling a schedule:
+
+   ```sh
+   MYBIZ_BACKUP_RELEASE=1.0.0-rc.24 bash scripts/backup-encrypted.sh \
+       CONFIRMED_MYBIZ_DB_CONTAINER /volume1/mybiz-backups \
+       /volume1/mybiz-recovery/mybiz-recovery-cert.pem VERIFIED_CERT_SHA256
+   ```
+
+   Use the actual installed release instead of the example label.
+   Replace the uppercase placeholders and paths with confirmed values.
+   The bundle contains only encrypted `mybiz.dump.cms`, its SHA-256 file,
+   and non-secret metadata. The archive is not staged as plaintext on the NAS.
+   The public-key-only writer cannot inspect the decrypted archive; the isolated
+   recovery rehearsal is mandatory before relying on this setup.
+4. After the first successful encrypted recovery test, create a daily
+   Synology DSM Task Scheduler user-defined task running the exact same
+   command with absolute script paths under an operator authorized for the
+   local Docker socket and the private backup directory. Schedule once per day;
+   avoid simultaneous invocations and require failure notification. Use DSM
+   Hyper Backup or another explicitly configured protected destination to copy
+   each complete, encrypted bundle off the NAS; verify retrieval from that
+   destination. The script does not upload, rotate or delete old bundles.
+   Define and supervise retention separately; watch free disk space.
+5. On the recovery workstation, with the original certificate and protected
+   private key, select the exact trusted bundle and matching local DB image:
+
+   ```sh
+   bash scripts/verify-encrypted-restore.sh /private/path/to/encrypted-bundle \
+       mybiz-recovery-cert.pem mybiz-recovery-key.pem \
+       --image VERIFIED_LOCAL_DB_IMAGE_ID
+   ```
+
+   The wrapper checks the ciphertext checksum and certificate fingerprint,
+   rejects a failed authenticated decryption, and invokes the isolated
+   PostgreSQL verifier. It never restores into an existing database. Set
+   TMPDIR to protected, preferably encrypted, local storage with sufficient
+   space: decrypted bytes exist briefly there and are removed on exit, not
+   guaranteed securely erased after a crash. Only restore trusted bundles;
+   public-key encryption protects confidentiality and ciphertext integrity,
+   but does not authenticate who created a backup. The unkeyed outer checksum
+   is not a signature. Keep the original application MFA key and release
+   manifest separately, as described below.
+
+CI includes populated live-issued PDF recovery, wrong-key rejection, and
+ciphertext modification with a recomputed outer checksum. The verifier
+checks the V33 immutable-original guards, presence, source and restored PDF
+hashes, and rejects a live issued record without its original. These are
+automated disposable checks, not confirmation of the owner's NAS task or
+offsite recovery.
+
 ## Produce a backup
 
 From the checkout for the deployed version, using a local Docker context that you have verified is the intended host:
@@ -17,7 +101,7 @@ Choose the exact MyBiz DB ID shown in **the intended stack** in Portainer. The s
 - `mybiz.dump.sha256`: checksum of the dump.
 - `metadata.txt`: date in UTC, PostgreSQL major version and an optional `MYBIZ_BACKUP_RELEASE` label. Set this label to the deployed commit or release. It is not a secret.
 
-The backup is readable only by the operator by default, but **not encrypted by these scripts**. Use a protected storage location, an encrypted off-device copy, and a reviewed retention policy. Copy all three files together. SHA-256 detects corruption; it does not authenticate a backup supplied by an untrusted source. Keep the approved configuration, image digests, secrets (including the original `MYBIZ_TOTP_KEY` if enabled) and TLS recovery materials separately; they are not included. Do not copy real data to GitHub or public storage. Automating rotation/scheduling on the real host is a separate approved deployment step.
+This legacy rehearsal backup is readable only by the operator by default, but **not encrypted by this wrapper**; use the encrypted production wrapper above. Use a protected storage location, an encrypted off-device copy, and a reviewed retention policy. Copy all three files together. SHA-256 detects corruption; it does not authenticate a backup supplied by an untrusted source. Keep the approved configuration, image digests, secrets (including the original `MYBIZ_TOTP_KEY` if enabled) and TLS recovery materials separately; they are not included. Do not copy real data to GitHub or public storage. Automating rotation/scheduling on the real host is a separate approved deployment step.
 
 ## Rehearse a restore safely
 

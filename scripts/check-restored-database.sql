@@ -193,3 +193,40 @@ SELECT 'annual_invoice_targets=' || count(*) || ':' ||
         ORDER BY organization_id,target_year), ''), 'UTF8')), 'hex')
     FROM annual_invoice_targets row_data;
 \endif
+
+-- V33 added immutable live originals. pg_restore loads rows before triggers,
+-- so independently check presence, the stored digest and the live/legacy boundary.
+SELECT EXISTS (SELECT 1 FROM flyway_schema_history WHERE success AND version='33') AS live_original_schema \gset
+\if :live_original_schema
+DO $originals$
+BEGIN
+    IF to_regclass('official_invoice_originals') IS NULL OR NOT EXISTS (
+        SELECT 1 FROM pg_trigger t WHERE t.tgrelid=to_regclass('official_invoice_originals')
+          AND t.tgname='official_invoice_originals_immutable' AND t.tgenabled='O'
+          AND t.tgfoid=to_regprocedure('reject_invoice_compliance_mutation()')
+          AND t.tgtype=27 AND t.tgqual IS NULL AND NOT t.tgisinternal
+    ) OR NOT EXISTS (
+        SELECT 1 FROM pg_trigger t WHERE t.tgrelid=to_regclass('official_invoices')
+          AND t.tgname='official_invoice_requires_original' AND t.tgenabled='O'
+          AND t.tgfoid=to_regprocedure('require_official_invoice_original()')
+          AND t.tgtype=5 AND t.tgdeferrable AND t.tginitdeferred
+          AND t.tgqual IS NULL AND NOT t.tgisinternal
+    ) THEN
+        RAISE EXCEPTION 'Missing or disabled immutable live invoice original guard';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM official_invoices i FULL JOIN official_invoice_originals o USING (organization_id,draft_id)
+        WHERE (i.live_review_fingerprint IS NOT NULL AND o.draft_id IS NULL)
+           OR (o.draft_id IS NOT NULL AND i.live_review_fingerprint IS NULL)
+           OR (o.draft_id IS NOT NULL AND o.sha256 IS DISTINCT FROM encode(sha256(o.payload),'hex'))
+    ) THEN
+        RAISE EXCEPTION 'Missing, unexpected or corrupt live invoice original';
+    END IF;
+END;
+$originals$;
+SELECT 'official_invoice_originals=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text, E'\n'
+        ORDER BY organization_id,draft_id), ''), 'UTF8')), 'hex')
+    FROM (SELECT organization_id,draft_id,file_name,encode(sha256(payload),'hex') AS sha256
+          FROM official_invoice_originals) row_data;
+\endif

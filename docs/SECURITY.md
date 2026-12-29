@@ -9,3 +9,13 @@ MyBiz bounds concurrent password verification and the attempts admitted by the a
 Only short-lived in-memory hashes of login names and counters are retained; headers such as X-Forwarded-For are not trusted or used. The limiter is local to one backend, not a distributed edge control. Restarting clears the password-stage state, not the database-backed MFA controls. A privileged operator should continue to keep the application behind HTTPS on the permitted private network. The browser shows a generic retry message that does not confirm whether the login name exists.
 
 Tests use disposable accounts, verify the same outcomes for known and unknown names, validate the fixed cooldown and post-cooldown recovery, and exercise a locally trusted HTTPS connection with Secure, HttpOnly and SameSite=Strict session cookies. The Synology reverse-proxy path is not a part of that rehearsal.
+
+## Production backup key separation
+
+The optional [encrypted backup wrapper](BACKUP_RESTORE.md#production-backup-public-key-encryption)
+uses a pinned public recovery certificate and streams encrypted CMS output
+without creating a plaintext dump on the source NAS. It does not store a
+recovery private key, send data off-host, or perform automatic deletion.
+Recover with the original protected private key on an isolated trusted host.
+An actual configured daily DSM task, encrypted off-device retrieval and
+verified recovery are still required before production acceptance.
