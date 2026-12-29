@@ -30,7 +30,7 @@ public class LiveInvoiceController {
         this.db=db;this.access=access;this.readiness=readiness;this.renderer=renderer;
     }
 
-    public record Request(Long version,String reviewFingerprint,Boolean acknowledged,String language) {}
+    public record Request(Long version,String reviewFingerprint,Boolean acknowledged,String language,String recipientRoute,String paymentMethod) {}
     public record Issued(String number,LocalDate issuedOn) {}
     record Original(String filename,byte[] bytes) {}
 
@@ -38,9 +38,11 @@ public class LiveInvoiceController {
     @Transactional(rollbackFor=IOException.class)
     public ResponseEntity<Issued> issue(Principal user,@PathVariable UUID org,@PathVariable UUID id,@RequestBody Request cmd) throws IOException {
         access.require(user,org,true);
-        if(cmd.version()==null||cmd.version()<1||!Boolean.TRUE.equals(cmd.acknowledged())
+        if(cmd==null||cmd.version()==null||cmd.version()<1||!Boolean.TRUE.equals(cmd.acknowledged())
             ||cmd.reviewFingerprint()==null||!cmd.reviewFingerprint().matches("[0-9a-f]{64}")
-            ||!("sl".equals(cmd.language())||"en".equals(cmd.language())))
+            ||!("sl".equals(cmd.language())||"en".equals(cmd.language()))
+            ||!"PRIVATE_BUSINESS_CONFIRMED".equals(cmd.recipientRoute())
+            ||!"BANK_TRANSFER".equals(cmd.paymentMethod()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         db.queryForList("select id from organizations where id=? for no key update",UUID.class,org);
         db.queryForList("select id from invoice_drafts where organization_id=? and id=? for update",UUID.class,org,id);
@@ -50,9 +52,9 @@ public class LiveInvoiceController {
         var actor=db.queryForObject("select id from users where username=? and enabled",UUID.class,user.getName());
         try {
             var result=db.queryForObject("""
-                select issue_year,sequence_number,issued_on from book_live_invoice(?,?,?,?,?,?)
+                select issue_year,sequence_number,issued_on from book_live_invoice(?,?,?,?,?,?,?,?)
                 """,(rs,n)->new Issued(rs.getInt(1)+"-"+rs.getLong(2),rs.getObject(3,LocalDate.class)),
-                 org,id,cmd.version(),actor,cmd.reviewFingerprint(),cmd.language());
+                 org,id,cmd.version(),actor,cmd.reviewFingerprint(),cmd.language(),cmd.recipientRoute(),cmd.paymentMethod());
             if(previous==null){
                 var booked=db.queryForObject("""
                     select issue_year,sequence_number,issued_on,vat_attestation_id,

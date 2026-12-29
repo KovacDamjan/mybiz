@@ -18,6 +18,19 @@ Legend: **Partial** means only a subset has been implemented and verified. **Ope
 
 ### Invoice recipient and delivery boundary (open)
 
+The V38 candidate adds an unchecked recipient/payment confirmation in the
+final live issue review. The owner checks the UJP recipient list and explicitly
+confirms the customer is a business outside the mandatory structured
+e-invoice route and payment is by direct transfer. Missing, unknown or budget
+recipient selections, and cash/card, are rejected by the HTTP and database
+booking boundaries before numbering. The confirmation is stored inside the
+immutable snapshot for new live invoices, with the original issue actor/date.
+Previously issued documents and PDF bytes are not rewritten. Tests exercise
+denied requests and the exact immutable original; no automatic UJP query or
+proof of the owner's real classification is provided. Production legal and
+owner verification remain open.
+
+
 - Before enabling the initial domestic PDF workflow, verify the recipient is a business outside the mandatory public-budget e-invoice route. Slovenian country and a buyer record alone are not sufficient. A known budget user and a buyer whose status is unverified must not proceed through the PDF-only issuance/delivery path. Verify that neither case consumes a number, creates legal output or is marked delivered. The [UJP guide](https://www.gov.si/zbirke/storitve/posiljanje-eracunov/) and [official recipient list](https://storitve.ujp.gov.si/dostop/seznam-prejemnikov-eracunov/) describe the separate public route. No automated registry query is approved or implemented.
 - Direct bank transfer is the only supported payment case for the initial workflow. A later receipt by card or in cash is not the same case under [ZDavPR, Article 2](https://pisrs.si/pregledPredpisa?id=ZAKO7195). Do not silently classify it as a transfer; verify that the PDF-only workflow cannot confirm either as a supported payment method.
 - The published [ZIERDED, Articles 5, 7, 9 and 28](https://pisrs.si/api/uradni-list/objava/u2025085.pdf#page=29) sets general domestic business-to-business structured e-invoice exchange from 1 January 2028. A PDF is not the structured invoice, even with a payment QR. Treat this as a future format and delivery gate, not a feature already available. Before extending the supported period, recheck current law and prove an authorized structured workflow; keep earlier PDF archives readable.

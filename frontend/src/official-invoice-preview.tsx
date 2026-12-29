@@ -14,7 +14,7 @@ const labels={
 };
 
 export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,onRefresh,onSamplePdf,onIssue,pdfHref}:{data:OfficialSnapshot;locale:Locale;onClose:()=>void;
- onRehearse?:(fingerprint:string)=>Promise<void>;onSamplePdf?:(fingerprint:string)=>Promise<void>;onRefresh:()=>Promise<OfficialSnapshot>;onIssue?:(fingerprint:string)=>Promise<string>;pdfHref?:string}){
+ onRehearse?:(fingerprint:string)=>Promise<void>;onSamplePdf?:(fingerprint:string)=>Promise<void>;onRefresh:()=>Promise<OfficialSnapshot>;onIssue?:(fingerprint:string,recipientRoute:'PRIVATE_BUSINESS_CONFIRMED',paymentMethod:'BANK_TRANSFER')=>Promise<string>;pdfHref?:string}){
  const ref=useRef<HTMLDialogElement>(null), heading=useRef<HTMLHeadingElement>(null),message=useRef<HTMLParagraphElement>(null);
  const [data,setData]=useState(initial),[ack,setAck]=useState(false),[issuedNumber,setIssuedNumber]=useState('');
  const [phase,setPhase]=useState<'idle'|'checking'|'confirmed'|'stale'|'error'|'refreshing'|'refreshed'|'reloadError'|'unavailable'|'downloading'|'pdfError'>('idle');
@@ -22,9 +22,9 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
  const working=useRef(false);
  async function rehearse(event:FormEvent){
   event.preventDefault();
-  if((!onRehearse&&!onIssue)||(!onIssue&&!ack)||working.current||!mayConfirm)return;
+  if((!onRehearse&&!onIssue)||!ack||working.current||!mayConfirm)return;
   working.current=true;setPhase('checking');
-  try{if(onIssue)setIssuedNumber(await onIssue(data.reviewFingerprint));else await onRehearse?.(data.reviewFingerprint);setPhase('confirmed')}
+  try{if(onIssue)setIssuedNumber(await onIssue(data.reviewFingerprint,'PRIVATE_BUSINESS_CONFIRMED','BANK_TRANSFER'));else await onRehearse?.(data.reviewFingerprint);setPhase('confirmed')}
   catch(e){setAck(false);setPhase(e instanceof Error&&['409','404'].includes(e.message)?'stale':'error')}
   finally{working.current=false}
  }
@@ -84,13 +84,17 @@ export function OfficialInvoicePreview({data:initial,locale,onClose,onRehearse,o
   {data.notes&&<><h4>{t.notes}</h4><p className="official-review-text">{data.notes}</p></>}
   {(onRehearse||onIssue)&&<form className="official-rehearsal" onSubmit={rehearse} aria-labelledby="official-rehearsal-title">
    <h4 id="official-rehearsal-title">{onIssue?(locale==='sl'?'Izdaja računa':'Invoice issuance'):t.rehearsal}</h4>
-   {onIssue?<p id="official-issue-scope">{locale==='sl'
-    ?'Izdaj le za opravljeno domačo storitev, plačljivo z nakazilom na TRR, za stranko, ki ne zahteva strukturiranega e-računa.'
-    :'Issue only for a completed domestic service payable by bank transfer when the customer does not require a structured e-invoice.'}</p>:<>
+   {onIssue?<><p id="official-issue-scope">{locale==='sl'
+    ?'MyBiz ne preverja statusa prejemnika e-računov samodejno. Preveri kupca na uradnem seznamu in potrdi samo podprti primer.'
+    :'MyBiz does not automatically verify e-invoice recipient status. Check the official list and confirm only the supported case.'} {' '}
+    <a href="https://storitve.ujp.gov.si/dostop/seznam-prejemnikov-eracunov/" target="_blank" rel="noopener noreferrer">{locale==='sl'?'Uradni seznam UJP':'Official UJP recipient list'}</a></p>
+    <label><input id="official-issue-confirm-route" type="checkbox" checked={ack} disabled={!mayConfirm} onChange={e=>setAck(e.target.checked)}/> {locale==='sl'
+      ?'Pregledal sem račun in potrdil, da je kupec poslovni subjekt zunaj obvezne poti strukturiranih e-računov ter da je plačilo z neposrednim nakazilom na TRR.'
+      :'I reviewed the invoice and confirmed that the customer is a business outside the mandatory structured e-invoice route and payment is by direct bank transfer.'}</label></>:<>
     <p>{t.rehearsalHint}</p>
     <label><input type="checkbox" checked={ack} disabled={!mayConfirm} onChange={e=>setAck(e.target.checked)}/> {t.acknowledge}</label>
    </>}
-   <button type="submit" aria-describedby={onIssue?'official-issue-scope':undefined} disabled={(!onIssue&&!ack)||!mayConfirm}>{onIssue?(locale==='sl'?'Izdaj račun':'Issue invoice'):t.confirm}</button>
+   <button type="submit" aria-describedby={onIssue?'official-issue-scope':undefined} disabled={!ack||!mayConfirm}>{onIssue?(locale==='sl'?'Izdaj račun':'Issue invoice'):t.confirm}</button>
    {onSamplePdf&&<button type="button" className="secondary-button" disabled={!mayConfirm} onClick={()=>void samplePdf()}>{t.pdf}</button>}
    {phase!=='idle'&&<p ref={message} tabIndex={isAlert?-1:undefined} role={isAlert?'alert':'status'}>{phase==='confirmed'&&onIssue?(locale==='sl'?'Račun je izdan: ':'Invoice issued: ')+issuedNumber:t[phase]}</p>}
    {issuedNumber&&pdfHref&&<a href={pdfHref} download>{locale==='sl'?'Prenesi PDF':'Download PDF'}</a>}

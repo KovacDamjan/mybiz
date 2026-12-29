@@ -44,7 +44,16 @@ def verify_live_invoice(req,api):
     req(path+"/draft-pdf?version=2&locale=en")
     assert not req(path).get("official_issued")
     review=req(path+"/official-preview?version=2")
-    payload={"version":2,"reviewFingerprint":review["reviewFingerprint"],"acknowledged":True,"language":"en"}
+    confirmed_route={"recipientRoute":"PRIVATE_BUSINESS_CONFIRMED","paymentMethod":"BANK_TRANSFER"}
+    payload={"version":2,"reviewFingerprint":review["reviewFingerprint"],"acknowledged":True,"language":"en",**confirmed_route}
+    # Explicit, supported recipient and direct-transfer confirmation must precede numbering.
+    req(booked+"/issue",400,"POST",{k:v for k,v in payload.items() if k!="recipientRoute"},csrf=True)
+    req(booked+"/issue",400,"POST",{**payload,"recipientRoute":"BUDGET_USER"},csrf=True)
+    req(booked+"/issue",400,"POST",{**payload,"recipientRoute":"UNVERIFIED"},csrf=True)
+    req(booked+"/issue",400,"POST",{**payload,"paymentMethod":"CARD"},csrf=True)
+    req(booked+"/issue",400,"POST",{**payload,"paymentMethod":"CASH"},csrf=True)
+    assert not req(path).get("official_issued")
+    req(booked+"/pdf",404)
     req(booked+"/issue",403,"POST",payload)
     req(booked+"/issue",409,"POST",{**payload,"reviewFingerprint":"0"*64},csrf=True)
     def issue(_):return req(booked+"/issue",200,"POST",payload,csrf=True)
@@ -77,7 +86,7 @@ def verify_live_invoice(req,api):
         wrong,wrong_book,_=create()
         req(wrong+"/official-preview?version=1",409)
         assert req(wrong+"/issue-readiness")["activationBlocks"]==["VAT_STATUS_EXEMPT_CONFLICT"]
-        req(wrong_book+"/issue",409,"POST",{"version":1,"reviewFingerprint":"0"*64,"acknowledged":True,"language":"en"},csrf=True)
+        req(wrong_book+"/issue",409,"POST",{"version":1,"reviewFingerprint":"0"*64,"acknowledged":True,"language":"en",**confirmed_route},csrf=True)
         assert not req(wrong).get("official_issued")
         cur=req(vat)
         req(vat,200,"PUT",{"expectedRevision":cur["revision"],"status":"UNCONFIRMED"},csrf=True)
@@ -104,7 +113,7 @@ def verify_live_invoice(req,api):
         assert sum_key("gross")==Decimal(discount_preview["total"])==Decimal("302.87")
         assert sum_key("net")+sum_key("vat")==sum_key("gross")
         rev=req(p+"/official-preview?version=1")
-        issued=req(book+"/issue",200,"POST",{"version":1,"reviewFingerprint":rev["reviewFingerprint"],"acknowledged":True,"language":"en"},csrf=True)
+        issued=req(book+"/issue",200,"POST",{"version":1,"reviewFingerprint":rev["reviewFingerprint"],"acknowledged":True,"language":"en",**confirmed_route},csrf=True)
         assert int(issued["number"].split("-")[1])==int(a["number"].split("-")[1])+1
         data=req(book)
         assert data["netTotal"]=="300.00" and data["vatAmount"]=="36.50" and data["total"]=="336.50",data

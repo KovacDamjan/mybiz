@@ -414,11 +414,11 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
   document.body.append(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),30_000);
  }
- async function issueLive(target:{id:string;version:number},fingerprint:string){
+ async function issueLive(target:{id:string;version:number},fingerprint:string,recipientRoute:'PRIVATE_BUSINESS_CONFIRMED',paymentMethod:'BANK_TRANSFER'){
   const token=await csrf();
   const result=await api<{number:string;issuedOn:string}>('/booked-invoices/'+target.id+'/issue',{method:'POST',
     headers:{'Content-Type':'application/json',[token.headerName]:token.token},
-    body:JSON.stringify({version:target.version,reviewFingerprint:fingerprint,acknowledged:true,language:locale})});
+    body:JSON.stringify({version:target.version,reviewFingerprint:fingerprint,acknowledged:true,language:locale,recipientRoute,paymentMethod})});
   if(!result.number)throw Error('Missing invoice number');
   setDraft(previous=>previous?.id===target.id?{...previous,officialIssued:true}:previous);
   setReadiness(null);setPreview(false);
@@ -699,6 +699,6 @@ export function Invoices({org,locale,canWrite,active,quote=false,recurring=false
    <div><a href={pdfDocument.url} download={pdfDocument.filename}>{locale==='sl'?'Prenesi PDF':'Download PDF'}</a><a href={pdfDocument.url} target="_blank" rel="noopener">{actions.openTab}</a><button type="button" className="secondary-button" onClick={()=>pdfDialog.current?.close()}>{actions.close}</button></div></header>
    <iframe src={pdfDocument.url} title={pdfDocument.test?actions.peekTest:actions.peekDraft}/>
   </dialog>}
-  {official&&<OfficialInvoicePreview data={official.data} locale={locale} onRefresh={()=>fetchOfficialPreview(official.id,official.version)} onRehearse={canIssue&&!official.issue?hash=>rehearseReview(official,hash):undefined} onSamplePdf={canIssue&&!official.issue?hash=>downloadReviewSample(official,hash):undefined} onIssue={canIssueReviewed&&official.issue?hash=>issueLive(official,hash):undefined} pdfHref={official.issue?base+'/booked-invoices/'+official.id+'/pdf':undefined} onClose={()=>{setOfficial(null);if(draft?.officialIssued){location.hash='#booked-invoice/'+official.id;return;}requestAnimationFrame(()=>{if(official.issue)acceptanceTrigger.current?.focus();else officialTrigger.current?.focus()})}}/>}
+  {official&&<OfficialInvoicePreview data={official.data} locale={locale} onRefresh={()=>fetchOfficialPreview(official.id,official.version)} onRehearse={canIssue&&!official.issue?hash=>rehearseReview(official,hash):undefined} onSamplePdf={canIssue&&!official.issue?hash=>downloadReviewSample(official,hash):undefined} onIssue={canIssueReviewed&&official.issue?(hash,route,payment)=>issueLive(official,hash,route,payment):undefined} pdfHref={official.issue?base+'/booked-invoices/'+official.id+'/pdf':undefined} onClose={()=>{setOfficial(null);if(draft?.officialIssued){location.hash='#booked-invoice/'+official.id;return;}requestAnimationFrame(()=>{if(official.issue)acceptanceTrigger.current?.focus();else officialTrigger.current?.focus()})}}/>}
  </section>;
 }

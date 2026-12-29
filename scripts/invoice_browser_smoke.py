@@ -1310,7 +1310,9 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             if live_issue:
                 click("#invoice-issue")
                 eventually(lambda: js("return !!document.querySelector('dialog[open] .official-rehearsal button[type=submit]');"))
-                assert js("return !document.querySelector('.official-rehearsal input[type=checkbox]') && !document.querySelector('.official-rehearsal button[type=submit]').disabled;")
+                assert js("return !!document.querySelector('#official-issue-confirm-route') && document.querySelector('.official-rehearsal button[type=submit]').disabled;")
+                click("#official-issue-confirm-route")
+                assert js("return document.querySelector('#official-issue-confirm-route').checked && !document.querySelector('.official-rehearsal button[type=submit]').disabled;")
                 click(".official-rehearsal button[type=submit]")
                 eventually(lambda: js("return !!document.querySelector('dialog[open] a[download][href*=\"/booked-invoices/\"]');"))
                 click("//dialog[@open]/button[normalize-space(.)='Close']", "xpath")
