@@ -95,9 +95,12 @@ class InvoiceReadiness {
                 blocks=List.of("VAT_STATUS_STANDARD_EVIDENCE");
             return new Result(errors.isEmpty(),errors.isEmpty()&&blocks.isEmpty(),errors,blocks);
         }
-        if (Boolean.TRUE.equals(data.get("domestic_standard_vat")) && !currentVatEvidencePermits(org,id))
-            return new Result(errors.isEmpty(),false,errors,List.of("VAT_STATUS_STANDARD_EVIDENCE","LIVE_ISSUANCE_DISABLED"));
-        return new Result(errors.isEmpty(),false,errors,blocks);
+        // Legacy price modes are also supported by live booking. Preserve their stored
+        // calculation mode and use the same current registration evidence as booking.
+        if (blocks.isEmpty() && !liveVatEvidencePermits(org,id))
+            blocks=List.of(Boolean.TRUE.equals(data.get("domestic_standard_vat"))
+                ? "VAT_STATUS_STANDARD_EVIDENCE" : "VAT_STATUS_EXEMPT_CONFLICT");
+        return new Result(errors.isEmpty(),errors.isEmpty()&&blocks.isEmpty(),errors,blocks);
     }
 
     static List<String> activationBlocks(Map<String,Object> d) {
@@ -113,11 +116,11 @@ class InvoiceReadiness {
         if(Boolean.TRUE.equals(d.get("domestic_standard_vat"))) {
             if("OTHER".equals(status)&&"IDENTIFIED".equals(value(d,"furs_status"))
                 &&taxNumber(value(d,"tax_number"))&&value(d,"tax_number").equals(value(d,"furs_tax_number")))
-                return List.of("LIVE_ISSUANCE_DISABLED");
-            return List.of("VAT_STATUS_STANDARD_EVIDENCE","LIVE_ISSUANCE_DISABLED");
+                return List.of();
+            return List.of("VAT_STATUS_STANDARD_EVIDENCE");
         }
-        if(status.isEmpty()||"UNCONFIRMED".equals(status))return gross?List.of("VAT_STATUS_UNVERIFIED"):List.of("VAT_STATUS_UNVERIFIED","LIVE_ISSUANCE_DISABLED");
-        if(!"SI_SMALL_BUSINESS_EXEMPT".equals(status))return List.of("VAT_STATUS_UNSUPPORTED","LIVE_ISSUANCE_DISABLED");
+        if(status.isEmpty()||"UNCONFIRMED".equals(status))return List.of("VAT_STATUS_UNVERIFIED");
+        if(!"SI_SMALL_BUSINESS_EXEMPT".equals(status))return List.of("VAT_STATUS_UNSUPPORTED");
         var from=LocalDate.parse(value(d,"vat_from"));
         var through=LocalDate.parse(value(d,"vat_through"));
         var issued=LocalDate.parse(value(d,"invoice_date"));
@@ -125,8 +128,8 @@ class InvoiceReadiness {
         String serviceStart=value(d,"service_start_date");
         if(serviceText.isEmpty()||!inside(issued,from,through)||!inside(LocalDate.parse(serviceText),from,through)
             ||(!serviceStart.isBlank()&&!inside(LocalDate.parse(serviceStart),from,through)))
-            return gross?List.of("VAT_STATUS_OUTSIDE_PERIOD"):List.of("VAT_STATUS_OUTSIDE_PERIOD","LIVE_ISSUANCE_DISABLED");
-        return gross?List.of():List.of("LIVE_ISSUANCE_DISABLED");
+            return List.of("VAT_STATUS_OUTSIDE_PERIOD");
+        return List.of();
     }
 
     private static boolean inside(LocalDate value,LocalDate from,LocalDate through) {

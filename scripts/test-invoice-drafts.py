@@ -306,7 +306,7 @@ if vat["status"] != "UNCONFIRMED":
 req(vat_path, 403, "PUT", {"expectedRevision": vat["revision"], "status": "UNCONFIRMED"})
 req(f"/api/v1/organizations/{other_org}/invoice-settings/vat-status", 403)
 
-# A read-only readiness check never allocates a number or enables production issuance.
+# A read-only readiness check never allocates a number; it reports whether live booking is ready.
 pre_path = drafts + "/" + str(uuid.uuid4())
 today = datetime.now(ZoneInfo("Europe/Ljubljana")).date()
 pre = {**draft, "invoiceDate": today.isoformat(), "dueDate": (today + timedelta(days=10)).isoformat()}
@@ -339,7 +339,7 @@ confirmed = req(vat_path, 200, "PUT", {**attestation, "expectedRevision": future
 assert confirmed["status"] == "SI_SMALL_BUSINESS_EXEMPT"
 assert confirmed["validFrom"] == today.isoformat() and confirmed["recordedAt"]
 checked = req(pre_path + "/issue-readiness")
-assert checked["dataComplete"] and not checked["liveIssuanceEnabled"] and checked["activationBlocks"] == ["LIVE_ISSUANCE_DISABLED"]
+assert checked["dataComplete"] and checked["liveIssuanceEnabled"] and not checked["activationBlocks"]
 cfg = req(drafts + "/capabilities")
 rehearsal_path = pre_path + "/official-preview/rehearsal"
 review_pdf_path = pre_path + "/official-preview/sample-pdf"
@@ -605,7 +605,7 @@ if cfg["testIssuance"]:
 print("Official invoice preview passed: saved amount, dates, tenant access, stale version and revoked VAT")
 print("Invoice VAT settings smoke passed: owner attestation, validity, stale writes and live issuance lock")
 req(f"/api/v1/organizations/{other_org}/invoice-drafts/{pre_path.split('/')[-1]}/issue-readiness", 403)
-print("Invoice readiness smoke passed: service date, complete data, tenant access and live issuance block")
+print("Invoice readiness smoke passed: service date, complete data, tenant access and live issuance readiness")
 
 expected_test_mode = os.environ.get("MYBIZ_EXPECT_TEST_ISSUANCE")
 if expected_test_mode is not None:

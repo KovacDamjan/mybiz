@@ -63,7 +63,8 @@ def verify_domestic_vat(req, api):
         assert preview["netTotal"] == "100.00" and preview["vatAmount"] == "22.00" and preview["total"] == "122.00", preview
         assert preview["vatRate"] == "22" and preview["sellerVatNumber"] == "SI12345678"
         assert preview["serviceStartDate"] == yesterday.isoformat() and not req(path)["test_issuance"]
-        assert req(path + "/issue-readiness")["activationBlocks"] == ["LIVE_ISSUANCE_DISABLED"]
+        readiness = req(path + "/issue-readiness")
+        assert readiness["dataComplete"] and readiness["liveIssuanceEnabled"] and not readiness["activationBlocks"]
         pre = req(path + "/draft-pdf?version=1&locale=en")
         assert not req(path)["test_issuance"]  # PDF view does not lock or number.
         send = {"version":1,"reviewFingerprint":preview["reviewFingerprint"],"acknowledged":True}

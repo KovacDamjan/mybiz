@@ -9,13 +9,18 @@ V glavnem meniju so neposredno dostopni vsi razdelki, vključno s **Podatki podj
    enota, nato preveri **Shrani in odpri predogled**. Ročna postavka je še
    vedno na voljo. Izbira predpripravljene storitve nadomesti prvo prazno
    postavko, ne pa tvojih vnosov.
-3. Na shranjenem osnutku izberi **Prenesi PDF osnutka**. Za oštevilčen
-   testni račun uporabi **Preglej in izdaj račun** in po potrditvi **Prenesi PDF**.
-   Dodatna nastavitev ni potrebna. Noben od teh PDF-jev ni veljaven račun.
-4. V **FURS** sta podatkovni pregled DDD-DDD in pregled leta.
-   Uradni XML in prava izdaja računov v tej preizkusni izdaji nista
-   omogočena. Aktivacija poslovne izdaje in prehod na čisto bazo se opravita
-   posebej, šele po varnostni kopiji in potrditvi lastnika.
+3. Račun pripravi z dejanskimi podatki izdajatelja in kupca. Izberi
+   **Izdaj**, preveri končni predogled in izberi **Izdaj račun**. MyBiz
+   dodeli uradno zaporedno številko, shrani nespremenljiv izvirnik PDF
+   in ponudi prenos. Podprti so domači računi v EUR z bančnim nakazilom.
+   Pošiljanje kupcu je ročno. PDF osnutka še ni izdan račun.
+4. V **FURS** sta podatkovni pregled DDD-DDD in pregled leta. Uradni
+   XML ostaja ločen: ne izvažaj podatkov kot veljaven uradni obrazec,
+   dokler ustrezna shema za davčno leto ni preverjena.
+   
+Obstoječi testni računi ostanejo v ločenem arhivu in ne štejejo med
+prave izdane račune. Produkcijska namestitev ne potrebuje testne izdaje
+ali drugega stacka. Posodobitev ne briše podatkov.
 
 Na Synologyju ohrani isti stack, obstoječi volumen, gesla, DSM in
 nastavitev omrežja osveževalnika FURS. Poznejše izdaje aplikacije

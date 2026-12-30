@@ -10,7 +10,7 @@ type Backup=Counts&{id:string;createdAt:string;cleanedAt:string|null;restoredAt:
 const cleanupPhrase='POČISTI TESTNE RAČUNE',restorePhrase='OBNOVI TESTNE RAČUNE';
 const keys=['invoices','creditDrafts','payments','allocations','delivery'] as const;
 const copy={
- sl:{title:'Administracija',intro:'Uredi MyBiz in pospravi testne zapise na enem mestu.',links:'Urejanje',
+ sl:{title:'Administracija',intro:'Uredi nastavitve in podatke MyBiz.',links:'Urejanje',
   company:'Podatki podjetja',partners:'Stranke',catalog:'Šifrant storitev',branding:'Videz dokumentov',security:'Prijava in varnost',invoicesLink:'Računi',
   cleanup:'Čiščenje testnih računov',scope:'Čiščenje odstrani samo testne račune in izključno povezane zapise. Pravi računi, nepovezani osnutki, stranke, storitve in nastavitve ostanejo.',
   invoices:'Testni računi',creditDrafts:'Osnutki dobropisov',payments:'Testna plačila',allocations:'Razporeditve plačil',delivery:'Zapisi o vročitvi',
@@ -22,7 +22,7 @@ const copy={
   cleanDone:'Očiščenih testnih računov:',restoreDone:'Obnovljenih testnih računov:',
   conflict:'Zapisov ni bilo mogoče spremeniti. Podatki so se lahko spremenili po izdelavi kopije. Osveži pregled; za čiščenje po potrebi ustvari novo kopijo.',
   error:'Administracije ni bilo mogoče naložiti ali shraniti. Poskusi znova.'},
- en:{title:'Administration',intro:'Manage MyBiz settings and clean up test records in one place.',links:'Manage',
+ en:{title:'Administration',intro:'Manage MyBiz settings and data.',links:'Manage',
   company:'Company details',partners:'Customers',catalog:'Service catalogue',branding:'Document appearance',security:'Sign-in and security',invoicesLink:'Invoices',
   cleanup:'Test invoice cleanup',scope:'Cleanup removes only test invoices and records linked exclusively to them. Live invoices, unrelated drafts, customers, services and settings stay.',
   invoices:'Test invoices',creditDrafts:'Credit drafts',payments:'Test payments',allocations:'Payment allocations',delivery:'Delivery records',

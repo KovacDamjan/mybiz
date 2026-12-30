@@ -2,7 +2,7 @@
 
 Private, self-hosted business management application for Slovenian sole proprietors. Initial target: part-time sole proprietor using flat-rate expenses, EUR and bank transfers. Slovenian UI; English source code; localization-ready.
 
-Status: development preview, not production-ready. See the [release checklist](docs/ACCEPTANCE.md) for verified features and open gates.
+Status: production invoicing workflow for supported domestic EUR bank-transfer invoices. See the [release checklist](docs/ACCEPTANCE.md) for verified features and remaining scope, including the official DDD-DDD XML export. Releases must pass CI before being published.
 
 ## Documentation
 - [Requirements](docs/SRS.md)

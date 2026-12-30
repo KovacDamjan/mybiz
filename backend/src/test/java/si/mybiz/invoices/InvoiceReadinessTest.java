@@ -26,6 +26,29 @@ class InvoiceReadinessTest {
             "SERVICE_DATE","POSITIVE_TOTAL","TEST_ISSUED"),InvoiceReadiness.validate(input,TODAY));
     }
 
+    @Test void legacyExemptPriceModeCanBeIssuedWithValidEvidence() {
+        var input=fixture();
+        input.put("prices_include_vat",false);
+        input.put("vat_status","SI_SMALL_BUSINESS_EXEMPT");
+        input.put("vat_from","2027-01-01");
+        input.put("vat_through","2027-01-31");
+        assertTrue(InvoiceReadiness.activationBlocks(input).isEmpty());
+        input.put("vat_through","2027-01-02");
+        assertEquals(java.util.List.of("VAT_STATUS_OUTSIDE_PERIOD"),InvoiceReadiness.activationBlocks(input));
+    }
+
+    @Test void legacyNetPriceModeRequiresIdentifiedSellerEvidence() {
+        var input=fixture();
+        input.put("prices_include_vat",false);
+        input.put("domestic_standard_vat",true);
+        input.put("vat_status","OTHER");
+        input.put("furs_status","IDENTIFIED");
+        input.put("furs_tax_number","12345678");
+        assertTrue(InvoiceReadiness.activationBlocks(input).isEmpty());
+        input.put("furs_tax_number","87654321");
+        assertEquals(java.util.List.of("VAT_STATUS_STANDARD_EVIDENCE"),InvoiceReadiness.activationBlocks(input));
+    }
+
     @Test void checksSlovenianIbanFormatAndChecksum() {
         assertTrue(InvoiceReadiness.validIban("SI56 1910 0000 0123 438"));
         assertTrue(InvoiceReadiness.validIban("si56191000000123438"));
