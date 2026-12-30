@@ -1,22 +1,73 @@
-name: Promote private Synology MyBiz 1.0.0-rc.24
+name: Promote private Synology MyBiz 1.0.0 invoicing
 on:
   push:
     branches: [develop]
     paths: [.github/workflows/nas-invoice-layout-latest.yml]
 permissions:
   contents: read
+  actions: read
   packages: write
 concurrency:
   group: mybiz-synology-latest
   cancel-in-progress: false
 jobs:
   promote:
-    if: github.repository == 'KovacDamjan/mybiz' && github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.before == '8ce77294e38c61193d18660c217571e083775985' && github.event.head_commit.message == '[mybiz-invoice-layout-latest] Promote local MFA setup QR'
+    if: github.repository == 'KovacDamjan/mybiz' && github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.repository.private && github.event.before == '2154d6a2513bbfe166e36e1a5d54f99dbd8d737c' && github.event.head_commit.message == '[mybiz-invoice-layout-latest] Promote production invoicing 1.0.0'
     runs-on: ubuntu-24.04
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Wait for the exact source's full CI and private image candidate
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          sha=2154d6a2513bbfe166e36e1a5d54f99dbd8d737c
+          foundation=52685650921
+          candidate=52685650939
+          wait_for_run() {
+            local run="$1" workflow="$2" payload status
+            for attempt in $(seq 1 120); do
+              payload=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run")
+              jq -e --arg sha "$sha" --arg workflow "$workflow" '.head_sha == $sha and .event == "push" and .head_branch == "develop" and .name == $workflow' <<<"$payload" >/dev/null
+              status=$(jq -r '.status' <<<"$payload")
+              if [[ "$status" == completed ]]; then
+                jq -e '.conclusion == "success"' <<<"$payload" >/dev/null
+                echo "Verified successful $workflow run $run for $sha"
+                return 0
+              fi
+              sleep 15
+            done
+            echo "Timed out waiting for $workflow" >&2
+            return 1
+          }
+          wait_for_run "$foundation" 'Foundation CI'
+          wait_for_run "$candidate" 'Verify the guided MyBiz workspace'
+          handoff=$(mktemp -d)
+          trap 'rm -rf -- "$handoff"' EXIT
+          gh run download "$candidate" --repo "$GITHUB_REPOSITORY" --name "mybiz-guided-workspace-$sha" --dir "$handoff"
+          (cd "$handoff" && sha256sum -c SHA256SUMS)
+          python3 - "$handoff/BUILD.info" "$sha" "$candidate" <<'PY'
+          import os, re, sys
+          from pathlib import Path
+          path, sha, run = sys.argv[1:]
+          rows = Path(path).read_text().splitlines()
+          assert len(rows) == 6
+          info = dict(row.split("=", 1) for row in rows)
+          assert set(info) == {"scope", "commit", "ci_run", "db", "backend", "frontend"}
+          assert info["scope"] == "private-partner-directory-candidate"
+          assert info["commit"] == sha and info["ci_run"] == run
+          base = "ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425"
+          assert info["db"] == base + "-db@sha256:b801576b9389c727ffd2b9f9c2e0b3750efdb15707671ebfb2e3d12c8f49909c"
+          with open(os.environ["GITHUB_ENV"], "a") as out:
+              for field, component in (("backend","backend"), ("frontend","frontend-loopback")):
+                  m = re.fullmatch(re.escape(base + "-" + component + "@") + r"(sha256:[0-9a-f]{64})", info[field])
+                  assert m, field
+                  out.write("MYBIZ_RELEASE_" + field.upper() + "=" + m.group(1) + "\n")
+          PY
       - name: Check the reusable Portainer stack
         run: |
           DB_PASSWORD=config-check MYBIZ_TOTP_KEY=config-check docker compose -f deploy/portainer.synology.compose.yml config --format json > "$RUNNER_TEMP/mybiz-compose.json"
@@ -27,6 +78,8 @@ jobs:
           s=x["services"]
           assert set(s)=={"db","backend","frontend","partner-directory"}
           assert s["backend"]["image"]==s["partner-directory"]["image"] and s["backend"]["image"].endswith("-backend:latest")
+          assert s["backend"]["environment"]["MYBIZ_TEST_ISSUANCE"]=="false"
+          assert not s["backend"]["environment"].get("MYBIZ_SYNTHETIC_RESET_TOKEN")
           assert s["frontend"]["image"].endswith("-frontend-loopback:latest")
           assert s["db"]["image"].endswith("@sha256:b801576b9389c727ffd2b9f9c2e0b3750efdb15707671ebfb2e3d12c8f49909c")
           assert s["backend"]["network_mode"]==s["frontend"]["network_mode"]=="service:db"
@@ -48,14 +101,14 @@ jobs:
           unset GHCR_TOKEN
           base=ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425
           db="$base-db@sha256:b801576b9389c727ffd2b9f9c2e0b3750efdb15707671ebfb2e3d12c8f49909c"
-          sha=8ce77294e38c61193d18660c217571e083775985
+          sha=2154d6a2513bbfe166e36e1a5d54f99dbd8d737c
           declare -A wanted=(
-            [backend]=sha256:db37522067ceb9c7b9752d096cee957d4d86bfeefd491e63ef64581c4cd54afe
-            [frontend-loopback]=sha256:5afb11d6e2b63bbb9f37e84d2aac73dc910cc0c48d95a494f5f80ef4177a05fb
+            [backend]="${MYBIZ_RELEASE_BACKEND:?}"
+            [frontend-loopback]="${MYBIZ_RELEASE_FRONTEND:?}"
           )
           declare -A expected=(
-            [backend]=sha256:040c034c758404717b6f7523a1394300bc0135134e59268fee64a5c76a637a45
-            [frontend-loopback]=sha256:47112111069938520498baa3cd9cd5178986ee4d73c160e635595d697e15e313
+            [backend]=sha256:db37522067ceb9c7b9752d096cee957d4d86bfeefd491e63ef64581c4cd54afe
+            [frontend-loopback]=sha256:5afb11d6e2b63bbb9f37e84d2aac73dc910cc0c48d95a494f5f80ef4177a05fb
           )
           declare -A old replacing
           components=(backend frontend-loopback)
@@ -129,4 +182,4 @@ jobs:
             printf 'verified_latest_%s=%s\n' "$component" "${wanted[$component]}" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           test "$(digest "$db")" = "${db##*@}"
-          printf 'verified_db_unchanged=%s\nrc=1.0.0-rc.24\nsource=%s\n' "$db" "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'verified_db_unchanged=%s\nrelease=1.0.0-invoicing\nsource=%s\n' "$db" "$sha" | tee -a "$GITHUB_STEP_SUMMARY"
