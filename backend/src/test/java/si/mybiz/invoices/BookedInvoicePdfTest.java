@@ -436,6 +436,68 @@ class BookedInvoicePdfTest {
                 assertTrue(content.contains("Zaklenjena storitev"));
                 assertFalse(content.contains("Novo ime"));
             } catch(IOException e) { fail(e); }
+
+            // January (or later) issuance for a service that began in December:
+            // both years can discover it, but neither gets an automatic allocation.
+            var spanning=UUID.randomUUID();
+            var current=UUID.randomUUID();
+            for(var id:java.util.List.of(spanning,current)){
+                db.update("""
+                    insert into invoice_drafts(id,organization_id,partner_id,invoice_date,service_date,service_start_date,due_date,document_discount,total,version)
+                    values(?,?,?,?,?,?,?,0,10.00,1)
+                    """,id,org,buyer,today,today,id.equals(spanning)?priorService:today,today.plusDays(10));
+                db.update("""
+                    insert into invoice_draft_lines(organization_id,draft_id,position,description,unit,quantity,price,discount,amount)
+                    values(?,?,0,'Synthetic boundary service','ura',1,10.00,0,10.00)
+                    """,org,id);
+                var fingerprint=db.queryForObject("""
+                    select official_invoice_review_fingerprint(?,?,1,build_official_invoice_snapshot(?,?,1,?))
+                    """,String.class,org,id,org,id,today);
+                assertNotNull(db.queryForObject("select sequence_number from book_official_invoice(?,?,1,?,?)",
+                    Long.class,org,id,ownerId,fingerprint));
+            }
+            int priorYear=priorService.getYear(),currentYear=today.getYear();
+            var previousRows=evidence.candidates(owner,org,priorYear,"",0).getBody().rows();
+            assertTrue(previousRows.stream().anyMatch(x->x.id().equals(draft)));
+            assertFalse(previousRows.stream().anyMatch(x->x.id().equals(current)));
+            var cross=previousRows.stream().filter(x->x.id().equals(spanning)).findFirst().orElseThrow();
+            assertEquals(priorService.toString(),cross.serviceStartOn());
+            assertEquals(today.toString(),cross.serviceOn());
+            assertEquals(today.toString(),cross.issuedOn());
+            assertEquals("10.00",cross.amount());
+            assertTrue(evidence.candidates(owner,org,currentYear,"",0).getBody().rows().contains(cross));
+            assertTrue(evidence.suggestedRevenue(owner,org,priorYear,LocalDate.of(priorYear,1,1),priorService)
+                .getBody().rows().isEmpty());
+            assertEquals(java.util.List.of(current),evidence.suggestedRevenue(owner,org,currentYear,LocalDate.of(currentYear,1,1),
+                LocalDate.of(currentYear,12,31)).getBody().rows().stream().map(AnnualTaxReviewController.SourceInvoice::id).toList());
+            var crossedSelection=new AnnualTaxReviewController.RevenueItem(AnnualTaxReviewController.RevenueKind.ISSUED_INVOICE,
+                spanning,"Untrusted label","999.99","Boundary review",null,null,"1900-01-01");
+            var crossInput=new AnnualTaxReviewController.Input(1,LocalDate.of(priorYear,1,1),priorService,
+                AnnualTaxReviewController.Regime.NORMIRANI,AnnualTaxReviewController.Insurance.PART_TIME,
+                "10.00","Synthetic boundary evidence",null,"","0","0","0","",java.util.List.of(crossedSelection),
+                new si.mybiz.tax.AnnualDisclosure.Input(si.mybiz.tax.AnnualDisclosure.Choice.NONE,"Synthetic disclosure",java.util.List.of()));
+            var crossRequest=UUID.randomUUID();
+            var crossCommand=new AnnualTaxReviewController.Save(1,true,crossInput);
+            var crossed=evidence.save(owner,org,priorYear,crossRequest,crossCommand).getBody();
+            assertEquals(priorService.toString(),crossed.inputs().revenueItems().getFirst().serviceStartOn());
+            assertEquals("10.00",crossed.evidenceTotal());
+            assertEquals(crossed,evidence.save(owner,org,priorYear,crossRequest,crossCommand).getBody());
+            assertEquals(crossed,evidence.read(owner,org,priorYear,2).getBody());
+            assertEquals(previousYear,evidence.read(owner,org,priorYear,1).getBody());
+            // Simulate a saved pre-range revision: replay returns the unchanged old
+            // snapshot, whereas a newly saved revision captures the full dates.
+            var preRangeRequest=UUID.randomUUID();
+            var preRangeJson=(tools.jackson.databind.node.ObjectNode)json.valueToTree(crossed.inputs());
+            ((tools.jackson.databind.node.ObjectNode)preRangeJson.get("revenueItems").get(0)).remove("serviceStartOn");
+            db.update("""
+                insert into annual_tax_review_revisions(organization_id,tax_year,revision,request_id,status,inputs,recorded_by)
+                values(?,?,3,?,'DRAFT',?::jsonb,?)
+                """,org,priorYear,preRangeRequest,preRangeJson.toString(),ownerId);
+            var priorShape=evidence.read(owner,org,priorYear,3).getBody();
+            assertNull(priorShape.inputs().revenueItems().getFirst().serviceStartOn());
+            assertEquals(priorShape,evidence.save(owner,org,priorYear,preRangeRequest,
+                new AnnualTaxReviewController.Save(2,false,crossInput)).getBody());
+
         });
         assertEquals(0L,db.queryForObject("select count(*) from invoice_delivery_events where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from official_invoices where organization_id=?",Long.class,org));

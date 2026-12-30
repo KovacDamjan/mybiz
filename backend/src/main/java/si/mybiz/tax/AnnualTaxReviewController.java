@@ -37,8 +37,13 @@ public class AnnualTaxReviewController {
     public enum Status { DRAFT,INPUTS_REVIEWED }
     public enum RevenueKind { ISSUED_INVOICE,CREDIT_NOTE,EXTERNAL }
     public record RevenueItem(RevenueKind kind,UUID invoiceId,String reference,String amount,String note,
-            String issuedOn,String serviceOn) {}
-    public record SourceInvoice(UUID id,String reference,String buyer,String amount,String issuedOn,String serviceOn,RevenueKind kind) {}
+            String issuedOn,String serviceOn,String serviceStartOn) {
+        public RevenueItem(RevenueKind kind,UUID invoiceId,String reference,String amount,String note,
+                String issuedOn,String serviceOn) {
+            this(kind,invoiceId,reference,amount,note,issuedOn,serviceOn,null);
+        }
+    }
+    public record SourceInvoice(UUID id,String reference,String buyer,String amount,String issuedOn,String serviceOn,RevenueKind kind,String serviceStartOn) {}
     public record SourcePage(List<SourceInvoice> rows,boolean hasNext) {}
     public record Input(int schemaVersion,LocalDate periodStart,LocalDate periodEnd,Regime regime,Insurance insurance,
         String accountingRevenue,String revenueSource,String adjustment,String adjustmentSource,
@@ -154,7 +159,7 @@ public class AnnualTaxReviewController {
         var calendarStart=laterStart(org,year);
         var previous=find(org,year,"request_id=?",requestId);
         if(previous!=null){
-            if(previous.revision()!=request.expectedRevision()+1||previous.status()!=mode||!inputs.equals(previous.inputs()))
+            if(previous.revision()!=request.expectedRevision()+1||previous.status()!=mode||!sameReplay(inputs,previous.inputs()))
                 return conflict("REQUEST_ID_REUSED");
             return privateResponse(result(year,previous,calendarStart));
         }
@@ -221,6 +226,27 @@ public class AnnualTaxReviewController {
             normalizeEstimate(v.initialAdvanceEstimate()));
     }
 
+    private static boolean sameReplay(Input normalized,Input stored) {
+        if(normalized.equals(stored))return true;
+        if(normalized.revenueItems().size()!=stored.revenueItems().size())return false;
+        var legacyCompatible=new ArrayList<RevenueItem>();
+        for(int i=0;i<normalized.revenueItems().size();i++) {
+            var next=normalized.revenueItems().get(i);
+            var prior=stored.revenueItems().get(i);
+            // Old immutable revisions did not capture a start date; no other field
+            // may differ on replay, and a captured start date must still match.
+            legacyCompatible.add(prior.serviceStartOn()==null?new RevenueItem(next.kind(),next.invoiceId(),
+                next.reference(),next.amount(),next.note(),next.issuedOn(),next.serviceOn()):next);
+        }
+        var compatible=new Input(normalized.schemaVersion(),normalized.periodStart(),normalized.periodEnd(),
+            normalized.regime(),normalized.insurance(),normalized.accountingRevenue(),normalized.revenueSource(),
+            normalized.adjustment(),normalized.adjustmentSource(),normalized.advancesAssessed(),
+            normalized.advancesPaid(),normalized.contributionsRecorded(),normalized.reconciliationSource(),
+            List.copyOf(legacyCompatible),normalized.disclosure(),normalized.directionalAdjustment(),
+            normalized.advanceEvidence(),normalized.initialAdvanceEstimate());
+        return compatible.equals(stored);
+    }
+
     private Input readInputs(String value) {
         var input=json.readValue(value,Input.class);
         if(input.revenueItems()!=null)return input;
@@ -248,7 +274,7 @@ public class AnnualTaxReviewController {
                 if(stored.kind()!=item.kind())throw bad();
                 // The immutable invoice, not the browser, defines the linked amount and dates.
                 output.add(new RevenueItem(stored.kind(),stored.id(),stored.reference(),stored.amount(),note,
-                    stored.issuedOn(),stored.serviceOn()));
+                    stored.issuedOn(),stored.serviceOn(),stored.serviceStartOn()));
             }else{
                 String reference=field(item.reference());
                 String amount=money(item.amount(),true);
@@ -291,15 +317,15 @@ public class AnnualTaxReviewController {
     private static String boundary(int year){return String.format(Locale.ROOT,"%04d-01-01",year);}
 
     private static SourceInvoice invoice(java.sql.ResultSet rs,int n) throws java.sql.SQLException {
-        return new SourceInvoice(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getString(6),RevenueKind.valueOf(rs.getString(7)));
+        return new SourceInvoice(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getString(6),RevenueKind.valueOf(rs.getString(7)),rs.getString(8));
     }
 
     private static String invoiceQuery(){
         return """
-            select s.invoice_id,s.reference,s.buyer,s.net_total::text,s.issued_on::text,s.service_on,s.kind
+            select s.invoice_id,s.reference,s.buyer,s.net_total::text,s.issued_on::text,s.service_on,s.kind,s.service_start
             from official_revenue_documents s
             where s.organization_id=? and (
-              (s.issued_on>=? and s.issued_on<?) or (s.service_on>=? and s.service_on<?))
+              (s.issued_on>=? and s.issued_on<?) or (s.service_on>=? and s.service_start<?))
             """;
     }
 

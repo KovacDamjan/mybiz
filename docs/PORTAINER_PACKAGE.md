@@ -12,7 +12,7 @@ To ni končna izdaja. [Pogoji za izdajo](https://github.com/KovacDamjan/mybiz/bl
 
 Pri različici za zasebni GHCR lahko uporabita frontend in backend oznako
 `:latest`, ki jo GitHub premakne le ob izrecni predaji in preverjenih
-nespremenljivih slikah iz [seznama pilotnih slik](../deploy/nas-pilot-latest.txt).
+nespremenljivih slikah iz [preverjene objave latest](../.github/workflows/nas-invoice-layout-latest.yml).
 To ni povezava s poljubnimi razvojnimi spremembami. PostgreSQL naj ostane
 pripet na točen digest. Pri naslednji posodobitvi v Portainerju izberi
 ponovni prenos slik in posodobi obstoječi stack; samodejna posodobitev na

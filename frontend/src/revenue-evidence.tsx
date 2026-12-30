@@ -2,13 +2,13 @@ import {useEffect,useState} from 'react';
 import {Icon} from './icons';
 import {type Locale} from './i18n';
 
-export type Source={id:string;reference:string;buyer:string;amount:string;issuedOn:string;serviceOn:string|null;kind?:'ISSUED_INVOICE'|'CREDIT_NOTE'};
+export type Source={id:string;reference:string;buyer:string;amount:string;issuedOn:string;serviceOn:string|null;serviceStartOn?:string|null;kind?:'ISSUED_INVOICE'|'CREDIT_NOTE'};
 export type RevenueItem={kind:'ISSUED_INVOICE'|'CREDIT_NOTE'|'EXTERNAL';invoiceId:string|null;reference:string;amount:string;
- note:string;issuedOn:string|null;serviceOn:string|null};
+ note:string;issuedOn:string|null;serviceOn:string|null;serviceStartOn?:string|null};
 const copies={
  sl:{title:'Podlaga za uskladitev prihodkov',intro:'Izberi izdane račune in dobropise, ki jih želiš vključiti, in po potrebi dodaj zunanjo podlago. Datum izdaje ali storitve pomaga poiskati dokument, ne določa davčnega leta.',
  sources:'Poišči izdane račune',find:'Išči po kupcu ali številki',noSources:'Ni izdanih računov za ta izbor.',loading:'Nalagam …',fail:'Računov ni bilo mogoče naložiti.',
- retry:'Poskusi znova',issued:'Izdano',service:'Storitev',add:'Vključi v uskladitev',included:'Vključeno',analysis:'Izbrana podlaga',
+ retry:'Poskusi znova',issued:'Izdano',service:'Storitev',servicePeriod:'Obdobje storitve',add:'Vključi v uskladitev',included:'Vključeno',analysis:'Izbrana podlaga',
  external:'Dodaj zunanjo postavko',ref:'Oznaka dokumenta',amount:'Znesek (EUR)',note:'Vir ali pojasnilo',remove:'Odstrani postavko',total:'Seštevek izbrane podlage',
  use:'Prenesi seštevek v vnos prihodkov',help:'Pred označitvijo pregleda se mora seštevek ujemati s potrjenim zneskom. Negativen znesek zunanje postavke uporabi le z ustreznim pojasnilom.',
  empty:'Ni izbranih postavk. Če imaš že usklajen zunanji seštevek, ga lahko vneseš z virom v zgornje polje.',next:'Naprej',prev:'Nazaj',limit:'Največ 120 postavk na pregled.',
@@ -16,7 +16,7 @@ const copies={
  none:'–'},
  en:{title:'Revenue reconciliation evidence',intro:'Choose which booked invoices and credit notes to include and add external evidence if needed. Issue and service dates help find a record; they do not assign it to a tax year.',
  sources:'Find booked invoices',find:'Search by buyer or number',noSources:'No booked invoices match.',loading:'Loading…',fail:'Could not load booked invoices.',
- retry:'Retry',issued:'Issued',service:'Service',add:'Include in reconciliation',included:'Included',analysis:'Selected evidence',
+ retry:'Retry',issued:'Issued',service:'Service',servicePeriod:'Service period',add:'Include in reconciliation',included:'Included',analysis:'Selected evidence',
  external:'Add external item',ref:'Document reference',amount:'Amount (EUR)',note:'Source or explanation',remove:'Remove item',total:'Total selected evidence',
  use:'Use total in revenue field',help:'Before marking inputs reviewed, the total must match confirmed revenue. Explain any negative external amount.',
  empty:'No items selected. If you already have a reconciled total from elsewhere, enter it above with its source.',next:'Next',prev:'Previous',limit:'Up to 120 items per review.',
@@ -45,7 +45,7 @@ function display(value:string,locale:Locale){
 
 export function itemFromInvoice(source:Source):RevenueItem{
  return {kind:source.kind??'ISSUED_INVOICE',invoiceId:source.id,reference:source.reference,amount:source.amount,
-  note:'',issuedOn:source.issuedOn,serviceOn:source.serviceOn};
+  note:'',issuedOn:source.issuedOn,serviceOn:source.serviceOn,serviceStartOn:source.serviceStartOn};
 }
 
 export function RevenueEvidence({root,locale,readonly,items,periodStart,periodEnd,onChange,onUseTotal}:{root:string;locale:Locale;readonly:boolean;
@@ -67,15 +67,19 @@ export function RevenueEvidence({root,locale,readonly,items,periodStart,periodEn
    .finally(()=>{if(!abort.signal.aborted)setLoading(false)}),150);
   return()=>{clearTimeout(time);abort.abort()};
  },[root,expanded,readonly,search,page,rev]);
- function invoiceDates(row:Pick<RevenueItem,'issuedOn'|'serviceOn'>){
+ function invoiceDates(row:Pick<RevenueItem,'issuedOn'|'serviceOn'|'serviceStartOn'>){
   const direction=(date:string|null)=>!date||!periodStart||!periodEnd||periodStart>periodEnd?null:
    date<periodStart?'before':date>periodEnd?'after':null;
-  const issued=direction(row.issuedOn), service=direction(row.serviceOn);
+  const issued=direction(row.issuedOn), start=direction(row.serviceStartOn??null), end=direction(row.serviceOn);
+  const ranged=!!row.serviceStartOn&&!!row.serviceOn&&row.serviceStartOn!==row.serviceOn;
+  const serviceLabel=ranged?t.servicePeriod:t.service;
+  const serviceDates=ranged?row.serviceStartOn+' – '+row.serviceOn:row.serviceOn;
   return <>
-   <small>{t.issued}: {row.issuedOn}{row.serviceOn?' · '+t.service+': '+row.serviceOn:''}</small>
-   {(issued||service)&&<small className="revenue-period-note" data-outside-period>
+   <small>{t.issued}: {row.issuedOn}{serviceDates?' · '+serviceLabel+': '+serviceDates:''}</small>
+   {(issued||start||end)&&<small className="revenue-period-note" data-outside-period>
     {issued&&<span>{t.issued}: {t[issued]}</span>}
-    {service&&<span>{t.service}: {t[service]}</span>}
+    {start&&<span>{serviceLabel}: {t[start]}</span>}
+    {end&&end!==start&&<span>{serviceLabel}: {t[end]}</span>}
    </small>}
   </>;
  }
