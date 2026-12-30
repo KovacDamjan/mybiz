@@ -38,9 +38,9 @@ public class CreditNoteDraftController {
     public record Save(Long version,Mode mode,UUID sourceId,String reason,List<Selection> lines) {}
     public record Brief(UUID id,String reference,LocalDate issuedOn,String buyer,String total) {}
     public record Source(Mode mode,Brief invoice,List<Line> lines) {}
-    public record Line(int position,String description,String unit,String quantity,String maximum) {}
-    public record Row(UUID id,UUID sourceId,String reference,String buyer,String creditTotal,long version) {}
-    public record Draft(UUID id,Source source,String reason,String creditTotal,long version,List<CreditLine> lines) {}
+    public record Line(int position,String description,String unit,String quantity,String maximum,String remainingQuantity) {}
+    public record Row(UUID id,UUID sourceId,String reference,String buyer,String creditTotal,long version,String issuedNumber) {}
+    public record Draft(UUID id,Source source,String reason,String creditTotal,long version,List<CreditLine> lines,String issuedNumber) {}
     public record CreditLine(int position,String quantity,String amount) {}
     record Head(UUID officialId,UUID testId,String reason,BigDecimal total,long version) {}
     record Loaded(Source view,List<CreditAmounts.OriginalLine> lines) {}
@@ -74,11 +74,13 @@ public class CreditNoteDraftController {
             @RequestParam(defaultValue="0") int page) {
         access.require(user,org,false);allow(mode);checkPage(page);
         return db.query("""
-            select c.id,i.draft_id,%s as reference,i.snapshot#>>'{buyer,name}',c.credit_total::text,c.version
+            select c.id,i.draft_id,%s as reference,i.snapshot#>>'{buyer,name}',coalesce(n.credit_total,c.credit_total)::text,c.version,
+                case when n.credit_draft_id is not null then 'CN-'||n.issue_year||'-'||n.sequence_number end
             from credit_note_drafts c join %s i on i.organization_id=c.organization_id and i.draft_id=c.%s
+            left join official_credit_notes n on n.organization_id=c.organization_id and n.credit_draft_id=c.id
             where c.organization_id=? order by c.updated_at desc,c.id limit 25 offset ?
             """.formatted(reference(mode,"i."),table(mode),mode==Mode.TEST?"test_source_id":"official_source_id"),
-            (rs,row)->new Row(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getString(5),rs.getLong(6)),org,page*25);
+            (rs,row)->new Row(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getString(5),rs.getLong(6),rs.getString(7)),org,page*25);
     }
 
     public record BatchDraft(UUID id,long version,String reason,String amount) {}
@@ -95,7 +97,9 @@ public class CreditNoteDraftController {
         loadSource(org,id,mode);
         var result=db.query("""
             select id,version,reason,credit_total::text from credit_note_drafts
-            where organization_id=? and %s=? order by updated_at desc,id limit 21 offset ?
+            where organization_id=? and %s=? and not exists (select 1 from official_credit_notes n
+                where n.organization_id=credit_note_drafts.organization_id and n.credit_draft_id=credit_note_drafts.id)
+            order by updated_at desc,id limit 21 offset ?
             """.formatted(mode==Mode.TEST?"test_source_id":"official_source_id"),
             (rs,n)->new BatchDraft(rs.getObject(1,UUID.class),rs.getLong(2),rs.getString(3),rs.getString(4)),org,id,page*20);
         return noStore(new BatchPage(result.subList(0,Math.min(20,result.size())),result.size()>20));
@@ -108,6 +112,9 @@ public class CreditNoteDraftController {
         access.require(user,org,false);
         if(request.mode()==null||request.drafts()==null||request.drafts().isEmpty()||request.drafts().size()>10)throw bad();
         var original=loadSource(org,id,request.mode()).lines();
+        if(request.mode()==Mode.OFFICIAL && Boolean.TRUE.equals(db.queryForObject("""
+            select exists(select 1 from official_credit_notes where organization_id=? and source_id=?)
+            """,Boolean.class,org,id)))throw conflict(); // Live review uses the actual posted ledger.
         var seen=new HashSet<UUID>();
         var candidates=new ArrayList<CreditBatchAmounts.Candidate>();
         for(var selection:request.drafts()) {
@@ -201,7 +208,17 @@ public class CreditNoteDraftController {
             select source_position,credited_quantity::text,credit_amount::text
             from credit_note_draft_lines where organization_id=? and credit_draft_id=? order by source_position
             """,(rs,row)->new CreditLine(rs.getInt(1),rs.getString(2),rs.getString(3)),org,id);
-        return new Draft(id,source,head.reason(),head.total().toPlainString(),head.version(),lines);
+        var posted=db.query("""
+            select 'CN-'||issue_year||'-'||sequence_number,credit_total::text from official_credit_notes
+            where organization_id=? and credit_draft_id=?
+            """,(rs,n)->new String[]{rs.getString(1),rs.getString(2)},org,id);
+        if(!posted.isEmpty())lines=db.query("""
+            select (line->>'position')::int,line->>'quantity',line->>'amount'
+            from official_credit_notes n cross join lateral jsonb_array_elements(n.snapshot->'changes') line
+            where n.organization_id=? and n.credit_draft_id=? order by (line->>'position')::int
+            """,(rs,row)->new CreditLine(rs.getInt(1),rs.getString(2),rs.getString(3)),org,id);
+        return new Draft(id,source,head.reason(),posted.isEmpty()?head.total().toPlainString():posted.getFirst()[1],
+            head.version(),lines,posted.isEmpty()?null:posted.getFirst()[0]);
     }
 
     private Head head(UUID org,UUID id,boolean lock){
@@ -223,8 +240,15 @@ public class CreditNoteDraftController {
                 List<CreditAmounts.OriginalLine> originals;
                 try{originals=CreditAmounts.originalLines(data,mode.name());}
                 catch(IllegalArgumentException e){throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"Source invoice is not supported");}
+                var prior=mode==Mode.OFFICIAL?db.query("""
+                    select (line->>'position')::int,sum((line->>'quantity')::numeric)
+                    from official_credit_notes c cross join lateral jsonb_array_elements(c.snapshot->'changes') line
+                    where c.organization_id=? and c.source_id=? group by 1
+                    """,r->{var m=new java.util.HashMap<Integer,BigDecimal>();while(r.next())m.put(r.getInt(1),r.getBigDecimal(2));return m;},org,id)
+                    :java.util.Map.<Integer,BigDecimal>of();
                 var rendered=originals.stream().map(l->new Line(l.position(),l.description(),l.unit(),
-                    l.quantity().toPlainString(),l.maximum().toPlainString())).toList();
+                    l.quantity().toPlainString(),l.maximum().toPlainString(),
+                    l.quantity().subtract(prior.getOrDefault(l.position(),BigDecimal.ZERO)).toPlainString())).toList();
                 var invoice=new Brief(id,rs.getString(1),rs.getObject(2,LocalDate.class),
                     data.path("buyer").path("name").asText(),data.path("total").asText());
                 return new Loaded(new Source(mode,invoice,rendered),originals);

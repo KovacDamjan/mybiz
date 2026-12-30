@@ -50,8 +50,9 @@ public class PaymentReceiptsController {
             @RequestParam(defaultValue="false") boolean openOnly){
         access.require(user,org,false);allow(mode);checkPage(page);
         return db.queryForList("""
-            select invoice_id,partner_id,reference,issued_on::text,due_on::text,buyer,invoice_total::text,paid_total::text,open_total::text,
-                case when open_total=0 then 'PAID' when paid_total>0 then 'PARTIAL' else 'UNPAID' end as payment_status,
+            select invoice_id,partner_id,reference,issued_on::text,due_on::text,buyer,invoice_total::text,paid_total::text,open_total::text,credited_total::text,overpaid_total::text,
+                case when open_total=0 and credited_total>0 then 'CREDITED' when open_total=0 then 'PAID'
+                     when paid_total>0 then 'PARTIAL' else 'UNPAID' end as payment_status,
                 (open_total>0 and due_on<?) as overdue
             from receivable_balances where organization_id=? and source_mode=? and (?::uuid is null or partner_id=?)
                 and (not ? or open_total>0)
@@ -164,7 +165,7 @@ public class PaymentReceiptsController {
         return read(org,id);
     }
 
-    public record PaymentBalance(UUID partnerId,LocalDate issuedOn,String outstanding,String paid,LocalDate today) {}
+    public record PaymentBalance(UUID partnerId,LocalDate issuedOn,String outstanding,String paid,LocalDate today,String credited,String overpayment) {}
     public record FullReceipt(Mode mode,BigDecimal amount,LocalDate paidOn) {}
 
     @GetMapping("/receivables/{invoiceId}")
@@ -172,11 +173,11 @@ public class PaymentReceiptsController {
     public ResponseEntity<PaymentBalance> paymentBalance(Principal user,@PathVariable UUID org,@PathVariable UUID invoiceId){
         access.require(user,org,false);
         var row=db.query("""
-            select partner_id,issued_on,open_total,paid_total from receivable_balances
+            select partner_id,issued_on,open_total,paid_total,credited_total,overpaid_total from receivable_balances
             where organization_id=? and source_mode='OFFICIAL' and invoice_id=?
             """,(rs,n)->new PaymentBalance(rs.getObject(1,UUID.class),rs.getObject(2,LocalDate.class),
                 rs.getBigDecimal(3).setScale(2).toPlainString(),rs.getBigDecimal(4).setScale(2).toPlainString(),
-                RecurringDrafts.today()),org,invoiceId);
+                RecurringDrafts.today(),rs.getBigDecimal(5).setScale(2).toPlainString(),rs.getBigDecimal(6).setScale(2).toPlainString()),org,invoiceId);
         if(row.isEmpty())throw missing();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(row.getFirst());
     }

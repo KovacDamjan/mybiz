@@ -7,11 +7,12 @@ import {type Locale} from './i18n';
 
 type Mode='OFFICIAL'|'TEST';
 type Invoice={id:string;reference:string;issuedOn:string;buyer:string;total:string};
-type SourceLine={position:number;description:string;unit:string;quantity:string;maximum:string};
+type SourceLine={position:number;description:string;unit:string;quantity:string;maximum:string;remainingQuantity:string};
 type Source={mode:Mode;invoice:Invoice;lines:SourceLine[]};
-type Draft={id:string;source:Source;reason:string;creditTotal:string;version:number;lines:{position:number;quantity:string;amount:string}[]};
-type Row={id:string;reference:string;buyer:string;creditTotal:string;version:number};
-type Editor={id:string;source:Source;reason:string;version:number;selected:Record<number,string>};
+type Draft={id:string;source:Source;reason:string;creditTotal:string;version:number;lines:{position:number;quantity:string;amount:string}[];issuedNumber:string|null};
+type Row={id:string;reference:string;buyer:string;creditTotal:string;version:number;issuedNumber:string|null};
+type Editor={id:string;source:Source;reason:string;version:number;selected:Record<number,string>;issuedNumber?:string|null;issuedTotal?:string;issuedLines?:Record<number,string>};
+type Review={fingerprint:string;data:{issuedOn:string;total:string;paid:string;remaining:string;overpayment:string;changes:{position:number;description:string;unit:string;quantity:string;amount:string}[]}};
 
 const labels={
  sl:{title:'Dobropisi',intro:'Pripravi osnutek dobropisa iz zaklenjenih postavk izvirnega računa.',new:'Nov osnutek',real:'Izdani računi',test:'Testni računi',choose:'Izberi izvirni račun',emptyReal:'Izdani računi za dobropis še niso na voljo.',emptyTest:'Najprej izdaj testni račun.',emptyDraft:'V tem načinu še ni osnutkov.',pick:'Izberi račun',saved:'Shranjeni osnutki',source:'Izvirni račun',issued:'Datum izvirnika',buyer:'Kupec',originalTotal:'Znesek izvirnika',full:'Uporabi vse količine',reason:'Razlog za dobropis',reasonHint:'Na primer: del storitve ni bil izveden.',items:'Postavke za dobropis',quantity:'Količina za dobropis',limit:'Največ',sourceQuantity:'Količina na izvirniku',total:'Znesek dobropisa',save:'Shrani osnutek',saving:'Shranjujem …',success:'Osnutek dobropisa je shranjen.',stale:'Osnutek se je spremenil drugje. Odpri ga znova.',error:'Osnutka ni bilo mogoče naložiti ali shraniti.',unsupported:'Ta izvirnik ni podprt.',invalid:'Vnesi razlog in količine v dovoljenem obsegu. Znesek dobropisa mora biti večji od nič.',noEffect:'Osnutek ne spremeni izvirnika ali finančnih evidenc in se ne pošlje.',testNote:'Samo za test. Ni veljaven dokument.',openTest:'Odpri testni izvirnik',openOriginal:'Odpri izvirni račun (nov zavihek)',discard:'Neshranjene spremembe želiš zavreči?',previous:'Prejšnja stran',next:'Naslednja stran',loading:'Nalagam …',draftStatus:'Osnutek'},
@@ -55,6 +56,8 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
  const [sourcePage,setSourcePage]=useState(0),[listPage,setListPage]=useState(0),[loading,setLoading]=useState(true);
  const [editing,setEditing]=useState<Editor|null>(null),[busy,setBusy]=useState(false),[dirty,setDirty]=useState(false);
  const [notice,setNotice]=useState<'success'|'stale'|'error'|'unsupported'|'invalid'|null>(null);
+ const [review,setReview]=useState<Review|null>(null);
+ const tr=(sl:string,en:string)=>locale==='sl'?sl:en;
  async function api<T>(url:string,options:RequestInit={}):Promise<T>{
   const response=await fetch(root+url,{cache:'no-store',...options});
   if(!response.ok)throw Error(String(response.status));
@@ -74,10 +77,11 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
   if(mode===next||busy||!await canReplace())return;
   setSources([]);setRows([]);setSourcePage(0);setListPage(0);setEditing(null);setMode(next);setDirty(false);setNotice(null);
  }
- function edit(p:Partial<Editor>){setEditing(e=>e?{...e,...p}:e);setDirty(true);setNotice(null)}
+ function edit(p:Partial<Editor>){setEditing(e=>e?{...e,...p}:e);setReview(null);setDirty(true);setNotice(null)}
  function restore(d:Draft){
-  setEditing({id:d.id,source:d.source,reason:d.reason,version:d.version,
-   selected:Object.fromEntries(d.lines.map(l=>[l.position,compact(l.quantity)]))});setDirty(false);
+  setEditing({id:d.id,source:d.source,reason:d.reason,version:d.version,issuedNumber:d.issuedNumber,issuedTotal:d.creditTotal,
+   issuedLines:Object.fromEntries(d.lines.map(l=>[l.position,l.amount])),
+   selected:Object.fromEntries(d.lines.map(l=>[l.position,compact(l.quantity)]))});setReview(null);setDirty(false);
  }
  useEffect(()=>{
   if(!canWrite)return;
@@ -97,7 +101,7 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
   try{
    const source=await api<Source>('/sources/'+id+'?mode='+sourceMode);
    if(sourceMode!==mode){setMode(sourceMode);setSourcePage(0);setListPage(0);}
-   setEditing({id:crypto.randomUUID(),source,reason:'',version:0,selected:{}});setDirty(false);
+   setEditing({id:crypto.randomUUID(),source,reason:'',version:0,selected:{}});setReview(null);setDirty(false);
   }catch(e){setNotice(e instanceof Error&&e.message==='422'?'unsupported':'error')}
   finally{setBusy(false)}
  }
@@ -109,11 +113,11 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
  }
  async function clear(){
   if(!await canReplace())return;
-  setEditing(null);setDirty(false);setNotice(null);
+  setEditing(null);setReview(null);setDirty(false);setNotice(null);
  }
  async function save(e:FormEvent){
   e.preventDefault();
-  if(!editing||busy||!canWrite)return;
+  if(!editing||editing.issuedNumber||busy||!canWrite)return;
   const amount=computed(editing.source,editing.selected);
   if(!amount||!editing.reason.trim()){setNotice('invalid');return}
   const lines=editing.source.lines.flatMap(line=>{
@@ -131,9 +135,30 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
    setNotice(code==='409'?'stale':code==='422'?'unsupported':code==='400'?'invalid':'error');
   }finally{setBusy(false)}
  }
- const total=editing?computed(editing.source,editing.selected):null;
+ async function prepare(){
+  if(!editing||editing.issuedNumber||busy||dirty||!editing.version)return;
+  setBusy(true);setNotice(null);
+  try{setReview(await api<Review>('/'+editing.id+'/issue-preview?version='+editing.version))}
+  catch(e){setNotice(e instanceof Error&&e.message==='422'?'unsupported':e instanceof Error&&e.message==='409'?'stale':'error')}
+  finally{setBusy(false)}
+ }
+ async function issue(){
+  if(!editing||!review||busy||editing.issuedNumber||dirty)return;
+  setBusy(true);setNotice(null);
+  try{
+   const token=await csrf();
+   const posted=await api<{number:string;total:string}>('/'+editing.id+'/issue',{method:'POST',
+    headers:{'Content-Type':'application/json',[token.headerName]:token.token},
+    body:JSON.stringify({version:editing.version,fingerprint:review.fingerprint,language:locale})});
+   setEditing({...editing,issuedNumber:posted.number,issuedTotal:posted.total,
+    issuedLines:Object.fromEntries(review.data.changes.map(l=>[l.position,l.amount]))});setReview(null);setDirty(false);
+   setRows(await api<Row[]>('?mode=OFFICIAL&page='+listPage));
+  }catch(e){setReview(null);setNotice(e instanceof Error&&e.message==='409'?'stale':'error')}
+  finally{setBusy(false)}
+ }
+ const total=editing?(editing.issuedNumber?units(editing.issuedTotal??'0.00',2):computed(editing.source,editing.selected)):null;
  return <section id="credits" className="sales-workspace" aria-labelledby="credits-heading">
-  <header className="sales-hero"><div><span className="eyebrow">{locale==='sl'?'PRODAJA':'SALES'}</span><h1 id="credits-heading">{t.title}</h1><p>{t.intro}</p></div>
+  <header className="sales-hero"><div><span className="eyebrow">{locale==='sl'?'PRODAJA':'SALES'}</span><h1 id="credits-heading">{t.title}</h1><p>{mode==='OFFICIAL'?tr('Pripravi in izdaj dobropis za obstoječi račun.','Prepare and issue a credit note for an existing invoice.'):t.intro}</p></div>
    {canWrite&&editing&&<button className="primary-button" type="button" onClick={clear} disabled={busy}><Icon name="plus"/>{t.new}</button>}</header>
   {testSources&&<div className="credit-modes"><button className="secondary-button" type="button" aria-pressed={mode==='OFFICIAL'} onClick={()=>switchMode('OFFICIAL')} disabled={busy}>{t.real}</button>
    <button className="secondary-button" type="button" aria-pressed={mode==='TEST'} onClick={()=>switchMode('TEST')} disabled={busy}>{t.test}</button></div>}
@@ -141,7 +166,7 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
   {notice&&<p className={notice==='success'?'feedback success':'feedback error'} role={notice==='success'?'status':'alert'}>{t[notice]}</p>}
   {loading?<p className="loading" role="status">{t.loading}</p>:<>
    {!!rows.length&&<div className="saved-documents"><h2>{t.saved}</h2><ul className="document-list">{rows.map(row=><li key={row.id}><button className={editing?.id===row.id?'document-row selected':'document-row'} aria-pressed={editing?.id===row.id} type="button" onClick={()=>void open(row.id)} disabled={busy}>
-    <span className="document-icon"><Icon name="credit"/></span><span className="document-identity"><strong>{row.buyer}</strong><small>{row.reference}</small></span><span className="document-value"><strong>{money(units(row.creditTotal,2),locale)}</strong><small>{t.draftStatus}</small></span><Icon name="arrow" size={16}/>
+    <span className="document-icon"><Icon name="credit"/></span><span className="document-identity"><strong>{row.buyer}</strong><small>{row.reference}</small></span><span className="document-value"><strong>{money(units(row.creditTotal,2),locale)}</strong><small>{row.issuedNumber??t.draftStatus}</small></span><Icon name="arrow" size={16}/>
    </button></li>)}</ul>{(listPage>0||rows.length===25)&&<div className="document-pagination">{listPage>0&&<button className="secondary-button" type="button" onClick={()=>setListPage(listPage-1)}>{t.previous}</button>}{rows.length===25&&<button className="secondary-button" type="button" onClick={()=>setListPage(listPage+1)}>{t.next}</button>}</div>}</div>}
    {canWrite&&!editing&&<div className="paper-card credit-source-picker"><h2>{t.choose}</h2>
     {!sources.length?<p>{mode==='TEST'?t.emptyTest:t.emptyReal}</p>:<select aria-label={t.choose} value="" disabled={busy} onChange={e=>void start(e.target.value)}>
@@ -152,7 +177,7 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
    {!canWrite&&!rows.length&&<p>{t.emptyDraft}</p>}
   </>}
   {editing&&<div className="document-workbench">
-   <form id="credit-editor" className="invoice-form" onSubmit={save}><fieldset className="document-fields" disabled={busy||!canWrite}>
+   <form id="credit-editor" className="invoice-form" onSubmit={save}><fieldset className="document-fields" disabled={busy||!canWrite||!!editing.issuedNumber}>
     <div className="paper-card credit-original"><header className="paper-heading"><h2>{t.source}</h2><span className="pill">{editing.source.invoice.reference}</span></header>
      <p><strong>{editing.source.invoice.buyer}</strong> · {displayDate(editing.source.invoice.issuedOn,locale)}</p>
      {editing.source.mode==='TEST'
@@ -161,24 +186,36 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
      <label>{t.reason}<textarea required maxLength={1000} rows={2} placeholder={t.reasonHint} value={editing.reason} onChange={e=>edit({reason:e.target.value})}/></label>
     </div>
     <div className="paper-card document-items"><header className="paper-heading"><h2>{t.items}<span className="count-pill">{editing.source.lines.length}</span></h2>
-     {canWrite&&<button className="secondary-button" type="button" onClick={()=>edit({selected:Object.fromEntries(editing.source.lines.map(l=>[l.position,compact(l.quantity)]))})}>{t.full}</button>}
+     {canWrite&&<button className="secondary-button" type="button" onClick={()=>edit({selected:Object.fromEntries(editing.source.lines.map(l=>[l.position,compact(l.remainingQuantity)]))})}>{t.full}</button>}
     </header>
     <div className="line-list">{editing.source.lines.map(l=><div className="line-card credit-line" key={l.position}>
-     <div><strong>{l.description}</strong><p>{t.sourceQuantity}: {compact(l.quantity)} {l.unit} · {t.limit}: {money(units(l.maximum,2),locale)}</p></div>
-     <label>{t.quantity}<input type="number" step="0.0001" min="0" max={l.quantity} value={editing.selected[l.position]??''}
+     <div><strong>{l.description}</strong><p>{t.sourceQuantity}: {compact(l.quantity)} {l.unit} · {t.limit}: {money(units(l.maximum,2),locale)}{!editing.issuedNumber&&<>{' · '+tr('Preostala količina','Remaining quantity')}: {compact(l.remainingQuantity)}</>}</p></div>
+     <label>{t.quantity}<input type="number" step="0.0001" min="0" max={editing.issuedNumber?l.quantity:l.remainingQuantity} value={editing.selected[l.position]??''}
       onChange={e=>edit({selected:{...editing.selected,[l.position]:e.target.value}})}/></label>
-     <strong className="credit-line-amount">{creditLabel(l,editing.selected[l.position],locale)}</strong>
+     <strong className="credit-line-amount">{editing.issuedNumber?money(units(editing.issuedLines?.[l.position]??'0.00',2),locale):creditLabel(l,editing.selected[l.position],locale)}</strong>
     </div>)}</div></div>
    </fieldset></form>
    <div className="document-rail"><div className="total-summary" aria-live="polite">
     <span className="eyebrow">{t.total}</span><strong className="summary-money">{money(total,locale)}</strong>
     <dl><div><dt>{t.source}</dt><dd>{editing.source.invoice.reference}</dd></div><div><dt>{t.originalTotal}</dt><dd>{money(units(editing.source.invoice.total,2),locale)}</dd></div></dl>
    </div><div className="document-actions">
+    {editing.issuedNumber?<><strong>{editing.issuedNumber}</strong><a className="primary-button" href={root+'/'+editing.id+'/pdf'} download>{tr('Prenesi PDF','Download PDF')}</a></>:<>
     {canWrite&&<button className="primary-button" type="submit" form="credit-editor" disabled={busy}><Icon name="check"/>{busy?t.saving:t.save}</button>}
-    <small>{t.noEffect}</small>
+    {canWrite&&editing.source.mode==='OFFICIAL'&&editing.version>0&&!dirty&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void prepare()}>{tr('Preglej in izdaj','Review and issue')}</button>}
+    <small>{t.noEffect}</small></>}
    </div></div>
   </div>}
-  {editing&&editing.version>0&&!dirty&&<CreditBatch key={editing.id+':'+editing.version}
+  {review&&editing&&!editing.issuedNumber&&!dirty&&<div className="paper-card" role="region" aria-label={tr('Končni predogled','Final review')}>
+   <h2>{tr('Izdaja dobropisa','Issue credit note')}</h2>
+   <p>{editing.source.invoice.reference} · {review.data.issuedOn}</p>
+   <ul>{review.data.changes.map(l=><li key={l.position}>{l.description} · {compact(l.quantity)} {l.unit} · {money(units(l.amount,2),locale)}</li>)}</ul>
+   <p><strong>{tr('Zmanjšanje','Credit')}: {money(units(review.data.total,2),locale)}</strong></p>
+   <p>{tr('Odprto po izdaji','Outstanding after issue')}: {money(units(review.data.remaining,2),locale)}</p>
+   {units(review.data.overpayment,2)>0n&&<p>{tr('Možno preplačilo (vračilo ni izvedeno)','Possible overpayment (no refund made)')}: {money(units(review.data.overpayment,2),locale)}</p>}
+   <button className="primary-button" type="button" disabled={busy} onClick={()=>void issue()}>{tr('Izdaj dobropis','Issue credit note')}</button>
+   <button className="secondary-button" type="button" disabled={busy} onClick={()=>setReview(null)}>{tr('Nazaj','Back')}</button>
+  </div>}
+  {editing&&editing.source.mode==='TEST'&&!editing.issuedNumber&&editing.version>0&&!dirty&&<CreditBatch key={editing.id+':'+editing.version}
    root={root} source={editing.source.invoice.id} mode={editing.source.mode} locale={locale} lines={editing.source.lines}
    current={{id:editing.id,version:editing.version,reason:editing.reason,amount:total===null?'0.00':(total/100n).toString()+'.'+(total%100n).toString().padStart(2,'0')}}
    format={value=>money(units(value,2),locale)}/>}

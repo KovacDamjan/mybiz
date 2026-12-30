@@ -6,7 +6,7 @@ import {recordFullPayment} from './invoice-payment';
 import {type Locale} from './i18n';
 
 type Mode='OFFICIAL'|'TEST';
-type Receivable={invoice_id:string;partner_id:string;reference:string;issued_on:string;due_on:string;buyer:string;invoice_total:string;paid_total:string;open_total:string;payment_status:'UNPAID'|'PARTIAL'|'PAID';overdue:boolean};
+type Receivable={invoice_id:string;partner_id:string;reference:string;issued_on:string;due_on:string;buyer:string;invoice_total:string;paid_total:string;open_total:string;credited_total:string;overpaid_total:string;payment_status:'UNPAID'|'PARTIAL'|'PAID'|'CREDITED';overdue:boolean};
 type Partner={id:string;name:string;kind:string};
 type Allocation={invoiceId:string;amount:string};
 type Receipt={id:string;source_mode:Mode;partner_id:string;payer_label:string;paid_on:string;amount:string;note:string;
@@ -175,7 +175,7 @@ export function Finance({org,locale,canWrite,active}:{org:string;locale:Locale;c
  const receiptAmount=editor?cents(editor.amount):null;
  const remaining=receiptAmount!==null&&receiptAmount>=sum?receiptAmount-sum:null;
  const displayChoices=[...choices,...knownChoices.filter(r=>r.partner_id===editor?.partnerId&&editor?.allocations.some(x=>x.invoiceId===r.invoice_id)&&!choices.some(c=>c.invoice_id===r.invoice_id))];
- const state=(r:Receivable)=>r.payment_status==='PAID'?t.paid:r.payment_status==='PARTIAL'?t.partial:t.unpaid;
+ const state=(r:Receivable)=>r.payment_status==='CREDITED'?(locale==='sl'?'Zaprto z dobropisom':'Closed with credit'):r.payment_status==='PAID'?t.paid:r.payment_status==='PARTIAL'?t.partial:t.unpaid;
  return <section id="finance" className="sales-workspace" aria-labelledby="finance-heading">
   <header className="sales-hero"><div><span className="eyebrow">{locale==='sl'?'PLAČILA IN TERJATVE':'PAYMENTS AND RECEIVABLES'}</span><h1 id="finance-heading">{t.title}</h1><p>{t.intro}</p></div>
    {canWrite&&<button type="button" className="primary-button" disabled={busy} onClick={()=>start()}><Icon name="plus"/>{t.record}</button>}</header>
@@ -233,7 +233,9 @@ export function Finance({org,locale,canWrite,active}:{org:string;locale:Locale;c
       {row.overdue&&<span className="finance-overdue">{t.overdue}</span>}</div>
      <div><strong>{money(row.open_total,locale)}</strong><small>{t.open} · {state(row)}</small>
       {(cents(row.paid_total)??0n)>0n&&<small>{t.paid}: {money(row.paid_total,locale)}</small>}
-      {canWrite&&row.payment_status!=='PAID'&&<div className="asset-actions">
+      {(cents(row.credited_total)??0n)>0n&&<small>{locale==='sl'?'Dobropisi':'Credits'}: {money(row.credited_total,locale)}</small>}
+      {(cents(row.overpaid_total)??0n)>0n&&<small>{locale==='sl'?'Preplačilo':'Overpayment'}: {money(row.overpaid_total,locale)}</small>}
+      {canWrite&&(cents(row.open_total)??0n)>0n&&<div className="asset-actions">
        <button type="button" className="primary-button" disabled={busy} title={t.quickHint}
         onClick={()=>void recordFull(row)}>{t.quick}</button>
        <button type="button" className="secondary-button" disabled={busy} onClick={()=>start(row)}>{t.editPayment}</button>

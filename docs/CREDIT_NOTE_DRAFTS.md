@@ -1,4 +1,26 @@
-# Linked credit-note drafts
+# Production credit notes
+
+For the supported domestic EUR small-business VAT-exempt invoices with an immutable
+original PDF, select the original in Credit notes, enter the reason and quantities,
+save, review the final credit and issue it. A credit is a separate document, numbered
+in the CN-year sequence. The exact PDF and financial snapshot commit together.
+No original invoice or receipt changes. A credit reduces the receivable; a possible
+overpayment remains visible and is not a recorded or executed refund.
+The final review uses the actual previously credited quantities and amounts, rather
+than the draft estimate, and fails if a competing posting or payment changes the review.
+
+The PDF identifies the original invoice, issue date, parties, changed quantities,
+individual reductions and the total. The design is based on ZDDV-1 Arts. 81 and 83
+(https://pisrs.si/pregledPredpisa?id=ZAKO4701).
+Only the original small-business exemption case is supported here; registered VAT
+credit notes and refund processing require further integration. Gross business
+report amounts subtract issued credits by issue date; revenue evidence offers
+the separately identified negative credit. Cross-period documents must be reviewed
+for recognition; this is not an automatic tax determination. DDD XML remains
+subject to official schema and import verification. 
+
+## Historical design and isolated tests
+
 
 Open **Dobropisi / Credit notes**, choose a booked invoice and enter a reason and the quantity to credit on each affected line. Use all quantities for a full draft. Test sources are offered only when the explicit test configuration is enabled and cannot be promoted into the official path.
 

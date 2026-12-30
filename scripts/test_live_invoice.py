@@ -116,4 +116,51 @@ def verify_live_invoice(req,api):
             assert all(x in txt for x in ("100.00","22.00","122.00","SI12345678","9.50","5.00","336.50")) and "Article 94" not in txt
         from live_annual_report_smoke import verify_live_annual_report
         verify_live_annual_report(req,api,today.year,today.month,booked,book)
-    print("Live invoice path verified on disposable data: real sequential numbering, immutable original, locks, date range and scope.")
+    # Separate exempt invoice: partial credits allocate the original cent exactly,
+    # and a prior real receipt remains visible as an overpayment, never a refund.
+    if fixture or os.environ.get("MYBIZ_LIVE_INVOICE_SMOKE")=="true":
+        if fixture: Path(fixture).write_text("")
+        else: subprocess.run(["docker","compose","exec","-T","backend","sh","-ec","rm -f /app/partner-directory/index.tsv"],check=True)
+    state=req(vat)
+    req(vat,200,"PUT",{"expectedRevision":state["revision"],"status":"SI_SMALL_BUSINESS_EXEMPT",
+        "validFrom":yesterday.isoformat(),"validThrough":end.isoformat(),"attested":True},csrf=True)
+    p,book,credit_source_args=create()
+    credit_source_args["lines"][0]["price"]="1.55"
+    req(p,200,"PUT",{**credit_source_args,"version":1},csrf=True)
+    rev=req(p+"/official-preview?version=2")
+    req(book+"/issue",200,"POST",{"version":2,"reviewFingerprint":rev["reviewFingerprint"],"acknowledged":True,"language":"en"},csrf=True)
+    invoice_id=book.rsplit("/",1)[1]
+    source_pdf=req(book+"/pdf")
+    receipt=api+"/finance/receipts/"+str(uuid4())
+    req(receipt,200,"PUT",{"mode":"OFFICIAL","partnerId":buyer,"paidOn":today.isoformat(),"currency":"EUR",
+        "amount":"1.00","note":"","allocations":[{"invoiceId":invoice_id,"amount":"1.00"}]},csrf=True)
+    credits=api+"/credit-note-drafts"
+    paths=[credits+"/"+str(uuid4()) for _ in range(2)]
+    draft={"version":0,"mode":"OFFICIAL","sourceId":invoice_id,"reason":"Synthetic correction",
+        "lines":[{"position":0,"quantity":"0.5"}]}
+    for credit in paths:req(credit,200,"PUT",draft,csrf=True)
+    first,second=[req(credit+"/issue-preview?version=1") for credit in paths]
+    assert first["data"]["total"]=="0.78" and second["data"]["total"]=="0.78"
+    command={"version":1,"fingerprint":first["fingerprint"],"language":"en"}
+    req(paths[0]+"/issue",403,"POST",command)
+    def post(_):return req(paths[0]+"/issue",200,"POST",command,csrf=True)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a,b=list(pool.map(post,range(2)))
+    assert a==b and a["number"].startswith("CN-")
+    pdf=req(paths[0]+"/pdf")
+    assert req(paths[0]+"/issue",200,"POST",command,csrf=True)==a and req(paths[0]+"/pdf")==pdf
+    req(paths[0],409,"PUT",{**draft,"version":1},csrf=True)
+    req(paths[1]+"/issue",409,"POST",{"version":1,"fingerprint":second["fingerprint"],"language":"en"},csrf=True)
+    second=req(paths[1]+"/issue-preview?version=1")
+    assert second["data"]["total"]=="0.77"
+    req(paths[1]+"/issue",200,"POST",{"version":1,"fingerprint":second["fingerprint"],"language":"en"},csrf=True)
+    balance=req(api+"/finance/receivables/"+invoice_id)
+    assert balance["outstanding"]=="0.00" and balance["paid"]=="1.00" and balance["credited"]=="1.55" and balance["overpayment"]=="1.00",balance
+    assert req(book+"/pdf")==source_pdf and req(receipt)["amount"]=="1.00"
+    excess=credits+"/"+str(uuid4())
+    req(excess,200,"PUT",draft,csrf=True)
+    req(excess+"/issue-preview?version=1",409)
+    if shutil.which("pdftotext"):
+        txt=subprocess.check_output(["pdftotext","-","-"],input=pdf).decode()
+        assert a["number"] in txt and "CREDIT NOTE" in txt and "0.78" in txt and "SAMPLE" not in txt
+    print("Live invoice and credit paths verified: immutable PDFs, locked cumulative credit amounts, unchanged received cash and overpayment.")

@@ -2,7 +2,7 @@ name: Foundation CI
 on:
   pull_request:
   push:
-    branches: [develop]
+    branches: [develop, hardening/live-credit]
     paths-ignore:
       - '.github/workflows/nas-invoice-layout-latest.yml'
   workflow_dispatch:

@@ -2,11 +2,11 @@ import {useEffect,useState} from 'react';
 import {Icon} from './icons';
 import {type Locale} from './i18n';
 
-export type Source={id:string;reference:string;buyer:string;amount:string;issuedOn:string;serviceOn:string|null};
-export type RevenueItem={kind:'ISSUED_INVOICE'|'EXTERNAL';invoiceId:string|null;reference:string;amount:string;
+export type Source={id:string;reference:string;buyer:string;amount:string;issuedOn:string;serviceOn:string|null;kind?:'ISSUED_INVOICE'|'CREDIT_NOTE'};
+export type RevenueItem={kind:'ISSUED_INVOICE'|'CREDIT_NOTE'|'EXTERNAL';invoiceId:string|null;reference:string;amount:string;
  note:string;issuedOn:string|null;serviceOn:string|null};
 const copies={
- sl:{title:'Podlaga za uskladitev prihodkov',intro:'Izberi izdane račune, ki jih želiš vključiti, in po potrebi dodaj zunanjo podlago. Datum izdaje ali storitve pomaga poiskati dokument, ne določa davčnega leta.',
+ sl:{title:'Podlaga za uskladitev prihodkov',intro:'Izberi izdane račune in dobropise, ki jih želiš vključiti, in po potrebi dodaj zunanjo podlago. Datum izdaje ali storitve pomaga poiskati dokument, ne določa davčnega leta.',
  sources:'Poišči izdane račune',find:'Išči po kupcu ali številki',noSources:'Ni izdanih računov za ta izbor.',loading:'Nalagam …',fail:'Računov ni bilo mogoče naložiti.',
  retry:'Poskusi znova',issued:'Izdano',service:'Storitev',add:'Vključi v uskladitev',included:'Vključeno',analysis:'Izbrana podlaga',
  external:'Dodaj zunanjo postavko',ref:'Oznaka dokumenta',amount:'Znesek (EUR)',note:'Vir ali pojasnilo',remove:'Odstrani postavko',total:'Seštevek izbrane podlage',
@@ -14,7 +14,7 @@ const copies={
  empty:'Ni izbranih postavk. Če imaš že usklajen zunanji seštevek, ga lahko vneseš z virom v zgornje polje.',next:'Naprej',prev:'Nazaj',limit:'Največ 120 postavk na pregled.',
  before:'Pred začetkom obdobja',after:'Po koncu obdobja',
  none:'–'},
- en:{title:'Revenue reconciliation evidence',intro:'Choose which booked invoices to include and add external evidence if needed. Issue and service dates help find a record; they do not assign it to a tax year.',
+ en:{title:'Revenue reconciliation evidence',intro:'Choose which booked invoices and credit notes to include and add external evidence if needed. Issue and service dates help find a record; they do not assign it to a tax year.',
  sources:'Find booked invoices',find:'Search by buyer or number',noSources:'No booked invoices match.',loading:'Loading…',fail:'Could not load booked invoices.',
  retry:'Retry',issued:'Issued',service:'Service',add:'Include in reconciliation',included:'Included',analysis:'Selected evidence',
  external:'Add external item',ref:'Document reference',amount:'Amount (EUR)',note:'Source or explanation',remove:'Remove item',total:'Total selected evidence',
@@ -44,7 +44,7 @@ function display(value:string,locale:Locale){
 }
 
 export function itemFromInvoice(source:Source):RevenueItem{
- return {kind:'ISSUED_INVOICE',invoiceId:source.id,reference:source.reference,amount:source.amount,
+ return {kind:source.kind??'ISSUED_INVOICE',invoiceId:source.id,reference:source.reference,amount:source.amount,
   note:'',issuedOn:source.issuedOn,serviceOn:source.serviceOn};
 }
 
@@ -113,7 +113,7 @@ export function RevenueEvidence({root,locale,readonly,items,periodStart,periodEn
   {items.length?<>
    <h3>{t.analysis}</h3>
    <ol className="revenue-items">{items.map((item,i)=><li className="asset-picker" key={item.invoiceId??i} data-evidence={item.kind}>
-    {item.kind==='ISSUED_INVOICE'?<><strong>{item.reference} · {display(item.amount,locale)}</strong>
+    {item.kind!=='EXTERNAL'?<><strong>{item.reference} · {display(item.amount,locale)}</strong>
      {invoiceDates(item)}</>
      :<div className="finance-fields">
       <label>{t.ref}<input id={'revenue-ref-'+i} value={item.reference} required maxLength={100} onChange={e=>patch(i,{reference:e.target.value})}/></label>

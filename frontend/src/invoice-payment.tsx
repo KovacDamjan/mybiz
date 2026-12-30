@@ -4,7 +4,7 @@ import {exactCatalogPrice} from './catalog-prices';
 import type {Locale} from './i18n';
 
 type Mode='OFFICIAL'|'TEST';
-type Balance={partnerId:string;issuedOn:string;outstanding:string;paid:string;today:string};
+type Balance={partnerId:string;issuedOn:string;outstanding:string;paid:string;today:string;credited:string;overpayment:string};
 type Receipt={id:string;voided_at:string|null};
 const copy={
  sl:{title:'Plačilo',confirm:'Potrdi plačilo',edit:'Uredi plačilo',paid:'Plačano',partial:'Delno plačano',unpaid:'Neplačano',
@@ -94,8 +94,9 @@ export function InvoicePayment({org,invoiceId,locale,canWrite}:{org:string;invoi
  }
  return <section ref={panel} tabIndex={-1} className="booked-payment" aria-labelledby="booked-payment-title" aria-busy={busy}>
   <h2 id="booked-payment-title">{t.title}</h2>
-  {balance&&!readFailed&&<p data-invoice-payment-status><strong>{!positive(balance.outstanding)?t.paid:positive(balance.paid)?t.partial:t.unpaid}</strong>
+  {balance&&!readFailed&&<p data-invoice-payment-status><strong>{!positive(balance.outstanding)?(positive(balance.credited)?(locale==='sl'?'Zaprto z dobropisom':'Closed with credit'):t.paid):positive(balance.paid)?t.partial:t.unpaid}</strong>
    {positive(balance.outstanding)&&<> · {t.outstanding}: {exactCatalogPrice(balance.outstanding,locale)}</>}</p>}
+  {balance&&!readFailed&&positive(balance.credited)&&<p>{locale==='sl'?'Dobropisi':'Credits'}: {exactCatalogPrice(balance.credited,locale)}{positive(balance.overpayment)&&<> · {locale==='sl'?'Preplačilo':'Overpayment'}: {exactCatalogPrice(balance.overpayment,locale)}</>}</p>}
   {readFailed&&<p role="alert">{t.loadFailed} <button type="button" className="secondary-button" onClick={()=>retry(x=>x+1)}>{t.retry}</button></p>}
   {canWrite&&balance&&!readFailed&&positive(balance.outstanding)&&(!editor?<div className="booked-payment-actions">
    <button id="invoice-payment-confirm" type="button" className="primary-button" disabled={busy} onClick={()=>void save()} aria-describedby="invoice-payment-hint">{t.confirm}</button>

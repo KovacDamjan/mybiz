@@ -29,7 +29,7 @@ public class SyntheticResetController {
         annual_invoice_targets,annual_tax_review_revisions,booked_invoice_sample_pdfs,business_partners,
         credit_note_draft_lines,credit_note_drafts,expense_attachments,expense_categories,fixed_asset_movements,
         fixed_assets,incoming_expenses,invoice_delivery_events,invoice_draft_lines,invoice_drafts,
-        invoice_vat_attestations,official_invoice_originals,official_invoice_sequences,official_invoices,
+        invoice_vat_attestations,official_credit_notes,official_credit_sequences,official_invoice_originals,official_invoice_sequences,official_invoices,
         payment_allocations,payment_receipts,price_history,products,recurring_contract_lines,recurring_contracts,
         recurring_invoice_runs,sales_quote_lines,sales_quotes,service_categories,tax_calendar_advance_profiles,
         tax_calendar_marks,tax_calendar_profiles,tax_filing_archive_files,tax_filing_archive_invalidations,

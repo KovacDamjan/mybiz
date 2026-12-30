@@ -51,7 +51,7 @@ class InvoicePdfRenderer {
         "Izdajatelj","Stranka","Davčna številka","Matična številka","Postavke","Količina","Cena / enoto","Popust","Znesek","Popust na račun","Za plačilo","Opombe","Stran");
     private static final Labels ISSUED_EN = new Labels("INVOICE","","Issue date","","Due date",
         "Issuer","Client","Tax number","Registration number","Items","Quantity","Unit price","Discount","Amount","Invoice discount","Amount due","Notes","Page");
-    private enum Kind { TEST, DRAFT, REVIEWED, ISSUED, BOOKED_SAMPLE, REVIEW_SAMPLE, QUOTE }
+    private enum Kind { TEST, DRAFT, REVIEWED, ISSUED, BOOKED_SAMPLE, REVIEW_SAMPLE, QUOTE, CREDIT }
 
     InvoicePdfRenderer(ObjectMapper json) { this.json=json; }
 
@@ -114,6 +114,43 @@ class InvoicePdfRenderer {
         var labels=sl?ISSUED_SL:ISSUED_EN;
         var pdf=render(data,number,number,labels,sl,Kind.ISSUED,subtotal.toPlainString());
         return new Document(namedInvoice(number,data,"issuedOn"),pdf.bytes());
+    }
+
+    Document renderCredit(String number,LiveCreditController.Preview data,boolean sl) throws IOException {
+        var labels=sl?ISSUED_SL:ISSUED_EN;
+        try (var doc=new PDDocument();var bytes=new ByteArrayOutputStream();
+             var fontFile=InvoicePdfRenderer.class.getResourceAsStream("/fonts/mybiz-test-sans.ttf")) {
+            if(fontFile==null)throw new IOException("Missing PDF font");
+            var font=PDType0Font.load(doc,fontFile);
+            doc.getDocumentInformation().setTitle((sl?"Dobropis ":"Credit note ")+number);
+            doc.getDocumentInformation().setCreator("MyBiz");
+            doc.getDocumentCatalog().setLanguage(sl?"sl-SI":"en");
+            try(var layout=new Layout(doc,font,labels,number,Kind.CREDIT,null,sl)){
+                layout.body((sl?"Datum izdaje: ":"Issue date: ")+data.issuedOn());
+                layout.body((sl?"Prvotni račun: ":"Original invoice: ")+data.originalReference()
+                    +" / "+data.originalDate());
+                layout.heading(labels.seller());
+                party(layout,data.seller(),labels);
+                layout.heading(labels.buyer());
+                party(layout,data.buyer(),labels);
+                layout.heading(sl?"Razlog":"Reason");
+                layout.body(data.reason());
+                layout.heading(sl?"Popravljene postavke":"Corrected lines");
+                for(var line:data.changes()){
+                    layout.space(5);
+                    layout.body((line.position()+1)+". "+line.description());
+                    layout.body((sl?"Količina za dobropis: ":"Quantity credited: ")+line.quantity()+" "+line.unit()
+                        +" | "+(sl?"Zmanjšanje: ":"Reduction: ")+line.amount()+" EUR");
+                }
+                layout.heading(sl?"Skupaj dobropis: -"+data.total()+" EUR":"Total credit: -"+data.total()+" EUR");
+                layout.body(sl?"Popravek prvotnega računa brez obračunanega DDV po 94. členu ZDDV-1."
+                    :"Correction of the original invoice with VAT not charged under Article 94 of ZDDV-1.");
+                layout.body(sl?"Dokument zmanjšuje obveznost; ne potrjuje vračila denarja."
+                    :"This document reduces the obligation; it does not confirm a refund.");
+            }
+            doc.save(bytes);
+            return new Document(number+".pdf",bytes.toByteArray());
+        }
     }
 
     Document renderBookedSample(BookedData booked, boolean sl) throws IOException {
@@ -325,20 +362,20 @@ class InvoicePdfRenderer {
                 y=TOP-146;
                 return;
             }
-            if(kind==Kind.DRAFT||kind==Kind.REVIEWED||kind==Kind.ISSUED) {
+            if(kind==Kind.DRAFT||kind==Kind.REVIEWED||kind==Kind.ISSUED||kind==Kind.CREDIT) {
                 rectangle(LEFT,TOP-43,32,3,.1922f,.3725f,.6157f);
-                text(sl?"RAČUN":"INVOICE",30,LEFT,TOP-79,.1255f,.1608f,.2118f);
+                text(kind==Kind.CREDIT?(sl?"DOBROPIS":"CREDIT NOTE"):(sl?"RAČUN":"INVOICE"),30,LEFT,TOP-79,.1255f,.1608f,.2118f);
                 if(page==1&&logo!=null)drawLogo();
                 String ref=number.isEmpty()?(sl?"Brez številke":"Unnumbered"):number;
                 text(ref,11,LEFT,TOP-100,.3216f,.3765f,.4431f);
-                if(kind!=Kind.ISSUED){
+                if(kind!=Kind.ISSUED&&kind!=Kind.CREDIT){
                     rectangle(LEFT,TOP-128,WIDTH,18,.98f,.95f,.89f);
                     text(t.title()+"  ·  "+t.warning(),9,LEFT+7,TOP-122,.36f,.25f,.13f);
                 }
                 rule(LEFT,40,WIDTH);
-                text(kind==Kind.ISSUED?"MyBiz":t.title(),8,LEFT,25,.3216f,.3765f,.4431f);
+                text(kind==Kind.ISSUED||kind==Kind.CREDIT?"MyBiz":t.title(),8,LEFT,25,.3216f,.3765f,.4431f);
                 right(t.page()+" "+page,8,LEFT+WIDTH,25,.3216f,.3765f,.4431f);
-                y=TOP-(kind==Kind.ISSUED?126:149);
+                y=TOP-(kind==Kind.ISSUED||kind==Kind.CREDIT?126:149);
                 return;
             }
             if(kind==Kind.BOOKED_SAMPLE||kind==Kind.REVIEW_SAMPLE) {

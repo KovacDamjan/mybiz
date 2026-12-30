@@ -35,10 +35,10 @@ public class AnnualTaxReviewController {
     public enum Regime { UNCONFIRMED,NORMIRANI,OTHER }
     public enum Insurance { UNCONFIRMED,PART_TIME,OTHER_OR_CHANGED }
     public enum Status { DRAFT,INPUTS_REVIEWED }
-    public enum RevenueKind { ISSUED_INVOICE,EXTERNAL }
+    public enum RevenueKind { ISSUED_INVOICE,CREDIT_NOTE,EXTERNAL }
     public record RevenueItem(RevenueKind kind,UUID invoiceId,String reference,String amount,String note,
             String issuedOn,String serviceOn) {}
-    public record SourceInvoice(UUID id,String reference,String buyer,String amount,String issuedOn,String serviceOn) {}
+    public record SourceInvoice(UUID id,String reference,String buyer,String amount,String issuedOn,String serviceOn,RevenueKind kind) {}
     public record SourcePage(List<SourceInvoice> rows,boolean hasNext) {}
     public record Input(int schemaVersion,LocalDate periodStart,LocalDate periodEnd,Regime regime,Insurance insurance,
         String accountingRevenue,String revenueSource,String adjustment,String adjustmentSource,
@@ -105,8 +105,8 @@ public class AnnualTaxReviewController {
         // remain available in the manual picker, with their dates shown.
         var rows=db.query(invoiceQuery()+"""
             and s.issued_on between ? and ?
-            and coalesce(nullif(i.snapshot->>'serviceStartDate',''),i.snapshot->>'serviceDate')>=?
-            and i.snapshot->>'serviceDate'<=?
+            and s.service_start>=?
+            and s.service_on<=?
             and not exists (
                 select from (
                     select distinct on(tax_year) inputs from annual_tax_review_revisions
@@ -239,14 +239,15 @@ public class AnnualTaxReviewController {
         for(var item:items){
             if(item==null||item.kind()==null)throw bad();
             String note=field(item.note());
-            if(item.kind()==RevenueKind.ISSUED_INVOICE){
+            if(item.kind()==RevenueKind.ISSUED_INVOICE||item.kind()==RevenueKind.CREDIT_NOTE){
                 if(item.invoiceId()==null||!ids.add(item.invoiceId()))throw bad();
                 var invoice=db.query(invoiceQuery()+" and s.invoice_id=?",AnnualTaxReviewController::invoice,
                     org,LocalDate.of(year,1,1),LocalDate.of(year+1,1,1),boundary(year),boundary(year+1),item.invoiceId());
                 if(invoice.isEmpty())throw bad();
                 var stored=invoice.getFirst();
+                if(stored.kind()!=item.kind())throw bad();
                 // The immutable invoice, not the browser, defines the linked amount and dates.
-                output.add(new RevenueItem(RevenueKind.ISSUED_INVOICE,stored.id(),stored.reference(),stored.amount(),note,
+                output.add(new RevenueItem(stored.kind(),stored.id(),stored.reference(),stored.amount(),note,
                     stored.issuedOn(),stored.serviceOn()));
             }else{
                 String reference=field(item.reference());
@@ -290,15 +291,15 @@ public class AnnualTaxReviewController {
     private static String boundary(int year){return String.format(Locale.ROOT,"%04d-01-01",year);}
 
     private static SourceInvoice invoice(java.sql.ResultSet rs,int n) throws java.sql.SQLException {
-        return new SourceInvoice(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getString(6));
+        return new SourceInvoice(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getString(6),RevenueKind.valueOf(rs.getString(7)));
     }
 
     private static String invoiceQuery(){
         return """
-            select s.invoice_id,s.reference,s.buyer,coalesce(i.snapshot->>'netTotal',s.invoice_total::text),s.issued_on::text,i.snapshot->>'serviceDate'
-            from receivable_sources s join official_invoices i on i.organization_id=s.organization_id and i.draft_id=s.invoice_id
-            where s.organization_id=? and s.source_mode='OFFICIAL' and (
-              (s.issued_on>=? and s.issued_on<?) or (i.snapshot->>'serviceDate'>=? and i.snapshot->>'serviceDate'<?))
+            select s.invoice_id,s.reference,s.buyer,s.net_total::text,s.issued_on::text,s.service_on,s.kind
+            from official_revenue_documents s
+            where s.organization_id=? and (
+              (s.issued_on>=? and s.issued_on<?) or (s.service_on>=? and s.service_on<?))
             """;
     }
 

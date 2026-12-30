@@ -55,7 +55,7 @@ public class AnnualReportController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(load(user,org,year));
     }
 
-    public record IssuedInvoice(UUID id,String reference,String buyer,LocalDate issuedOn,String grossTotal) {}
+    public record IssuedInvoice(UUID id,String reference,String buyer,LocalDate issuedOn,String grossTotal,String kind) {}
     public record IssuedPage(List<IssuedInvoice> rows,boolean hasNext) {}
 
     @GetMapping("/issued")
@@ -66,13 +66,12 @@ public class AnnualReportController {
         LocalDate start=LocalDate.of(year,1,1);
         // Same immutable source, year and amount basis as the "Issued invoices" total.
         var rows=db.query("""
-            select s.invoice_id,s.reference,s.buyer,s.issued_on,s.invoice_total
-            from receivable_sources s
-            join official_invoices i on i.organization_id=s.organization_id and i.draft_id=s.invoice_id
-            where s.organization_id=? and s.source_mode='OFFICIAL' and s.issued_on>=? and s.issued_on<?
-            order by s.issued_on desc,i.sequence_number desc,s.invoice_id limit 26 offset ?
+            select invoice_id,reference,buyer,issued_on,gross_total,kind
+            from official_revenue_documents
+            where organization_id=? and issued_on>=? and issued_on<?
+            order by issued_on desc,kind desc,sequence_number desc,invoice_id limit 26 offset ?
             """,(rs,n)->new IssuedInvoice(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),
-                rs.getObject(4,LocalDate.class),Values.money(rs.getBigDecimal(5))),org,start,start.plusYears(1),page*25);
+                rs.getObject(4,LocalDate.class),Values.money(rs.getBigDecimal(5)),rs.getString(6)),org,start,start.plusYears(1),page*25);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
             .body(new IssuedPage(rows.subList(0,Math.min(rows.size(),25)),rows.size()>25));
     }
@@ -132,8 +131,8 @@ public class AnnualReportController {
         // are half-open and each series uses its own business date, not insertion time.
         var months=db.query("""
             with events as (
-                select issued_on as day,'INVOICED' as kind,invoice_total as amount
-                from receivable_sources where organization_id=? and source_mode='OFFICIAL' and issued_on>=? and issued_on<?
+                select issued_on as day,'INVOICED' as kind,gross_total as amount
+                from official_revenue_documents where organization_id=? and issued_on>=? and issued_on<?
                 union all
                 select paid_on,'RECEIVED',amount from payment_receipts
                 where organization_id=? and source_mode='OFFICIAL' and voided_at is null and paid_on>=? and paid_on<?

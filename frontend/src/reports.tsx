@@ -15,7 +15,7 @@ export const annualReportCopy={
  loading:'Nalagam …',retry:'Poskusi znova',error:'Letnega pregleda ni bilo mogoče naložiti.',empty:'Za to leto še ni evidentiranih podatkov.',
  noticeTitle:'To ni davčni obračun',notice:'Pregled ne določa davčno priznanih prihodkov in ni obrazec DDD-DDD (DohDej). Evidentirani strošek ne pomeni, da je bil plačan.',
  invoiced:'Izdani računi',received:'Prejeta plačila',recordedExpenses:'Evidentirani stroški',
- invoicedDetail:'Bruto zneski po datumu izdaje. Brez osnutkov in testnih računov.',
+ invoicedDetail:'Bruto zneski po datumu izdaje, zmanjšani za izdane dobropise.',
  receivedDetail:'Po datumu prejema, tudi še nerazporejena plačila. Brez razveljavljenih vnosov.',
  recordedExpensesDetail:'Po datumu prejetega dokumenta. Brez arhiviranih vnosov.'},
  en:{eyebrow:'BUSINESS REPORT',title:'Annual overview',intro:'Booked invoices, money received and recorded expenses, each shown by its own date.',
@@ -23,7 +23,7 @@ export const annualReportCopy={
  loading:'Loading…',retry:'Retry',error:'Could not load the annual overview.',empty:'Nothing has been recorded for this year.',
  noticeTitle:'Not a tax return',notice:'This overview does not determine taxable revenue and is not a DDD-DDD (DohDej) return. A recorded expense is not an outgoing payment.',
  invoiced:'Booked invoices',received:'Payments received',recordedExpenses:'Recorded expenses',
- invoicedDetail:'Gross amounts by issue date. Drafts and test invoices are excluded.',
+ invoicedDetail:'Gross amounts by issue date, less issued credit notes.',
  receivedDetail:'By receipt date, including unallocated receipts. Voided entries are excluded.',
  recordedExpensesDetail:'By supplier document date. Archived entries are excluded.'}
 };
@@ -35,13 +35,15 @@ function reportYearFromRoute(){
  return value>=1900&&value<=9998?value:null;
 }
 function cents(value:string){
- const [whole,fraction='00']=value.split('.');
- return BigInt(whole)*100n+BigInt(fraction);
+ const negative=value.startsWith('-');
+ const [whole,fraction='00']=(negative?value.slice(1):value).split('.');
+ return (negative?-1n:1n)*(BigInt(whole)*100n+BigInt(fraction));
 }
 export function formatMoney(value:string,locale:Locale){
- const [whole,fraction='00']=value.split('.');
+ const negative=value.startsWith('-');
+ const [whole,fraction='00']=(negative?value.slice(1):value).split('.');
  const normalized=BigInt(whole).toLocaleString(locale==='sl'?'sl-SI':'en-GB');
- return locale==='sl'?normalized+','+fraction+' €':'€'+normalized+'.'+fraction;
+ return (negative?'−':'')+(locale==='sl'?normalized+','+fraction+' €':'€'+normalized+'.'+fraction);
 }
 
 export function Reports({org,locale,active,canWrite}:{org:string;locale:Locale;active:boolean;canWrite:boolean}){
@@ -141,7 +143,7 @@ export function Reports({org,locale,active,canWrite}:{org:string;locale:Locale;a
      <tbody>{visible.months.map(m=><tr key={m.month} data-month={m.month}>
       <th scope="row">{monthFormat.format(new Date(Date.UTC(2020,m.month-1,1)))}</th>
       {annualAmountTypes.map((k,i)=><td key={k} className={'report-value-'+i}><span>{formatMoney(m.amounts[k],locale)}</span>
-       <div aria-hidden="true" className="report-meter"><i style={{width:String(Number(cents(m.amounts[k])*100n/finest))+'%'}}/></div></td>)}
+       <div aria-hidden="true" className="report-meter"><i style={{width:String(Math.max(0,Number(cents(m.amounts[k])*100n/finest)))+'%'}}/></div></td>)}
      </tr>)}</tbody>
      <tfoot><tr><th scope="row">{t.total}</th>{annualAmountTypes.map(k=><td key={k}>{formatMoney(visible.totals[k],locale)}</td>)}</tr></tfoot>
     </table>

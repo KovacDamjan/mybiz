@@ -230,3 +230,26 @@ SELECT 'official_invoice_originals=' || count(*) || ':' ||
     FROM (SELECT organization_id,draft_id,file_name,encode(sha256(payload),'hex') AS sha256
           FROM official_invoice_originals) row_data;
 \endif
+
+SELECT to_regclass('official_credit_notes') IS NOT NULL AS official_credit_schema \gset
+\if :official_credit_schema
+DO $credits$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM official_credit_notes c JOIN official_invoice_originals o
+        ON o.organization_id=c.organization_id AND o.draft_id=c.source_id
+        WHERE c.sha256 IS DISTINCT FROM encode(sha256(c.payload),'hex')
+           OR c.snapshot->>'originalPdfHash' IS DISTINCT FROM o.sha256
+           OR c.credit_total IS DISTINCT FROM (c.snapshot->>'total')::numeric
+    ) THEN RAISE EXCEPTION 'Invalid archived official credit'; END IF;
+END;
+$credits$;
+SELECT 'official_credit_notes=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text,E'\n' ORDER BY organization_id,credit_draft_id),''),'UTF8')),'hex')
+    FROM (SELECT organization_id,credit_draft_id,source_id,issue_year,sequence_number,issued_on,source_version,
+          review_fingerprint,language,credit_total,snapshot,file_name,encode(sha256(payload),'hex') AS sha256
+          FROM official_credit_notes) row_data;
+SELECT 'official_credit_sequences=' || count(*) || ':' ||
+    encode(sha256(convert_to(coalesce(string_agg(to_jsonb(row_data)::text,E'\n' ORDER BY organization_id,issue_year),''),'UTF8')),'hex')
+    FROM official_credit_sequences row_data;
+\endif

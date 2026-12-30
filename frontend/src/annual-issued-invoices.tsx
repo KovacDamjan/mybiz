@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {type Locale} from './i18n';
 import './annual-issued-invoices.css';
 
-type Issued={id:string;reference:string;buyer:string;issuedOn:string;grossTotal:string};
+type Issued={id:string;reference:string;buyer:string;issuedOn:string;grossTotal:string;kind?:'ISSUED_INVOICE'|'CREDIT_NOTE'};
 type Page={rows:Issued[];hasNext:boolean};
 const copy={
  sl:{title:'Izdani računi',description:'Zneski z DDV po datumu izdaje. Za izvirni PDF odpri račun.',number:'Številka',client:'Stranka',date:'Datum izdaje',amount:'Skupaj',empty:'Za to leto še ni izdanih računov.',loading:'Nalagam račune …',error:'Računov ni bilo mogoče naložiti.',retry:'Poskusi znova',previous:'Prejšnja stran',next:'Naslednja stran',page:'Stran'},
@@ -30,7 +30,7 @@ export function AnnualIssuedInvoices({root,year,locale,formatMoney}:{root:string
    :<table aria-labelledby="annual-issued-heading"><thead><tr>
      <th scope="col">{t.number}</th><th scope="col">{t.client}</th><th scope="col">{t.date}</th><th scope="col">{t.amount}</th>
     </tr></thead><tbody>{data.rows.map(row=><tr key={row.id} data-issued-id={row.id}>
-     <th scope="row"><a href={'#booked-invoice/'+row.id}>{row.reference}</a></th>
+     <th scope="row"><a href={row.kind==='CREDIT_NOTE'?root.replace('/reports/annual','/credit-note-drafts')+'/'+row.id+'/pdf':'#booked-invoice/'+row.id}>{row.reference}</a></th>
      <td>{row.buyer}</td><td><time dateTime={row.issuedOn}>{date.format(new Date(row.issuedOn+'T00:00:00Z'))}</time></td>
      <td>{formatMoney(row.grossTotal)}</td>
     </tr>)}</tbody></table>}

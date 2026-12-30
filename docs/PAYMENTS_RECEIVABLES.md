@@ -17,3 +17,9 @@ On the MyBiz home page, **Receivables** displays the two totals separately
 from the annual figures. Use **Open Finance** to see individual invoices.
 The dashboard refreshes its totals when returning to the home page and
 shows a retry instead of a zero when the balance cannot be loaded.
+
+Issued exempt credit notes now reduce outstanding amounts in the same organization
+lock as receipt allocation. An outstanding balance never becomes negative; excess
+received money is shown as overpayment separately. No receipt is deleted, edited,
+or refunded by a credit. The annual business overview shows the issued credit
+as a negative document amount, separately from received money.

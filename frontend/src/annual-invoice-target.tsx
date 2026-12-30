@@ -24,8 +24,9 @@ const copy={
 export function targetDiscardMessage(locale:Locale){return copy[locale].discard}
 
 function asCents(amount:string){
- const [whole,fraction='00']=amount.split('.');
- return BigInt(whole)*100n+BigInt(fraction);
+ const negative=amount.startsWith('-');
+ const [whole,fraction='00']=(negative?amount.slice(1):amount).split('.');
+ return (negative?-1n:1n)*(BigInt(whole)*100n+BigInt(fraction));
 }
 function formatCents(amount:bigint){
  return (amount/100n).toString()+'.'+(amount%100n).toString().padStart(2,'0');
