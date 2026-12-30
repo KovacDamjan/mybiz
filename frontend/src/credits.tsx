@@ -8,7 +8,7 @@ import {type Locale} from './i18n';
 type Mode='OFFICIAL'|'TEST';
 type Invoice={id:string;reference:string;issuedOn:string;buyer:string;total:string};
 type SourceLine={position:number;description:string;unit:string;quantity:string;maximum:string;remainingQuantity:string};
-type Source={mode:Mode;invoice:Invoice;lines:SourceLine[]};
+type Source={mode:Mode;invoice:Invoice;lines:SourceLine[];liveEligible:boolean};
 type Draft={id:string;source:Source;reason:string;creditTotal:string;version:number;lines:{position:number;quantity:string;amount:string}[];issuedNumber:string|null};
 type Row={id:string;reference:string;buyer:string;creditTotal:string;version:number;issuedNumber:string|null};
 type Editor={id:string;source:Source;reason:string;version:number;selected:Record<number,string>;issuedNumber?:string|null;issuedTotal?:string;issuedLines?:Record<number,string>};
@@ -201,8 +201,8 @@ export function Credits({org,locale,canWrite}:{org:string;locale:Locale;canWrite
    </div><div className="document-actions">
     {editing.issuedNumber?<><strong>{editing.issuedNumber}</strong><a className="primary-button" href={root+'/'+editing.id+'/pdf'} download>{tr('Prenesi PDF','Download PDF')}</a></>:<>
     {canWrite&&<button className="primary-button" type="submit" form="credit-editor" disabled={busy}><Icon name="check"/>{busy?t.saving:t.save}</button>}
-    {canWrite&&editing.source.mode==='OFFICIAL'&&editing.version>0&&!dirty&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void prepare()}>{tr('Preglej in izdaj','Review and issue')}</button>}
-    <small>{t.noEffect}</small></>}
+    {canWrite&&editing.source.liveEligible&&editing.version>0&&!dirty&&<button className="secondary-button" type="button" disabled={busy} onClick={()=>void prepare()}>{tr('Preglej in izdaj','Review and issue')}</button>}
+    <small>{t.noEffect}</small>{editing.source.mode==='OFFICIAL'&&!editing.source.liveEligible&&<small>{tr('Izvirnik nima arhiviranega uradnega PDF-ja.','The original invoice has no archived issued PDF.')}</small>}</>}
    </div></div>
   </div>}
   {review&&editing&&!editing.issuedNumber&&!dirty&&<div className="paper-card" role="region" aria-label={tr('Končni predogled','Final review')}>

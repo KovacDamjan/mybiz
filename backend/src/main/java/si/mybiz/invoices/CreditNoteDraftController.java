@@ -37,7 +37,7 @@ public class CreditNoteDraftController {
     public record Selection(Integer position,BigDecimal quantity) {}
     public record Save(Long version,Mode mode,UUID sourceId,String reason,List<Selection> lines) {}
     public record Brief(UUID id,String reference,LocalDate issuedOn,String buyer,String total) {}
-    public record Source(Mode mode,Brief invoice,List<Line> lines) {}
+    public record Source(Mode mode,Brief invoice,List<Line> lines,boolean liveEligible) {}
     public record Line(int position,String description,String unit,String quantity,String maximum,String remainingQuantity) {}
     public record Row(UUID id,UUID sourceId,String reference,String buyer,String creditTotal,long version,String issuedNumber) {}
     public record Draft(UUID id,Source source,String reason,String creditTotal,long version,List<CreditLine> lines,String issuedNumber) {}
@@ -57,10 +57,8 @@ public class CreditNoteDraftController {
         access.require(user,org,false);allow(mode);checkPage(page);
         return db.query("""
             select draft_id, %s as reference,issued_on,snapshot#>>'{buyer,name}' as buyer,snapshot->>'total' as total
-            from %s where organization_id=? %s order by issued_on desc,sequence_number desc,draft_id limit 25 offset ?
-            """.formatted(reference(mode,""),table(mode),mode==Mode.OFFICIAL?
-                "and snapshot->>'vatStatus'='SI_SMALL_BUSINESS_EXEMPT' and exists (select 1 from official_invoice_originals o where o.organization_id=official_invoices.organization_id and o.draft_id=official_invoices.draft_id)":""),
-(rs,row)->new Brief(rs.getObject(1,UUID.class),rs.getString(2),
+            from %s where organization_id=? order by issued_on desc,sequence_number desc,draft_id limit 25 offset ?
+            """.formatted(reference(mode,""),table(mode)),(rs,row)->new Brief(rs.getObject(1,UUID.class),rs.getString(2),
                 rs.getObject(3,LocalDate.class),rs.getString(4),rs.getString(5)),org,page*25);
     }
 
@@ -253,7 +251,9 @@ public class CreditNoteDraftController {
                     l.quantity().subtract(prior.getOrDefault(l.position(),BigDecimal.ZERO)).toPlainString())).toList();
                 var invoice=new Brief(id,rs.getString(1),rs.getObject(2,LocalDate.class),
                     data.path("buyer").path("name").asText(),data.path("total").asText());
-                return new Loaded(new Source(mode,invoice,rendered),originals);
+                boolean liveEligible=mode==Mode.OFFICIAL&&Boolean.TRUE.equals(db.queryForObject(
+                    "select exists(select 1 from official_invoice_originals where organization_id=? and draft_id=?)",Boolean.class,org,id));
+                return new Loaded(new Source(mode,invoice,rendered,liveEligible),originals);
             },org,id);
         if(result.isEmpty())throw missing();
         return result.getFirst();
