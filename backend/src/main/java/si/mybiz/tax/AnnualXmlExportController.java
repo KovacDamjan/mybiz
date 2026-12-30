@@ -8,9 +8,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,7 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import si.mybiz.identity.OrganizationAccess;
 
-/** A fail-closed boundary for local downloads; test-envelope helpers are never packaged. */
+/** Official export stays gated; a distinct unsigned import-check preview is downloadable. */
 @RestController
 @RequestMapping("/api/v1/organizations/{org}/tax/annual-review/{year}/ddd-xml")
 public class AnnualXmlExportController {
@@ -48,7 +51,7 @@ public class AnnualXmlExportController {
         TAXPAYER_AND_ASSESSMENT_EVIDENCE_REQUIRED, PERIOD_NOT_CLOSED,
         BUSINESS_VALIDATION_REQUIRED, EDAVKI_TEST_IMPORT_REQUIRED
     }
-    public record Readiness(int year,int revision,boolean downloadAvailable,List<Blocker> blockers) {}
+    public record Readiness(int year,int revision,boolean downloadAvailable,List<Blocker> blockers,boolean previewAvailable) {}
     record Invoice(UUID id,String reference,LocalDate issueDate,String serviceFrom,String serviceThrough,BigDecimal net,
             AnnualTaxReviewController.RevenueKind kind,boolean eligible) {
         Invoice(UUID id,String reference,LocalDate issueDate,String serviceFrom,String serviceThrough,BigDecimal net) {
@@ -72,16 +75,41 @@ public class AnnualXmlExportController {
         return privateResponse(HttpStatus.CONFLICT,inspect(user,org,year,revision));
     }
 
+    @GetMapping("/preview")
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public ResponseEntity<?> preview(Principal user,@PathVariable UUID org,@PathVariable int year,@RequestParam int revision) {
+        access.require(user,org,true);
+        if(year<1900||year>9998||revision<1)throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        var review=Objects.requireNonNull(annual.read(user,org,year,null).getBody());
+        if(review.revision()!=revision||!AnnualXmlPreview.available(review))
+            return privateResponse(HttpStatus.CONFLICT,inspect(user,org,year,revision));
+        var issuer=db.queryForObject("""
+            select legal_name,tax_number,address,city,postal_code,registration_number from organizations where id=?
+            """,(rs,n)->new AnnualXmlPreview.Issuer(rs.getString(1),rs.getString(2),rs.getString(3),
+                rs.getString(4),rs.getString(5),rs.getString(6)),org);
+        try {
+            byte[] data=AnnualXmlPreview.generate(review,issuer);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_XML)
+                .header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=DDD-DDD-"+year+"-PREVERJANJE-r"+revision+".xml")
+                .header("X-Content-Type-Options","nosniff").header("X-MyBiz-Export-Purpose","IMPORT_CHECK_ONLY").body(data);
+        } catch(IllegalArgumentException ex) {
+            // Do not leak validation text containing private taxpayer data.
+            return ResponseEntity.unprocessableContent().cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options","nosniff").body(Map.of("code","DDD_PREVIEW_UNREPRESENTABLE"));
+        }
+    }
+
     private Readiness inspect(Principal user,UUID org,int year,Integer requestedRevision) {
         access.require(user,org,true);
         if(year<1900||year>9998||requestedRevision!=null&&requestedRevision<1)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         var review=Objects.requireNonNull(annual.read(user,org,year,null).getBody());
         var blockers=new ArrayList<Blocker>();
+        boolean preview=(requestedRevision==null||requestedRevision==review.revision())&&AnnualXmlPreview.available(review);
         if(requestedRevision!=null&&requestedRevision!=review.revision())blockers.add(Blocker.REVISION_CHANGED);
         if(year!=2026) {
             blockers.add(Blocker.SCHEMA_NOT_VERIFIED);
-            return new Readiness(year,review.revision(),false,List.copyOf(blockers));
+            return new Readiness(year,review.revision(),false,List.copyOf(blockers),preview);
         }
         if(review.status()!=AnnualTaxReviewController.Status.INPUTS_REVIEWED||review.revision()<1
                 ||review.recordedAt()==null||!review.reviewBlockers().isEmpty()) {
@@ -110,7 +138,7 @@ public class AnnualXmlExportController {
         if(!LocalDate.now(LJUBLJANA).isAfter(THROUGH))blockers.add(Blocker.PERIOD_NOT_CLOSED);
         blockers.add(Blocker.BUSINESS_VALIDATION_REQUIRED);
         blockers.add(Blocker.EDAVKI_TEST_IMPORT_REQUIRED);
-        return new Readiness(year,review.revision(),false,List.copyOf(blockers));
+        return new Readiness(year,review.revision(),false,List.copyOf(blockers),preview);
     }
 
     private List<Invoice> invoiceSnapshots(UUID org) {

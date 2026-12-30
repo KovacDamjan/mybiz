@@ -509,6 +509,15 @@ class BookedInvoicePdfTest {
             evidence.save(owner,other,2026,UUID.randomUUID(),new AnnualTaxReviewController.Save(0,true,zero));
             var otherXml=xml.readiness(owner,other,2026,1).getBody();
             assertFalse(otherXml.downloadAvailable());
+            assertTrue(otherXml.previewAvailable());
+            var preview=xml.preview(owner,other,2026,1);
+            assertEquals(HttpStatus.OK,preview.getStatusCode());
+            assertTrue(preview.getHeaders().getFirst("Content-Disposition").contains("DDD-DDD-2026-PREVERJANJE-r1.xml"));
+            assertEquals("IMPORT_CHECK_ONLY",preview.getHeaders().getFirst("X-MyBiz-Export-Purpose"));
+            assertTrue(new String((byte[])preview.getBody(),java.nio.charset.StandardCharsets.UTF_8).contains("NOT FOR FILING"));
+            assertEquals(HttpStatus.CONFLICT,xml.preview(owner,other,2026,2).getStatusCode());
+            assertEquals(HttpStatus.FORBIDDEN,assertThrows(ResponseStatusException.class,
+                ()->xml.preview(viewer,other,2026,1)).getStatusCode());
             assertFalse(otherXml.blockers().stream().anyMatch(x->x.name().startsWith("REVENUE_")));
             if(currentYear==2026||priorYear==2026){
                 var oldRevision=evidence.read(owner,org,2026,null).getBody().revision();

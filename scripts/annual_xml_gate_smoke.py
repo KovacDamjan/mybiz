@@ -19,6 +19,9 @@ def verify_annual_xml_gate(req, http, base, api):
     other = f"/api/v1/organizations/{uuid4()}/tax/annual-review/2026/ddd-xml"
     req(other + "/readiness", 403)
     req(other + "?revision=1", 403)
+    req(other + "/preview?revision=1", 403)
+    req(root + "/2026/ddd-xml/preview?revision=0", 400)
+    req(root + "/2026/ddd-xml/preview?revision="+str(revision+1), 409)
     for year, requested in ((2026,max(1,revision)),(2027,1)):
         try:
             http.open(base + root + f"/{year}/ddd-xml?revision={requested}", timeout=10)

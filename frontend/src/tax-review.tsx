@@ -34,7 +34,7 @@ const copies={
  initialEstimateHelp:'Samo za evidenco. Ocena ne nadomesti odmerjene ali plačane akontacije.',
  initialEstimateInvalid:'Vnesi znesek in vir začetne ocene ali odstrani to polje.',
  zero:'Uporabi obračunani znesek akontacije za to leto, ne seštevka nakazil. Vpiši 0 le, če obračunani znesek res znaša 0 EUR.',
- noticeTitle:'Delovni pregled, ne uradni obračun',notice:'MyBiz tu ne obračuna davka, ne izdela XML-ja in ne odda obrazca. Oznaka »Podatki pregledani« ni potrditev FURS-a.',
+ noticeTitle:'Delovni pregled, ne uradni obračun',notice:'MyBiz omogoča delovni pregled in XML za preverjanje. Davčni izračun v XML je predhoden, uvoz ni potrjen in MyBiz ne odda obrazca.',
  readiness:'Kaj še manjka',complete:'Vsi zahtevani podatki za ta delovni pregled so vneseni.',history:'Zgodovina različic',noHistory:'Ni še shranjene različice.',
  older:'Starejše različice',newer:'Novejše različice',latest:'Odpri zadnjo različico',past:'Starejša različica samo za vpogled.',revision:'Različica',
  DRAFT:'Osnutek',INPUTS_REVIEWED:'Podatki pregledani',save:'Shrani osnutek',review:'Shrani kot pregledano',
@@ -71,7 +71,7 @@ const copies={
  initialEstimateHelp:'For reference only. The estimate does not replace assessed or paid advances.',
  initialEstimateInvalid:'Enter the amount and source of the initial estimate, or remove it.',
  zero:'Use the assessed advance for this year, not the sum of payments. Enter 0 only if the assessment is actually zero.',
- noticeTitle:'Working review, not an official return',notice:'MyBiz does not calculate tax, generate XML or submit a return here. “Inputs reviewed” is not FURS approval.',
+ noticeTitle:'Working review, not an official return',notice:'MyBiz provides a working review and XML to check. The XML tax calculation is provisional, import is not confirmed, and MyBiz does not file the return.',
  readiness:'What is missing',complete:'All required inputs for this working review are present.',history:'Revision history',noHistory:'No saved revision yet.',
  older:'Older revisions',newer:'Newer revisions',latest:'Open latest revision',past:'Older revision, read-only.',revision:'Revision',
  DRAFT:'Draft',INPUTS_REVIEWED:'Inputs reviewed',save:'Save draft',review:'Save as reviewed',
@@ -107,7 +107,7 @@ const printCopies={
 };
 const downloadCopy={
  sl:{title:'Prenos DDD-DDD (XML)', unavailable:'Uradni prenos še ni na voljo.',
-  manual:'Ko bo izvoz na voljo, datoteko preneseš tukaj in jo sam uvoziš v eDavke.',
+  manual:'Preneseno datoteko lahko ročno uvoziš za preverjanje. Ne podpiši ali oddaj je, dokler ne preveriš podatkov.',preview:'Prenesi XML za preverjanje',previewReady:'XML za preverjanje je pripravljen.',previewDraft:'Uporabljeni so podatki iz shranjenega osnutka.',previewWarning:'Predhoden izračun po pravilih 2026; predpostavljen je redni obračun rezidenta, popoldanski normirani s.p., brez posebnih obravnav. Obroki za naslednje leto uporabljajo isto predhodno davčno stopnjo; neznani podatki lahko manjkajo. XML ni potrjen v eDavkih.',previewRequired:'Za prenos shrani obdobje, normirani način, status popoldanskega s.p. in prihodke.',previewError:'XML ni bilo mogoče pripraviti. Preveri shranjene podatke (tudi dolžino nazivov v Prilogi 16).',
   notSupported:'MyBiz za to davčno leto še nima preverjenega izvoza.',
   verification:'Za to leto še preverjamo pravila in vsebino datoteke za uvoz.',
   beta:'Preden bo datoteka na voljo za oddajo, je treba preveriti uvoz v testne eDavke.',schema:'Objavljena shema v11 velja do konca leta 2026. Za 2027 je prikaz le delovni.',
@@ -117,7 +117,7 @@ const downloadCopy={
   reviewed:'Podatki so pregledani, vendar datoteka za oddajo še ni na voljo.',
   draft:'Najprej dopolni podatke in shrani pregledano različico.',missing:'V shranjenem pregledu manjkajo izdani računi ali dobropisi. Prevzemi jih in ponovno shrani pregled.',scope:'Podlaga vsebuje dokumente na meji obdobja ali drug primer, ki zahteva ločeno preverjanje.'},
  en:{title:'DDD-DDD download (XML)', unavailable:'The official download is not available yet.',
-  manual:'Once export is available, download the file here and import it into eDavki yourself.',
+  manual:'Import the downloaded file manually for checking. Do not sign or file before verifying the data.',preview:'Download XML for checking',previewReady:'XML for checking is ready.',previewDraft:'Uses the saved draft inputs.',previewWarning:'Provisional calculation using 2026 rules; assumes a regular resident part-time flat-rate sole proprietor without special treatment. Next-year advance estimates use the same provisional rates; unknown values may be missing. Import not confirmed by eDavki.',previewRequired:'Save the period, flat-rate regime, part-time status and revenue to download.',previewError:'Could not prepare XML. Check the saved inputs (including Annex 16 name lengths).',
   notSupported:'MyBiz does not have a verified export for this tax year yet.',
   verification:'The rules and import file for this year are still being verified.',
   beta:'Import must be verified in the eDavki test portal before a file is offered for filing.',schema:'The published v11 schema covers periods through 2026. The 2027 view is provisional.',
@@ -128,12 +128,14 @@ const downloadCopy={
   draft:'Complete the inputs and save a reviewed revision first.',missing:'Issued invoices or credit notes are missing from the saved review. Import them and save the review again.',scope:'The evidence contains boundary-period documents or another case requiring separate review.'},
 };
 
-type XmlReadiness={year:number;revision:number;downloadAvailable:boolean;blockers:string[]};
+type XmlReadiness={year:number;revision:number;downloadAvailable:boolean;blockers:string[];previewAvailable?:boolean};
 function DddDownloadStatus({root,year,revision,locale,dirty,historical,reviewed,active,canWrite}:{
  root:string;year:number;revision:number;locale:Locale;dirty:boolean;historical:boolean;reviewed:boolean;active:boolean;canWrite:boolean;
 }){
  const c=downloadCopy[locale],url=root+year+'/ddd-xml',byRevision='?revision='+revision;
- const enabled=active&&canWrite&&year===2026&&reviewed&&!dirty&&!historical&&revision>0;
+ const supported=year===2026||year===2027;
+ const enabled=active&&canWrite&&supported&&!dirty&&!historical&&revision>0;
+ const [previewError,setPreviewError]=useState(false),[downloading,setDownloading]=useState(false);
  const [result,setResult]=useState<{key:string;value:XmlReadiness|null}|null>(null);
  const key=enabled?url+byRevision:'';
  useEffect(()=>{
@@ -148,18 +150,33 @@ function DddDownloadStatus({root,year,revision,locale,dirty,historical,reviewed,
  const status=key&&result?.key===key?result:null;
  const exportReady=status?.value?.downloadAvailable===true&&status.value.blockers.length===0;
  const state=historical?'historical':dirty?'unsaved':reviewed?'reviewed':'draft';
+ const previewReady=enabled&&status?.value?.previewAvailable===true;
+ async function downloadPreview(){
+  if(!previewReady||downloading)return;setDownloading(true);setPreviewError(false);
+  try{
+   const r=await fetch(url+'/preview'+byRevision,{cache:'no-store'});
+   if(!r.ok||!r.headers.get('content-type')?.includes('xml'))throw Error('preview');
+   const blob=await r.blob();const objectUrl=URL.createObjectURL(blob);
+   const link=document.createElement('a');link.href=objectUrl;link.download='DDD-DDD-'+year+'-PREVERJANJE-r'+revision+'.xml';
+   document.body.append(link);link.click();link.remove();window.setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+  }catch{setPreviewError(true)}finally{setDownloading(false)}
+ }
  return <section className="paper-card" id="tax-ddd-download" aria-labelledby="tax-ddd-download-heading">
   <header className="paper-heading"><div><p>{year}</p><h2 id="tax-ddd-download-heading">{c.title}</h2></div></header>
-  <p><strong>{exportReady?c.ready:c.unavailable}</strong></p>
-  {!exportReady&&<p>{year===2026?c.verification:c.notSupported}</p>}
+  <p><strong>{exportReady?c.ready:previewReady?c.previewReady:c.unavailable}</strong></p>
+  {previewReady&&<button id="tax-ddd-preview-download" type="button" className="primary-button" disabled={downloading} onClick={downloadPreview}><Icon name="download"/>{c.preview}</button>}
+  {!exportReady&&<p>{previewReady?c.unavailable:year===2026?c.verification:c.notSupported}</p>}
   {year===2027&&<p>{c.schema}</p>}
-  {(!exportReady||state!=='reviewed')&&<p data-ddd-preparation={state}>{c[state]}</p>}
+  {(!exportReady||state!=='reviewed')&&<p data-ddd-preparation={state}>{previewReady&&state==='draft'?c.previewDraft:c[state]}</p>}
   {status?.value?.blockers.includes('REVENUE_DOCUMENTS_MISSING')&&<p className="feedback error" role="status">{c.missing}</p>}
   {status?.value?.blockers.includes('REVENUE_EVIDENCE_BEYOND_SCOPE')&&<p role="status">{c.scope}</p>}
   {status?.value?.blockers.includes('EDAVKI_TEST_IMPORT_REQUIRED')&&<p>{c.beta}</p>}
   {status&&!status.value&&<p role="status">{c.readFailed}</p>}
+  {previewReady&&<p>{c.previewWarning}</p>}
+  {supported&&!historical&&!dirty&&!previewReady&&<p>{c.previewRequired}</p>}
+  {previewError&&<p role="alert" className="feedback error">{c.previewError}</p>}
   {exportReady&&<a className="primary-button" download href={url+byRevision}><Icon name="download"/>{c.download}</a>}
-  <p>{c.manual}</p>
+  {previewReady&&<p>{c.manual}</p>}
  </section>;
 }
 

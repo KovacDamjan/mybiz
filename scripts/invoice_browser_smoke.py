@@ -911,7 +911,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             eventually(lambda: js("return document.querySelector('#tax-advancesPaid')?.value==='12.20';"))
             click("#locale option[value='sl']")
             eventually(lambda: js("return document.querySelector('#tax-heading').innerText==='Letni obračun FURS';"))
-            assert js("return document.querySelector('#tax-review .report-notice').textContent.includes('ne izdela XML-ja');")
+            assert js("return document.querySelector('#tax-review .report-notice').textContent.includes('XML za preverjanje');")
             assert_ddd_download("reviewed", "Prenos DDD-DDD (XML)", 2024, "za to davčno leto še nima preverjenega izvoza")
             assert js("return document.querySelector('#tax-disclosure-total').textContent==='10,25 EUR' && document.querySelector('[data-disclosure=id]').value==='10000001';")
             assert js("return document.querySelector('#tax-directional-increases').value==='0.30' && document.querySelector('#tax-directional-decreases').value==='0.30' && document.querySelector('label:has(#tax-directional-decreases)').textContent.includes('Zmanjšanja');")
@@ -1051,6 +1051,10 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#tax-review .report-controls button")
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2027-01-01';"))
             assert js("return document.querySelector('#tax-ddd-map [data-ddd-provisional]').textContent.includes('not confirmed for 2027') && document.querySelectorAll('#tax-ddd-map [data-ddd-field]').length===4 && !document.querySelector('#tax-ddd-map [download]');")
+            click("#tax-regime option[value=NORMIRANI]")
+            click("#tax-insurance option[value=PART_TIME]")
+            replace_text("#tax-accountingRevenue","14400")
+            type_text("#tax-revenueSource","Synthetic preview revenue")
             type_text("#tax-advancesAssessed", "0")
             open_details("#tax-bookkeeping-notes")
             type_text("#tax-advancesPaid", "12,20")
@@ -1100,7 +1104,22 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                 return result.querySelectorAll('tbody tr').length===1
                     && result.querySelector('tbody td').textContent==='Suggested: no such revenue'
                     && !result.textContent.includes('Synthetic Annex finding')
-                    && !document.querySelector('#tax-ddd-download a,#tax-ddd-download button');""")
+                    && !document.querySelector('#tax-ddd-download a[download]');""")
+            eventually(lambda: js("return !!document.querySelector('#tax-ddd-preview-download');"))
+            with tempfile.TemporaryDirectory() as download_dir:
+                call("POST",root+"/goog/cdp/execute",{"cmd":"Page.setDownloadBehavior",
+                    "params":{"behavior":"allow","downloadPath":download_dir}})
+                click("#tax-ddd-preview-download")
+                xml_path=Path(download_dir)/"DDD-DDD-2027-PREVERJANJE-r2.xml"
+                eventually(lambda: xml_path.exists() and xml_path.stat().st_size>100)
+                import xml.etree.ElementTree as ET
+                document=ET.parse(xml_path)
+                ns={"d":"http://edavki.durs.si/Documents/Schemas/DDD_DDD_11.xsd"}
+                assert document.find(".//d:PeriodStart",ns).text=="2027-01-01T00:00:00"
+                assert document.find(".//d:Att01n/d:E780",ns).text=="728.00"
+                assert document.find(".//d:Att01n/d:E830",ns).text=="0.00"
+                assert "NOT FOR FILING" in document.find(".//d:ProgramSignature",ns).text
+                print("Browser DDD preview: actual unsigned XML download; v11 2027 candidate.")
             open_details("#tax-bookkeeping-notes")
             replace_text("#tax-advancesPaid", "99,90")
             other_save = call("POST", root + "/execute/async", {"args": [], "script": """
@@ -1165,7 +1184,7 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
             click("#tax-review .report-controls button")
             eventually(lambda: js("return document.querySelector('#tax-period-start')?.value==='2024-01-01' && document.querySelector('#tax-inputs [data-tax-status]')?.textContent==='Podatki pregledani';"))
             print("Browser 2026 Annex name check passed: bilingual warning, whole saved value and no download.")
-            print("Browser DDD field reference passed: 2026 and provisional 2027, exact saved inputs, bilingual mobile and no XML download")
+            print("Browser DDD field reference passed: 2026 and provisional 2027, exact saved inputs, bilingual mobile and no official XML download")
             print("Browser annual tax review passed: choose separate year, save partial and reviewed inputs, inspect protected history, and switch language on mobile")
             click("nav a[href='#catalog']")
             eventually(lambda: js("""return document.querySelector('#catalog-new')?.textContent.trim()==='Nova storitev'

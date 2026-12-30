@@ -410,3 +410,42 @@ periods crossing the year boundary cannot silently pass. An explicitly
 sourced zero is distinguishable from an empty, unexplained positive amount.
 The download gate is unchanged: business and authorized eDavki acceptance
 remain necessary. No rule for tax recognition or settlement is inferred.
+
+### Explicitly requested XML for import verification (2026 / 2027)
+
+On 30 December 2026 Damjan requested a local XML file even before eDavki
+acceptance, to check it himself. Use **Prenesi XML za preverjanje** on the
+latest saved annual review. This is a separate, unsigned, owner-only
+download at `ddd-xml/preview?revision=…`; the official filing-ready
+`ddd-xml` endpoint still refuses export. Save the selected period, normirani
+regime, part-time status and actual accounting revenue; a saved draft is
+enough. It uses company settings for the taxpayer header and only the
+saved annual inputs. Never transmit the file or sign/submit it.
+
+Both 2026 and 2027 use the published **2026 v11** schema for checking only.
+The exact bytes of [DDD_DDD_11.xsd](https://edavki.durs.si/Documents/Schemas/DDD_DDD_11.xsd)
+and [EDP-Common-1.xsd](https://edavki.durs.si/Documents/Schemas/EDP-Common-1.xsd)
+are stored as compressed base64 resources; pins are checked before compiling
+the schema and no external network/entity resolution is allowed. All
+downloaded previews must pass XSD validation. This is not a guarantee of
+business validation or applicability in 2027. The file is labelled
+`PREVERJANJE` and embeds a preview marker in the XML comment and program field.
+
+The full-year estimate uses the existing 2026 reference for a regular
+resident part-time normirani sole proprietor (no special treatments, foreign
+credits or withholding). The selected organization's tax number and address
+are used when representable. Where directional adjustments are absent, zero
+is a preview assumption; an unresolved nonzero net memo cannot supply two
+directional amounts. Partial-year previews preserve the exact dates and
+available inputs without guessing annualisation. Assessed advances come from
+the saved assessment, never cash paid or initial estimate. The E850 amount
+uses the signed negative balance per the schema documentation. Cent rounding
+is HALF_UP for the preview only. For a full-year next-year estimate, apply
+the same provisional rates and [FURS's 400 EUR monthly/quarterly threshold](https://www.fu.gov.si/poslovni_dogodki_podjetja/dolocitev_obveznosti_akontacije_davka/).
+Missing fields stay nil or omitted; no tax ID is fabricated. A saved complete
+Annex 16 carries its exact entries and totals; an unclear finding is omitted.
+
+Review the assumptions and compare with eDavki's calculations. Use the
+[official XML import instructions](https://edavki.durs.si/EdavkiPortal/PersonalPortal/%5B360253%5D/Pages/Help/sl/Documents_New_DDD_DDD.htm)
+and stop at the validation result, before continuing past warnings or
+signing/submitting. Keep official export unavailable until full verification.
