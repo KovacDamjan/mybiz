@@ -396,3 +396,17 @@ No application export, import or integration was added.
 ### Temporary 2027 working view
 
 At Damjan’s request, the internal review for 2027 can show the same four Part VI reference rows as the 2026 view, clearly labelled as a working comparison with the 2026 form. It only displays saved or unsaved inputs for the selected 2027 review. It does not infer a 2027 rule, calculate tax, change the validation state, generate XML or use eDavki. The v11 wire format remains a 2026 reference only. Other unverified years do not show those rows.
+
+### Completeness before XML preparation
+
+The latest annual review checks available same-period issued invoices and
+credit notes and shows how many are not included. One click imports the
+missing documents without replacing a saved revision, and a repeated import
+of unchanged evidence does not make the review dirty. The reviewed 2026 XML
+readiness check independently reads the entire overlapping official document
+set for the organization, including signed credit notes, rather than only
+the selected IDs. Missing documents, changed immutable data or service
+periods crossing the year boundary cannot silently pass. An explicitly
+sourced zero is distinguishable from an empty, unexplained positive amount.
+The download gate is unchanged: business and authorized eDavki acceptance
+remain necessary. No rule for tax recognition or settlement is inferred.

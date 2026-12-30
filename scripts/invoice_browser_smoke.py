@@ -1550,6 +1550,17 @@ def verify_final_review(base, username, password, buyer, draft_id, rehearsal, cr
                     total = str(sum(int(row["amount"].replace(".","")) for row in tax_state[1]))
                     total = total.zfill(3)
                     assert js("return document.querySelector('#tax-accountingRevenue')?.value===arguments[0] && [...document.querySelectorAll('#revenue-evidence [data-evidence=ISSUED_INVOICE]')].some(item=>item.textContent.includes('13.46'));", total[:-2]+"."+total[-2:])
+                if tax_state[0]==0 and 1<len(tax_state[1])<=120:
+                    # Removing a document flags it beside the one-click import.
+                    # Re-checking the unchanged set must not add another row.
+                    row='#revenue-evidence [data-revenue-document="'+catalog_invoice+'"]'
+                    click(row+' button')
+                    eventually(lambda: js("return document.querySelector('#tax-missing-documents')?.textContent.endsWith(': 1');"))
+                    click("#tax-import-invoices")
+                    eventually(lambda: js("return !!document.querySelector(arguments[0]) && !document.querySelector('#tax-missing-documents');",row))
+                    click("#tax-import-invoices")
+                    eventually(lambda: js("return document.querySelector('#tax-review .feedback.success')?.textContent.includes('already included');"))
+                    assert js("return [...document.querySelectorAll(arguments[0])].length===1 && !document.querySelector('dialog[open]');",row)
                 print("Browser FURS verified: real unpaid invoice available as revenue evidence and prefilled for a new review.")
                 js("location.hash='#booked-invoice/'+arguments[0];",catalog_invoice)
                 eventually(lambda: js("return document.querySelector('#invoice-payment-confirm')?.getClientRects().length > 0;"))

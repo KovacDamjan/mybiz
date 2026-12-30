@@ -498,6 +498,28 @@ class BookedInvoicePdfTest {
             assertEquals(priorShape,evidence.save(owner,org,priorYear,preRangeRequest,
                 new AnnualTaxReviewController.Save(2,false,crossInput)).getBody());
 
+            // Exercise the new full-period scope query using the actual
+            // migrated view, not a mocked list. The other organization has
+            // zero revenue and must not see the first organization's documents.
+            var xml=new si.mybiz.tax.AnnualXmlExportController(access,evidence,db);
+            var zero=new AnnualTaxReviewController.Input(1,LocalDate.of(2026,1,1),LocalDate.of(2026,12,31),
+                AnnualTaxReviewController.Regime.NORMIRANI,AnnualTaxReviewController.Insurance.PART_TIME,
+                "0.00","Synthetic no activity",null,"","0",null,null,"",java.util.List.of(),
+                new si.mybiz.tax.AnnualDisclosure.Input(si.mybiz.tax.AnnualDisclosure.Choice.NONE,"Synthetic disclosure",java.util.List.of()));
+            evidence.save(owner,other,2026,UUID.randomUUID(),new AnnualTaxReviewController.Save(0,true,zero));
+            var otherXml=xml.readiness(owner,other,2026,1).getBody();
+            assertFalse(otherXml.downloadAvailable());
+            assertFalse(otherXml.blockers().stream().anyMatch(x->x.name().startsWith("REVENUE_")));
+            if(currentYear==2026||priorYear==2026){
+                var oldRevision=evidence.read(owner,org,2026,null).getBody().revision();
+                var zeroReview=evidence.save(owner,org,2026,UUID.randomUUID(),
+                    new AnnualTaxReviewController.Save(oldRevision,true,zero)).getBody();
+                assertNotNull(zeroReview);
+                var blocked=xml.readiness(owner,org,2026,zeroReview.revision()).getBody();
+                assertTrue(blocked.blockers().contains(si.mybiz.tax.AnnualXmlExportController.Blocker.REVENUE_EVIDENCE_BEYOND_SCOPE));
+                assertFalse(blocked.downloadAvailable());
+            }
+
         });
         assertEquals(0L,db.queryForObject("select count(*) from invoice_delivery_events where organization_id=?",Long.class,org));
         assertEquals(0L,db.queryForObject("select count(*) from official_invoices where organization_id=?",Long.class,org));

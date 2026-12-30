@@ -25,7 +25,7 @@ const copies={
  unknown:'Še ni potrjeno',norm:'Dejanski prihodki in normirani odhodki',other:'Drugačen način',part:'Popoldanski s.p.',otherInsurance:'Drugačen ali spremenjen status',
  revenue:'Prihodki in uskladitve',revenueAmount:'Potrjeni prihodki po računovodskih pravilih (EUR)',revenueSource:'Vir zneska prihodkov',adjustment:'Neto uskladitev iz prejšnjega vnosa (EUR)',
  adjustmentHelp:'Starejši neto vnos se ne pretvori samodejno v povečanja ali zmanjšanja.',adjustmentSource:'Pojasnilo in vir uskladitve',
- refNote:'MyBiz predizpolni prihodke iz izdanih računov brez DDV, tudi če še niso plačani. Plačila so ločeno v letnem poslovnem pregledu.',invoiceImport:'Prevzemi izdane račune za obdobje',invoiceScope:'Samodejno se upoštevajo računi, pri katerih sta izdaja in celotna storitev v izbranem obdobju. Račune na meji obdobja preveri v podlagi spodaj.',invoiceNone:'Ni primernih računov za samodejni prevzem.',invoiceError:'Računov ni bilo mogoče prevzeti. Poskusi znova.',invoiceLimit:'Več kot 120 postavk. Delni seštevek ni bil prevzet.',invoiceReplace:'Uporabi izračunani seštevek namesto vnesenega zneska?',invoiceSource:'Izdani računi v MyBiz',reconciliation:'Letni poračun',bookkeeping:'Plačila in prispevki (neobvezno)',advanceOptions:'Podlaga in začetna ocena (neobvezno)',advancedRevenue:'Posebni popravki prihodkov',
+ refNote:'MyBiz predizpolni prihodke iz izdanih računov brez DDV, tudi če še niso plačani. Plačila so ločeno v letnem poslovnem pregledu.',invoiceImport:'Prevzemi izdane račune za obdobje',invoiceScope:'Samodejno se upoštevajo računi, pri katerih sta izdaja in celotna storitev v izbranem obdobju. Račune na meji obdobja preveri v podlagi spodaj.',invoiceNone:'Ni primernih računov za samodejni prevzem.',invoiceError:'Računov ni bilo mogoče prevzeti. Poskusi znova.',invoiceLimit:'Več kot 120 postavk. Delni seštevek ni bil prevzet.',invoiceReplace:'Uporabi izračunani seštevek namesto vnesenega zneska?',invoiceSource:'Izdani računi v MyBiz',missingDocuments:'V pregledu manjkajo izdani računi ali dobropisi',alreadyIncluded:'Vsi primerni izdani računi in dobropisi so že vključeni.',reconciliation:'Letni poračun',bookkeeping:'Plačila in prispevki (neobvezno)',advanceOptions:'Podlaga in začetna ocena (neobvezno)',advancedRevenue:'Posebni popravki prihodkov',
  advanceEvidence:'Dodaj podlago za odmerjene akontacije',advanceHelp:'Vnesi obdobje in vir zneska. Uporabi podlago za odmerjene akontacije, ne potrdila o plačilu.',copyPeriod:'Uporabi datuma pregleda',advanceStart:'Podlaga velja od',advanceEnd:'Podlaga velja do',advanceSource:'Vir odmerjenih akontacij',
  ASSESSED_EVIDENCE_INCOMPLETE:'Vnesi odmerjeni znesek, obdobje podlage in vir.',
  ASSESSED_EVIDENCE_PERIOD_MISMATCH:'Obdobje odmerjenih akontacij se ne ujema z obdobjem pregleda.',
@@ -62,7 +62,7 @@ const copies={
  unknown:'Not confirmed',norm:'Actual revenue and flat-rate expenses',other:'Another regime',part:'Part-time sole proprietor',otherInsurance:'Different or changed status',
  revenue:'Revenue and adjustments',revenueAmount:'Confirmed accounting revenue (EUR)',revenueSource:'Source of accounting revenue',adjustment:'Net adjustment from an earlier entry (EUR)',
  adjustmentHelp:'An earlier net entry is never split into increases and decreases automatically.',adjustmentSource:'Explanation and source of adjustment',
- refNote:'MyBiz fills draft revenue from issued invoices excluding VAT, even if unpaid. Receipts are separate in the annual business overview.',invoiceImport:'Use issued invoices for this period',invoiceScope:'Automatic inclusion requires both issuance and the full service to be in the period. Review boundary invoices in the evidence below.',invoiceNone:'No invoices qualify for automatic inclusion.',invoiceError:'Could not retrieve issued invoices. Try again.',invoiceLimit:'More than 120 items. No partial total was applied.',invoiceReplace:'Replace the entered amount with the calculated total?',invoiceSource:'MyBiz issued invoices',reconciliation:'Annual settlement',bookkeeping:'Payments and contributions (optional)',advanceOptions:'Evidence and initial estimate (optional)',advancedRevenue:'Special revenue adjustments',
+ refNote:'MyBiz fills draft revenue from issued invoices excluding VAT, even if unpaid. Receipts are separate in the annual business overview.',invoiceImport:'Use issued invoices for this period',invoiceScope:'Automatic inclusion requires both issuance and the full service to be in the period. Review boundary invoices in the evidence below.',invoiceNone:'No invoices qualify for automatic inclusion.',invoiceError:'Could not retrieve issued invoices. Try again.',invoiceLimit:'More than 120 items. No partial total was applied.',invoiceReplace:'Replace the entered amount with the calculated total?',invoiceSource:'MyBiz issued invoices',missingDocuments:'Issued invoices or credit notes are missing from the review',alreadyIncluded:'All qualifying invoices and credit notes are already included.',reconciliation:'Annual settlement',bookkeeping:'Payments and contributions (optional)',advanceOptions:'Evidence and initial estimate (optional)',advancedRevenue:'Special revenue adjustments',
  advanceEvidence:'Add evidence for assessed advances',advanceHelp:'Enter the covered period and the source of the amount. Use a record of assessed advances, not a payment receipt.',copyPeriod:'Use review dates',advanceStart:'Evidence period start',advanceEnd:'Evidence period end',advanceSource:'Source of assessed advances',
  ASSESSED_EVIDENCE_INCOMPLETE:'Enter the assessed amount, the evidence period and its source.',
  ASSESSED_EVIDENCE_PERIOD_MISMATCH:'The assessed-advance period does not match the review period.',
@@ -115,7 +115,7 @@ const downloadCopy={
   unsaved:'Neshranjene spremembe niso del pregledane različice.',
   historical:'Gledaš zgodovinsko različico. Za pripravo izvoza uporabi zadnjo različico.',
   reviewed:'Podatki so pregledani, vendar datoteka za oddajo še ni na voljo.',
-  draft:'Najprej dopolni podatke in shrani pregledano različico.'},
+  draft:'Najprej dopolni podatke in shrani pregledano različico.',missing:'V shranjenem pregledu manjkajo izdani računi ali dobropisi. Prevzemi jih in ponovno shrani pregled.',scope:'Podlaga vsebuje dokumente na meji obdobja ali drug primer, ki zahteva ločeno preverjanje.'},
  en:{title:'DDD-DDD download (XML)', unavailable:'The official download is not available yet.',
   manual:'Once export is available, download the file here and import it into eDavki yourself.',
   notSupported:'MyBiz does not have a verified export for this tax year yet.',
@@ -125,7 +125,7 @@ const downloadCopy={
   unsaved:'Unsaved changes are not part of the reviewed revision.',
   historical:'This is a past revision. Use the latest revision to prepare for export.',
   reviewed:'Inputs are reviewed, but a file for filing is not available yet.',
-  draft:'Complete the inputs and save a reviewed revision first.'},
+  draft:'Complete the inputs and save a reviewed revision first.',missing:'Issued invoices or credit notes are missing from the saved review. Import them and save the review again.',scope:'The evidence contains boundary-period documents or another case requiring separate review.'},
 };
 
 type XmlReadiness={year:number;revision:number;downloadAvailable:boolean;blockers:string[]};
@@ -154,6 +154,8 @@ function DddDownloadStatus({root,year,revision,locale,dirty,historical,reviewed,
   {!exportReady&&<p>{year===2026?c.verification:c.notSupported}</p>}
   {year===2027&&<p>{c.schema}</p>}
   {(!exportReady||state!=='reviewed')&&<p data-ddd-preparation={state}>{c[state]}</p>}
+  {status?.value?.blockers.includes('REVENUE_DOCUMENTS_MISSING')&&<p className="feedback error" role="status">{c.missing}</p>}
+  {status?.value?.blockers.includes('REVENUE_EVIDENCE_BEYOND_SCOPE')&&<p role="status">{c.scope}</p>}
   {status?.value?.blockers.includes('EDAVKI_TEST_IMPORT_REQUIRED')&&<p>{c.beta}</p>}
   {status&&!status.value&&<p role="status">{c.readFailed}</p>}
   {exportReady&&<a className="primary-button" download href={url+byRevision}><Icon name="download"/>{c.download}</a>}
@@ -418,6 +420,23 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
  const pending=useRef<{signature:string;id:string}|null>(null);
  const [loadError,setLoadError]=useState(false);
  const [importing,setImporting]=useState(false);
+ const [available,setAvailable]=useState<{key:string;data:Suggestion|null}|null>(null);
+ // A saved annual review must not be silently rewritten when a new invoice
+ // or credit is issued. Surface the difference next to the one-click import.
+ const suggestionKey=active&&canWrite&&revision===null&&loaded?.year===year&&draft?.periodStart&&draft.periodEnd&&
+  draft.periodStart<=draft.periodEnd?root+suggestionPath(year,draft.periodStart,draft.periodEnd):'';
+ useEffect(()=>{
+  if(!suggestionKey)return;
+  const controller=new AbortController();
+  fetch(suggestionKey,{cache:'no-store',signal:controller.signal})
+   .then(async r=>{if(!r.ok)throw Error('suggestion');return r.json() as Promise<Suggestion>})
+   .then(data=>{if(!controller.signal.aborted)setAvailable({key:suggestionKey,data})})
+   .catch(()=>{if(!controller.signal.aborted)setAvailable({key:suggestionKey,data:null})});
+  return()=>controller.abort();
+ },[suggestionKey,loaded?.revision,reload]);
+ const currentSuggestion=suggestionKey&&available?.key===suggestionKey?available.data:null;
+ const existingDocuments=new Set(draft?.revenueItems?.map(item=>item.invoiceId)??[]);
+ const missingCount=currentSuggestion?.rows.filter(row=>!existingDocuments.has(row.id)).length??0;
  const importRequest=useRef<AbortController|null>(null);
  useEffect(()=>{
   setImporting(false);
@@ -515,7 +534,12 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
    const data=await read<Suggestion>(suggestionPath(year,draft.periodStart,draft.periodEnd),controller.signal);
    if(controller.signal.aborted)return;
    if(data.hasNext){setNotice({key:'invoiceLimit',error:true});return}
+   setAvailable({key:root+suggestionPath(year,draft.periodStart,draft.periodEnd),data});
    if(!data.rows.length){setNotice({key:'invoiceNone'});return}
+   const currentIds=new Set(draft.revenueItems?.map(item=>item.invoiceId)??[]);
+   if(data.rows.every(row=>currentIds.has(row.id))&&draft.accountingRevenue===evidenceWireTotal(draft.revenueItems??[])){
+    setNotice({key:'alreadyIncluded'});return;
+   }
    const suggested=suggestedInputs(draft,data.rows,t.invoiceSource);
    if(!suggested){setNotice({key:'invoiceLimit',error:true});return}
    if(suggested.accountingRevenue&&draft.accountingRevenue&&
@@ -685,7 +709,10 @@ export function TaxReview({org,locale,canWrite,active,navigation}:{
        <option value="UNCONFIRMED">{t.unknown}</option><option value="PART_TIME">{t.part}</option><option value="OTHER_OR_CHANGED">{t.otherInsurance}</option></select></label>
      </div>
      <div className="tax-cluster"><h3>{t.revenue}</h3><p>{t.refNote}</p>
-      {!readonly&&<><p>{t.invoiceScope}</p><button id="tax-import-invoices" type="button" className="secondary-button"
+      {!readonly&&<><p>{t.invoiceScope}</p>
+       {currentSuggestion?.hasNext?<p role="status" className="feedback error">{t.invoiceLimit}</p>:
+        missingCount>0?<p id="tax-missing-documents" role="status" className="feedback error">{t.missingDocuments}: {missingCount}</p>:null}
+       <button id="tax-import-invoices" type="button" className="secondary-button"
        disabled={busy||importing||!draft.periodStart||!draft.periodEnd||draft.periodStart>draft.periodEnd}
        onClick={importInvoices}>{importing?t.loading:t.invoiceImport}</button></>}
       <div className="finance-fields">{amount('accountingRevenue',t.revenueAmount)}{reference('revenueSource',t.revenueSource)}</div>

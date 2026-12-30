@@ -116,7 +116,7 @@ export function RevenueEvidence({root,locale,readonly,items,periodStart,periodEn
   {items.length>=120&&<p>{t.limit}</p>}
   {items.length?<>
    <h3>{t.analysis}</h3>
-   <ol className="revenue-items">{items.map((item,i)=><li className="asset-picker" key={item.invoiceId??i} data-evidence={item.kind}>
+   <ol className="revenue-items">{items.map((item,i)=><li className="asset-picker" key={item.invoiceId??i} data-evidence={item.kind} data-revenue-document={item.invoiceId??undefined}>
     {item.kind!=='EXTERNAL'?<><strong>{item.reference} · {display(item.amount,locale)}</strong>
      {invoiceDates(item)}</>
      :<div className="finance-fields">

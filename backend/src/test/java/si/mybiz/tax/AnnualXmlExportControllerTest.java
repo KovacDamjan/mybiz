@@ -34,7 +34,7 @@ class AnnualXmlExportControllerTest {
         var item=invoice("100.00");
         assertEquals(Blocker.REVENUE_EVIDENCE_MISMATCH,
             AnnualXmlExportController.evidenceBlocker(input("100.00",List.of(item)),List.of()));
-        var edited=new RevenueItem(RevenueKind.ISSUED_INVOICE,ID,"2026-9","100.00","Synthetic","2026-01-31","2026-01-31");
+        var edited=new RevenueItem(RevenueKind.ISSUED_INVOICE,ID,"2026-9","100.00","Synthetic","2026-01-31","2026-01-31","2026-01-01");
         assertEquals(Blocker.REVENUE_EVIDENCE_MISMATCH,
             AnnualXmlExportController.evidenceBlocker(input("100.00",List.of(edited)),List.of(ISSUED)));
         assertEquals(Blocker.REVENUE_EVIDENCE_MISMATCH,
@@ -49,12 +49,33 @@ class AnnualXmlExportControllerTest {
             AnnualXmlExportController.evidenceBlocker(input("100.00",List.of()),List.of()));
     }
 
+    @Test void allDocumentsMustBeAccountedForIncludingSignedCreditsAndLaterIssuedInvoices() {
+        var creditId=UUID.randomUUID();
+        var credit=new Invoice(creditId,"CN-2026-1",DATE,"2026-01-01","2026-01-31",
+            new BigDecimal("-25.00"),RevenueKind.CREDIT_NOTE,true);
+        var creditItem=new RevenueItem(RevenueKind.CREDIT_NOTE,creditId,credit.reference(),"-25.00","Synthetic",
+            "2026-01-31","2026-01-31","2026-01-01");
+        assertNull(AnnualXmlExportController.evidenceBlocker(input("75.00",List.of(invoice("100.00"),creditItem)),List.of(ISSUED,credit)));
+        assertEquals(Blocker.REVENUE_DOCUMENTS_MISSING,
+            AnnualXmlExportController.evidenceBlocker(input("100.00",List.of(invoice("100.00"))),List.of(ISSUED,credit)));
+        assertEquals(Blocker.REVENUE_DOCUMENTS_MISSING,
+            AnnualXmlExportController.evidenceBlocker(input("0.00",List.of()),List.of(ISSUED)));
+        assertNull(AnnualXmlExportController.evidenceBlocker(input("0.00",List.of()),List.of()));
+        var tampered=new RevenueItem(RevenueKind.ISSUED_INVOICE,ID,"2026-1","100.00","Synthetic",
+            "2026-01-31","2026-01-31","2026-01-02");
+        assertEquals(Blocker.REVENUE_EVIDENCE_MISMATCH,
+            AnnualXmlExportController.evidenceBlocker(input("100.00",List.of(tampered)),List.of(ISSUED)));
+        var boundary=new Invoice(UUID.randomUUID(),"2026-2",DATE,"2025-12-30","2026-01-31",new BigDecimal("2.00"));
+        assertEquals(Blocker.REVENUE_EVIDENCE_BEYOND_SCOPE,
+            AnnualXmlExportController.evidenceBlocker(input("100.00",List.of(invoice("100.00"))),List.of(ISSUED,boundary)));
+    }
+
     private static Input input(String revenue,List<RevenueItem> items){
         return new Input(1,LocalDate.of(2026,1,1),LocalDate.of(2026,12,31),Regime.NORMIRANI,
             Insurance.PART_TIME,revenue,"Synthetic revenue",null,"","0.00","999.00",null,"",items,null);
     }
 
     private static RevenueItem invoice(String amount) {
-        return new RevenueItem(RevenueKind.ISSUED_INVOICE,ID,"2026-1",amount,"Synthetic","2026-01-31","2026-01-31");
+        return new RevenueItem(RevenueKind.ISSUED_INVOICE,ID,"2026-1",amount,"Synthetic","2026-01-31","2026-01-31","2026-01-01");
     }
 }
