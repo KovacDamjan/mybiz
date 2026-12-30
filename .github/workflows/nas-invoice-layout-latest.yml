@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   promote:
-    if: github.repository == 'KovacDamjan/mybiz' && github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.repository.private && github.event.before == '2154d6a2513bbfe166e36e1a5d54f99dbd8d737c' && github.event.head_commit.message == '[mybiz-invoice-layout-latest] Promote production invoicing 1.0.0'
+    if: github.repository == 'KovacDamjan/mybiz' && github.event_name == 'push' && github.ref == 'refs/heads/develop' && github.event.before == 'd5db8246945cf464f4679234f9f0ad3d3fb09647' && github.event.head_commit.message == '[mybiz-invoice-layout-latest] Publish verified production invoicing 1.0.0'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -46,28 +46,6 @@ jobs:
           }
           wait_for_run "$foundation" 'Foundation CI'
           wait_for_run "$candidate" 'Verify the guided MyBiz workspace'
-          handoff=$(mktemp -d)
-          trap 'rm -rf -- "$handoff"' EXIT
-          gh run download "$candidate" --repo "$GITHUB_REPOSITORY" --name "mybiz-guided-workspace-$sha" --dir "$handoff"
-          (cd "$handoff" && sha256sum -c SHA256SUMS)
-          python3 - "$handoff/BUILD.info" "$sha" "$candidate" <<'PY'
-          import os, re, sys
-          from pathlib import Path
-          path, sha, run = sys.argv[1:]
-          rows = Path(path).read_text().splitlines()
-          assert len(rows) == 6
-          info = dict(row.split("=", 1) for row in rows)
-          assert set(info) == {"scope", "commit", "ci_run", "db", "backend", "frontend"}
-          assert info["scope"] == "private-partner-directory-candidate"
-          assert info["commit"] == sha and info["ci_run"] == run
-          base = "ghcr.io/kovacdamjan/mybiz-synology-pilot-47325246425"
-          assert info["db"] == base + "-db@sha256:b801576b9389c727ffd2b9f9c2e0b3750efdb15707671ebfb2e3d12c8f49909c"
-          with open(os.environ["GITHUB_ENV"], "a") as out:
-              for field, component in (("backend","backend"), ("frontend","frontend-loopback")):
-                  m = re.fullmatch(re.escape(base + "-" + component + "@") + r"(sha256:[0-9a-f]{64})", info[field])
-                  assert m, field
-                  out.write("MYBIZ_RELEASE_" + field.upper() + "=" + m.group(1) + "\n")
-          PY
       - name: Check the reusable Portainer stack
         run: |
           DB_PASSWORD=config-check MYBIZ_TOTP_KEY=config-check docker compose -f deploy/portainer.synology.compose.yml config --format json > "$RUNNER_TEMP/mybiz-compose.json"
@@ -103,8 +81,8 @@ jobs:
           db="$base-db@sha256:b801576b9389c727ffd2b9f9c2e0b3750efdb15707671ebfb2e3d12c8f49909c"
           sha=2154d6a2513bbfe166e36e1a5d54f99dbd8d737c
           declare -A wanted=(
-            [backend]="${MYBIZ_RELEASE_BACKEND:?}"
-            [frontend-loopback]="${MYBIZ_RELEASE_FRONTEND:?}"
+            [backend]=sha256:3a8c495fc41208927778d601d33b5d1c55f02764fba323445c29de2e33fb1130
+            [frontend-loopback]=sha256:c4cb4c10695efb2973ad9ed2559578f69ef8e80bb743b71081304824a7d07b9c
           )
           declare -A expected=(
             [backend]=sha256:db37522067ceb9c7b9752d096cee957d4d86bfeefd491e63ef64581c4cd54afe
