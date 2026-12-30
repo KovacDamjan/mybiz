@@ -30,3 +30,8 @@ See the [Synology launch checklist](NAS_RELEASE_CHECKLIST.md) for the open produ
 - Use unit tests for business rules, PostgreSQL integration tests for persistence and concurrency, and browser tests through login and representative end-to-end tasks. Include important failure paths: bad input, denied access, double submission, stale edits, provider or service outages, and relevant empty states.
 - Before calling the release ready, record passing CI and a short acceptance report covering core workflows, page widths, accessibility, known limits, and a disposable backup/restore. Do not silently drop a requirement to make the checklist green.
 - The owner reviews the proposed NAS installation before deployment. No real business submission, payment, or external transfer is part of these automated tests.
+
+## Production correction workflow (V38)
+- For live exempt domestic invoices with exact originals: issue a numbered full or partial credit; preserve the invoice PDF, link the original, freeze the credit PDF and source version. Retry exactly once, reject stale reviews and cap credit quantities and amounts.
+- Verify separate cash receipts, reduced outstanding balance and explicit overpayment without settlement or refund. Annual business totals include corrections by document issue date; tax evidence distinguishes credits from originals, requiring review of cross-period recognition.
+- Verify both credit originals and snapshots during the isolated restore. Registered VAT corrections and refunds remain outside this release.

@@ -57,8 +57,10 @@ public class CreditNoteDraftController {
         access.require(user,org,false);allow(mode);checkPage(page);
         return db.query("""
             select draft_id, %s as reference,issued_on,snapshot#>>'{buyer,name}' as buyer,snapshot->>'total' as total
-            from %s where organization_id=? order by issued_on desc,sequence_number desc,draft_id limit 25 offset ?
-            """.formatted(reference(mode,""),table(mode)),(rs,row)->new Brief(rs.getObject(1,UUID.class),rs.getString(2),
+            from %s where organization_id=? %s order by issued_on desc,sequence_number desc,draft_id limit 25 offset ?
+            """.formatted(reference(mode,""),table(mode),mode==Mode.OFFICIAL?
+                "and snapshot->>'vatStatus'='SI_SMALL_BUSINESS_EXEMPT' and exists (select 1 from official_invoice_originals o where o.organization_id=official_invoices.organization_id and o.draft_id=official_invoices.draft_id)":""),
+(rs,row)->new Brief(rs.getObject(1,UUID.class),rs.getString(2),
                 rs.getObject(3,LocalDate.class),rs.getString(4),rs.getString(5)),org,page*25);
     }
 

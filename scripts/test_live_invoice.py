@@ -157,6 +157,15 @@ def verify_live_invoice(req,api):
     balance=req(api+"/finance/receivables/"+invoice_id)
     assert balance["outstanding"]=="0.00" and balance["paid"]=="1.00" and balance["credited"]=="1.55" and balance["overpayment"]=="1.00",balance
     assert req(book+"/pdf")==source_pdf and req(receipt)["amount"]=="1.00"
+    report=api+"/reports/annual"
+    entries=req(report+f"/issued?year={today.year}")["rows"]
+    credit_ids={path.rsplit("/",1)[1] for path in paths}
+    posted={row["id"]:row for row in entries if row["id"] in credit_ids}
+    assert sorted(row["grossTotal"] for row in posted.values())==["-0.77","-0.78"]
+    assert all(row["kind"]=="CREDIT_NOTE" for row in posted.values())
+    candidates=req(api+f"/tax/annual-review/{today.year}/revenue-candidates?q=CN-")["rows"]
+    assert {row["id"] for row in candidates if row["kind"]=="CREDIT_NOTE"}==credit_ids
+    req("/api/v1/organizations/"+str(uuid4())+"/credit-note-drafts/"+paths[0].rsplit("/",1)[1]+"/pdf",403)
     excess=credits+"/"+str(uuid4())
     req(excess,200,"PUT",draft,csrf=True)
     req(excess+"/issue-preview?version=1",409)
